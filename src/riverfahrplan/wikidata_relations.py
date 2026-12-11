@@ -53,7 +53,9 @@ def targets(candidates, output):
     return result
 
 
-def fetch_owners(ids, session=None):
+def fetch_owners(ids, session=None, *, property_id="P402"):
+    if property_id not in {"P402", "P10689"}:
+        raise ValueError("Invalid OSM identity property")
     from .wikidata_gkz import QUERY, _read_json, QID
     session = session or requests.Session()
     result = {}
@@ -64,7 +66,7 @@ def fetch_owners(ids, session=None):
         batch = ids[offset:offset + 50]
         query = ('SELECT DISTINCT ?item ?code WHERE { VALUES ?code { ' +
                  ' '.join(json.dumps(v) for v in batch) +
-                 ' } ?item <http://www.wikidata.org/prop/P402>/<http://www.wikidata.org/prop/statement/P402> ?code . }')
+                 f' }} ?item <http://www.wikidata.org/prop/{property_id}>/<http://www.wikidata.org/prop/statement/{property_id}> ?code . }}')
         data = _read_json(session, QUERY, {'query':query, 'format':'json'})
         bindings = data.get('results', {}).get('bindings')
         if not isinstance(bindings, list):

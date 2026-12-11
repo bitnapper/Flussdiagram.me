@@ -282,3 +282,29 @@ def test_cli_qid_defaults_to_json_proposal(tmp_path, monkeypatch):
     proposal = tmp_path / f"{model.wikidata_id}-import.json"
     assert json.loads(proposal.read_text())["writes_performed"] is False
     assert not list(tmp_path.glob("*.qs"))
+
+
+def test_confirm_missing_checks_osm_owners_before_allowing_create(monkeypatch):
+    from riverfahrplan import wikidata_relations
+    from riverfahrplan.wikidata_import import _confirm_missing_tributaries
+
+    proposal = build_import_proposal(model_with_tributaries(), "2026-09-29")
+    entry = proposal["tributaries"][0]
+    osm = entry["osm"]
+    selected = {f'{osm["object_type"]}/{osm["osm_id"]}'}
+    calls = []
+
+    def fetch(ids, *, property_id="P402"):
+        calls.append((ids, property_id))
+        return {key: {"Q999"} for key in ids} if property_id == "P10689" else {}
+
+    monkeypatch.setattr(wikidata_relations, "fetch_owners", fetch)
+    _confirm_missing_tributaries(proposal, selected)
+    assert (set(map(str, osm["way_ids"])), "P10689") in calls
+    assert entry["duplicate_check"]["wikidata_candidates"] == ["Q999"]
+    assert entry["duplicate_check"]["status"] == "existing"
+    assert "CREATE" not in proposal_to_quickstatements({**proposal, "tributaries": [entry]}, allow_unverified=True)
+
+    monkeypatch.setattr(wikidata_relations, "fetch_owners", lambda *args, **kwargs: {})
+    _confirm_missing_tributaries(proposal, selected)
+    assert proposal_to_quickstatements(proposal).splitlines().count("CREATE") == 1

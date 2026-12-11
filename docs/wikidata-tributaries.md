@@ -48,6 +48,23 @@ Besuchte Kennungen begrenzen die Traversierung auch bei Zyklen und Mehrfachverwe
 
 Die Wikidata-IDs der geladenen Modelle und ihrer direkten Nebenflüsse werden gesammelt über den vorhandenen, gebündelten API-Abruf geprüft. Ein API-Fehler ersetzt die bisherigen Ausgaben nicht. Die Ausgabe enthält eine gemeinsame QuickStatements-Datei und eine Prüfliste mit dem jeweils aufnehmenden Fluss im Gewässernamen; die Konsole nennt die Anzahl geprüfter Modelle. Ohne die neuen Optionen bleibt der Einzelgewässer-Export erhalten.
 
+## Fehlende Zuflüsse für die Anlage auswählen
+
+```sh
+riverfahrplan-wikidata-import Q701512 --dist dist-dach
+riverfahrplan-wikidata-import Q701512 --dist dist-dach \
+  --confirm-missing relation/123456 --quickstatements-output zufluesse.qs
+```
+
+Der erste Aufruf erzeugt eine JSON-Prüfliste. Suche den Zufluss in Wikidata,
+auch unter alternativen Namen, und prüfe Mündungsgewässer und Lage.
+Ersetze dann `relation/123456` durch die geprüfte OSM-Relation oder verwende
+`way/ID`. Wiederhole die Option für weitere geprüfte Zuflüsse.
+Der Export fragt verknüpfte OSM-Relationen (`P402`) und Wege (`P10689`)
+in Wikidata ab. Vorhandene Treffer werden mit Q-ID in der JSON-Datei
+ausgegeben und blockieren die Anlage. Die Datei enthält QuickStatements
+zur Prüfung und anschließenden Ausführung in Wikidata.
+
 ## Stehende Gewässer und OSM-Relationen
 
 Auch `riverfahrplan-wikidata-import Q701512` kann das lokale Modell über die
@@ -70,7 +87,7 @@ riverfahrplan-wikidata-import \
 
 Der erste Export ergänzt bestehende Items: `P200` (Zuflüsse) am stehenden Gewässer und `P403` am Zufluss nur dann, wenn dessen lokales Mündungsgewässer tatsächlich diese Wasserfläche ist. Ein durchfließender Fluss kann als Zufluss erscheinen, erhält aber keine neue Mündung im See. Koordinaten stehen ausschließlich an der Mündungsaussage; Kilometer und Uferseite werden für stehende Gewässer nicht erfunden. Unklare Richtungen, fehlende oder fehlerhafte Zuflussmodelle und mehrfach verbundene Zuflüsse erscheinen zur manuellen Prüfung. Mit `--recursive --dist dist-germany` kann der erste Export auch die Nebenflüsse dieser Zuflüsse verfolgen.
 
-Der zweite Export erstellt Vorschläge für Zuflüsse ohne Wikidata-Item, einschließlich der bisherigen Duplikatprüfung. Neue Items bleiben in QuickStatements standardmäßig gesperrt; `--allow-unverified-quickstatements` darf erst nach Prüfung der Vorschläge verwendet werden. Für durchfließende Gewässer ohne belegte Mündung in der Wasserfläche wird kein neues Item vorgeschlagen.
+Der zweite Export erstellt Vorschläge für Zuflüsse ohne Wikidata-Item, einschließlich der bisherigen Duplikatprüfung. Neue Items bleiben in QuickStatements standardmäßig gesperrt; `--allow-unverified-new-items` darf erst nach Prüfung der Vorschläge verwendet werden. Für durchfließende Gewässer ohne belegte Mündung in der Wasserfläche wird kein neues Item vorgeschlagen.
 
 Beide Werkzeuge prüfen zusätzlich `P402` für das betrachtete Gewässer und dessen direkte Zuflüsse, auch bei Fließgewässern. Eine eindeutige OSM-Relation wird mit OSM-Quelle und Exportdatum ergänzt, wenn `P402` fehlt. Bereits passende Werte bleiben erhalten. Abweichende, unbekannte oder verworfene Werte sowie mehrere mögliche Relationen werden nur gemeldet. OSM-Ways werden nicht als Relationen ausgegeben. Im JSON-Importvorschlag stehen diese Ergänzungen unter `existing_item_quickstatements` und die Prüfung unter `relation_review`; sie sind unabhängig von der Freigabe zur Erstellung neuer Items.
 
