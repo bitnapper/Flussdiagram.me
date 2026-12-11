@@ -777,6 +777,8 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
         elif operation['status'] != 'ready':
             reasons = [warning['code'] for warning in proposal['warnings']
                        if warning.get('subject') == operation['temporary_id']]
+            reasons = ['Kein eindeutiges name=* am OSM-Objekt' if reason == 'missing_label_for_new_item'
+                       else reason for reason in reasons]
             reason = 'Anlage blockiert: ' + (', '.join(reasons) or 'Vorschlag nicht freigegeben')
         elif ready:
             reason = 'Geprüfte Neuanlage in QuickStatements enthalten'
