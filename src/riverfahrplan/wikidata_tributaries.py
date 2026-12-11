@@ -385,10 +385,8 @@ def _endpoint_elevation_export(model, entity, retrieved, unsafe_main):
             continue
 
         qid = model.wikidata_id
-        node_url = f'https://www.openstreetmap.org/node/{node}'
         reference = {'stated_in': {'property': 'P248', 'value': 'Q936'},
                      'osm_node_id': {'property': 'P11693', 'value': str(node)},
-                     'reference_urls': [{'property': 'P854', 'value': node_url}],
                      'retrieved': {'property': 'P813', 'value': retrieved}}
         claims = entity['claims'].get(prop, []) if entity else []
         target_value = _value(claims[0].get('mainsnak', {})) if len(claims) == 1 else None
@@ -411,7 +409,7 @@ def _endpoint_elevation_export(model, entity, retrieved, unsafe_main):
         else:
             status, reason, additions, sources = _existing(entity, prop, target, qualifiers, [reference])
         rows.append(dict(name=label, qid=qid, direction=f'{qid} {prop} {target or "–"}',
-                         property=prop, status=status, reason=f'{reason}; OSM-Knoten: {node_url}',
+                         property=prop, status=status, reason=reason,
                          qualifiers=qualifiers, references=[reference],
                          added_qualifiers=additions, added_references=sources))
         if status == 'ready':
