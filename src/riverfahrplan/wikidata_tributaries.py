@@ -690,7 +690,44 @@ def review_markdown(rows):
     return '\n'.join(text) + '\n'
 
 
+def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved, site_url):
+    from .wikidata_import import (
+        _confirm_missing_tributaries, build_import_proposal, proposal_to_quickstatements,
+    )
+
+    proposal = build_import_proposal(
+        model, source_date(osm_retrieved) or date.today(),
+        site_url=_site_url(site_url),
+        diagram_retrieved=source_date(diagram_retrieved) or date.today().isoformat(),
+    )
+    if confirmed:
+        _confirm_missing_tributaries(proposal, set(confirmed))
+    rows = []
+    for entry in proposal['tributaries']:
+        osm = entry['osm']
+        key = f'{osm["object_type"]}/{osm["osm_id"]}'
+        operation = next(op for op in entry['operations'] if op['action'] == 'create_item')
+        check = entry['duplicate_check']
+        ready = check['status'] == 'confirmed_missing' and operation['status'] == 'ready'
+        if check['status'] == 'existing':
+            reason = 'Vorhandene Wikidata-Items: ' + ', '.join(check['wikidata_candidates'])
+        elif operation['status'] != 'ready':
+            reasons = [warning['code'] for warning in proposal['warnings']
+                       if warning.get('subject') == operation['temporary_id']]
+            reason = 'Anlage blockiert: ' + (', '.join(reasons) or 'Vorschlag nicht freigegeben')
+        elif ready:
+            reason = 'Geprüfte Neuanlage in QuickStatements enthalten'
+        else:
+            reason = f'Nach Dublettenprüfung mit --confirm-missing {key} freigeben'
+        rows.append(dict(name=entry['name'] or key, qid=', '.join(check.get('wikidata_candidates', [])),
+                         direction=f'Neues Item · {key}', status='ready' if ready else 'review',
+                         reason=reason, osm=osm, duplicate_check=check))
+    return proposal_to_quickstatements(proposal).splitlines(), rows
+
+
 def main(argv=None):
+    from .wikidata_import import add_confirm_missing_argument
+
     parser = argparse.ArgumentParser(description=__doc__)
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument('qid', nargs='?', help='Wikidata-ID im lokalen Build, z. B. Q701512')
@@ -704,6 +741,7 @@ def main(argv=None):
     parser.add_argument('--osm-retrieved', help='P813 für die OSM-Quelle (YYYY-MM-DD; Standard: Exportdatum)')
     parser.add_argument('--site-url', default=DEFAULT_SITE_URL)
     parser.add_argument('--maxlag', type=int)
+    add_confirm_missing_argument(parser)
     args = parser.parse_args(argv)
     try:
         if args.qid:
@@ -757,6 +795,11 @@ def main(argv=None):
             rows.extend(traversal_rows)
         else:
             lines, rows = build_export(model, entities, source_coordinates=coordinates[model.wikidata_id], **options)
+        if args.confirm_missing and not _usable_entity(entities, model.wikidata_id):
+            raise ValueError('Aufnehmendes Wikidata-Item für die Neuanlage nicht eindeutig verfügbar')
+        new_lines, new_rows = _new_tributary_export(model, args.confirm_missing, **options)
+        lines.extend(new_lines)
+        rows.extend(new_rows)
         _write(args.quickstatements, '\n'.join(lines) + ('\n' if lines else ''))
         _write(args.review, review_markdown(rows))
         if args.review_json is not None:
