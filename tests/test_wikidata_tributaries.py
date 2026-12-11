@@ -758,3 +758,32 @@ def test_export_adds_osm_endpoint_elevations_with_node_references(spring):
     lines, rows = export(model, entities)
     assert not any(line.startswith('Q100|P403|') for line in lines)
     assert any(row['name'] == 'Mündungshöhe' and row['status'] == 'review' for row in rows)
+
+
+@pytest.mark.parametrize('owners', [{}, {'301': {'Q999'}}])
+def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeypatch, owners):
+    import riverfahrplan.wikidata_relations as relations
+    import riverfahrplan.wikidata_tributaries as module
+
+    model, entities = fixture()
+    model.branches.append(RiverBranch(
+        way_id=301, kind='tributary', label='Neuer Bach', junction_node_id=5,
+        junction_km=3.45, side='right', junction_lon=10.25, junction_lat=51.5,
+    ))
+    monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
+    monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
+    monkeypatch.setattr(relations, 'fetch_owners', lambda *args, **kwargs: owners)
+    qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
+    args = ['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs),
+            '--review', str(review)]
+    assert main(args) == 0
+    assert 'CREATE' not in qs.read_text().splitlines()
+    assert '--confirm-missing way/301' in review.read_text()
+    assert main([*args, '--confirm-missing', 'way/301']) == 0
+    lines = qs.read_text().splitlines()
+    assert any(line.startswith('Q100|P974|Q300|') for line in lines)
+    assert lines.count('CREATE') == (0 if owners else 1)
+    if owners:
+        assert 'Q999' in review.read_text()
+    else:
+        assert any(line.startswith('LAST|P403|Q100|') for line in lines)
