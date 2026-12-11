@@ -155,6 +155,11 @@ QuickStatements-Ausgaben. Diese Exporte benötigen Internetzugang. Die Konsole
 schreibt keine Aussagen nach Wikidata und erweitert nicht die Freigaberegeln der
 vorhandenen Exportprogramme.
 
+In der Prüfliste erscheint pro Gewässer und Exportart nur der jeweils neueste
+erfolgreiche Export. Ein fehlgeschlagener Folgeauftrag ersetzt ihn nicht.
+Ältere Exporte stehen unter **Ersetzte Exporte** zum Download bereit, bis
+die konfigurierte Aufbewahrungsfrist abläuft.
+
 ## Aufträge und lokale Begrenzung
 
 Auftragsstatus und Dateien liegen standardmäßig im Nachbarverzeichnis
