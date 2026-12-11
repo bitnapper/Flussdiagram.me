@@ -48,6 +48,15 @@ Besuchte Kennungen begrenzen die Traversierung auch bei Zyklen und Mehrfachverwe
 
 Die Wikidata-IDs der geladenen Modelle und ihrer direkten Nebenflüsse werden gesammelt über den vorhandenen, gebündelten API-Abruf geprüft. Ein API-Fehler ersetzt die bisherigen Ausgaben nicht. Die Ausgabe enthält eine gemeinsame QuickStatements-Datei und eine Prüfliste mit dem jeweils aufnehmenden Fluss im Gewässernamen; die Konsole nennt die Anzahl geprüfter Modelle. Ohne die neuen Optionen bleibt der Einzelgewässer-Export erhalten.
 
+## Fehlendes Wikidata-Tag in OSM prüfen
+
+Der reguläre Export sucht für Anschlüsse ohne Wikidata-Verknüpfung nach der
+exakten OSM-Relations-ID (`P402`) oder bei einem Gewässer aus einem einzigen
+Weg nach dessen ID (`P10689`). Ein einzelner Treffer erscheint in der Prüfliste
+mit QID, OSM-Link und dem Vorschlag, nach Prüfung `wikidata=Q…` in OSM zu
+ergänzen. Mehrere Treffer bleiben zur manuellen Zuordnung offen. Für die
+Rückwärtssuche ist `--confirm-missing` nicht nötig.
+
 ## Fehlende Zuflüsse für die Anlage auswählen
 
 ```sh
