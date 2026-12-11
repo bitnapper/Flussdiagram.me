@@ -249,7 +249,8 @@ async function records() {
         make(
           "small",
           [
-            row.identity || "Keine eindeutige Kennung",
+            row.identity || row.osm_identifier || "Keine eindeutige Kennung",
+            row.identity ? row.osm_identifier : null,
             row.entity_kind === "waterbody"
               ? "Stehendes Gewässer"
               : row.entity_kind === "river"
@@ -660,6 +661,31 @@ async function jobs() {
             }
           };
           actions.append(cancel);
+        }
+        if (job.review_source) {
+          const review = make("button", "Prüfliste dieses Auftrags öffnen", "secondary");
+          review.onclick = async () => {
+            try {
+              await summary();
+              const source = $("source");
+              if (!Array.from(source.options).some(option => option.value === job.review_source)) {
+                notice("Die Prüfliste dieses Auftrags enthält keine Einträge.");
+                return;
+              }
+              source.value = job.review_source;
+              $("search").value = "";
+              $("status").value = "all";
+              state.offset = 0;
+              state.selected = null;
+              $("detail").replaceChildren(make("p", "Wähle einen Prüfeintrag.", "muted"));
+              geometry.clearLayers();
+              tab("inspect");
+              await records();
+            } catch (error) {
+              notice(error.message);
+            }
+          };
+          actions.append(review);
         }
         box.append(actions);
         const downloads = make("div", undefined, "files");

@@ -200,9 +200,15 @@ def test_http_authorized_job_and_log(http, monkeypatch):
 
 
 def test_export_job_registers_machine_readable_review(manager, monkeypatch):
+    from riverfahrplan.admin_console import public
+
+    old = manager.directory / '2026-12-10T09:00:00.000000Z' / 'review.json'
+    write(old, {'rows': [{'name': 'Alter Prüfbericht', 'status': 'review'}]})
+    manager.project.add_report(old)
+
     def command(job):
         target = manager.directory / job['id'] / 'review.json'
-        data = json.dumps({'schema_version': 1, 'rows': [{'qid': 'Q1', 'name': 'Prüfung', 'status': 'review', 'reason': 'Neue Prüfung'}]})
+        data = json.dumps({'schema_version': 1, 'rows': [{'qid': 'Q1', 'name': 'Prüfung', 'status': 'review', 'reason': 'Neue Prüfung', 'osm': {'object_type': 'relation', 'osm_id': 42}}]})
         return [sys.executable, '-c', f'from pathlib import Path; Path({str(target)!r}).write_text({data!r})']
     monkeypatch.setattr(manager, 'command', command)
     job = manager.submit('tributaries', 'Q1')
@@ -210,6 +216,12 @@ def test_export_job_registers_machine_readable_review(manager, monkeypatch):
     assert manager.jobs[job['id']]['status'] == 'completed'
     rows = manager.project.filtered({'q': 'Neue Prüfung', 'status': 'problems'})
     assert len(rows) == 1 and rows[0]['bbox'] == [10, 50, 11, 51]
+    listing = next(item for item in manager.listing() if item['id'] == job['id'])
+    source = listing['review_source']
+    assert source == f"{job['id']}/review.json"
+    matching = manager.project.filtered({'source': source, 'status': 'all'})
+    assert [row['name'] for row in matching] == ['Prüfung']
+    assert public(matching[0])['osm_identifier'] == 'OSM relation/42'
 
 
 def test_native_build_lock_prevents_job_start(manager, monkeypatch):
