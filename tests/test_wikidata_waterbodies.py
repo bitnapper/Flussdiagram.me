@@ -18,7 +18,7 @@ def fixture(tmp_path):
                                                                             ('Q400','Durchfluss','outflow'),('W500','Neuer Bach','inflow')]]}}
     path=tmp_path/'waterbodies/Q100/waterbody.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(lake))
     for id,way,relation in [('Q300',30,930),('Q400',40,None),('W500',500,None)]:
-        objects=[{'object_type':'way','osm_id':way,'roles':['main'],'tags':{'waterway':'stream','name':id}}]
+        objects=[{'object_type':'way','osm_id':way,'roles':['main'],'tags':{'waterway':'stream','name':'Neuer Bach' if id=='W500' else id}}]
         if relation:objects.append({'object_type':'relation','osm_id':relation,'roles':['main'],'tags':{'waterway':'stream'}})
         child=RiverModel(wikidata_id=id,name=id,source_node_id=9,mouth_node_id=5,main_path=[9,5],main_length_km=1,
                          mouth_receiver=MouthReceiver('relation',900,'See','lake') if id!='Q400' else MouthReceiver('way',88,'Fluss','river'),
@@ -77,6 +77,7 @@ def test_new_lake_inflow_import_has_no_fake_kilometres_or_side(tmp_path):
 def test_lake_cli_and_recursive_models_use_existing_artifacts(tmp_path,monkeypatch):
     path,model,entities=fixture(tmp_path)
     monkeypatch.setattr('riverfahrplan.wikidata_tributaries.fetch_entities',lambda *args,**kwargs:entities)
+    monkeypatch.setattr('riverfahrplan.wikidata_relations.fetch_owners',lambda *args,**kwargs:{})
     out,review=tmp_path/'out.qs',tmp_path/'review.md'
     assert export_main(['--river-json',str(path),'--quickstatements',str(out),'--review',str(review)])==0
     assert 'P200' in out.read_text()

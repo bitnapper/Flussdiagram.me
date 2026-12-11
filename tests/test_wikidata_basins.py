@@ -84,6 +84,9 @@ def test_conflicting_receivers_and_conflicting_mouth_are_not_exported():
 def test_new_item_proposal_includes_basin_only_for_natural_tributary():
     model, entities = case()
     model.branches[0].wikidata_id = None
+    model.metadata['osm_objects'] = [
+        {'object_type': 'way', 'osm_id': model.branches[0].way_id, 'tags': {'name': 'Bach'}},
+    ]
     proposal = build_import_proposal(model, '2026-10-26', entities=entities)
     basin_ops = [op for entry in proposal['tributaries'] for op in entry['operations'] if op.get('property') == 'P4614']
     assert len(basin_ops) == 1
