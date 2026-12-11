@@ -25,7 +25,13 @@ SEVERITY = {name: index for index, name in enumerate((
 
 
 def public(row):
-    return {k: v for k, v in row.items() if k not in {'search', 'details', 'osm'}}
+    entry = {k: v for k, v in row.items() if k not in {'search', 'details', 'osm'}}
+    for kind in ('relation', 'way', 'node'):
+        ids = row.get('osm', {}).get(f'osm_{kind}_ids', [])
+        if ids:
+            entry['osm_identifier'] = f'OSM {kind}/{ids[0]}'
+            break
+    return entry
 
 
 class AdminServer(ThreadingHTTPServer):
