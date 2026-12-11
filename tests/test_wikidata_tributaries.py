@@ -813,3 +813,24 @@ def test_cli_confirms_all_direct_tributaries_without_object_ids(tmp_path, monkey
     assert 'LAST|Lde|"Bach 303"' in lines
     assert 'LAST|Lde|"Bach 302"' not in lines
     assert 'Q999' in review.read_text()
+
+
+@pytest.mark.parametrize('relation_id,kind,osm_id', [(None, 'way', 300), (42, 'relation', 42)])
+def test_unnamed_review_row_preserves_osm_connection(relation_id, kind, osm_id):
+    from riverfahrplan.wikidata_tributaries import export_models
+
+    model, entities = fixture()
+    model.name = 'Neile'
+    branch = model.branches[0]
+    branch.label = branch.wikidata_id = None
+    branch.relation_id = relation_id
+    lines, rows = export_models([model], entities)
+    assert not lines
+    row = next(row for row in rows if row['reason'] == 'Keine Wikidata-ID im Gewässermodell')
+    assert row['name'] == f'Neile → OSM {kind}/{osm_id}'
+    assert row['direction'] == 'Zufluss (P974) · Q100'
+    assert row['osm']['way_ids'] == [300]
+    assert row['osm']['confluence_node_id'] == 5
+    report = review_markdown(rows)
+    assert f'https://www.openstreetmap.org/{kind}/{osm_id}' in report
+    assert 'https://www.openstreetmap.org/node/5' in report
