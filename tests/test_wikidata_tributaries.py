@@ -787,3 +787,29 @@ def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeyp
         assert 'Q999' in review.read_text()
     else:
         assert any(line.startswith('LAST|P403|Q100|') for line in lines)
+
+
+def test_cli_confirms_all_direct_tributaries_without_object_ids(tmp_path, monkeypatch):
+    import riverfahrplan.wikidata_relations as relations
+    import riverfahrplan.wikidata_tributaries as module
+
+    model, entities = fixture()
+    model.branches.extend([
+        RiverBranch(way_id=way, kind='tributary', label=f'Bach {way}',
+                    junction_node_id=5, junction_km=3.45, side='right',
+                    junction_lon=10.25, junction_lat=51.5)
+        for way in (301, 302, 303)
+    ])
+    monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
+    monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
+    monkeypatch.setattr(relations, 'fetch_owners', lambda ids, **kwargs: {'302': {'Q999'}})
+    qs, review = tmp_path / 'out.qs', tmp_path / 'review.md'
+    assert main(['--river-json', str(tmp_path / 'river.json'), '--quickstatements', str(qs),
+                 '--review', str(review), '--confirm-missing']) == 0
+    lines = qs.read_text().splitlines()
+    assert any(line.startswith('Q100|P974|Q300|') for line in lines)
+    assert lines.count('CREATE') == 2
+    assert 'LAST|Lde|"Bach 301"' in lines
+    assert 'LAST|Lde|"Bach 303"' in lines
+    assert 'LAST|Lde|"Bach 302"' not in lines
+    assert 'Q999' in review.read_text()
