@@ -89,6 +89,7 @@ fn area(tags: &Tags, source: bool) -> bool {
     (tag(tags, "natural") == Some("water")
         || present(tag(tags, "water"))
         || (source && tag(tags, "natural") == Some("wetland")))
+        && tag(tags, "waterway") != Some("fairway")
         && !flowing(tags)
         && crate::raw::area_event_kind(tag(tags, "water").unwrap_or("")).is_none()
         && (source
@@ -104,7 +105,7 @@ fn kind(tags: &Tags, source: bool) -> Option<String> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or("wetland"),
         )
-    } else if tag(tags, "natural") == Some("coastline") {
+    } else if crate::raw::marine(tag(tags, "natural").unwrap_or(""), tag(tags, "water").unwrap_or("")) {
         Some("sea")
     } else if tag(tags, "natural") == Some("water") {
         Some(
