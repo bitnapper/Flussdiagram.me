@@ -225,6 +225,20 @@ fn build(r: Request) -> Result<Value, String> {
             Value::Null,
         ));
     }
+    if let Some(receiver) = m.mouth_receiver.as_ref().filter(|receiver| {
+        receiver.kind.as_deref() == Some("sea")
+            && receiver.name.as_deref().is_none_or(|name| name.trim().is_empty())
+    }) {
+        out.push(finding(
+            "unnamed_sea_mouth_receiver",
+            "Für das an der Mündung erkannte Meer fehlt der Name.".into(),
+            "error",
+            qid,
+            Some(receiver.object_type.as_str()),
+            Some(receiver.osm_id),
+            json!({"mouth_node_id": m.mouth_node_id}),
+        ));
+    }
     let target: Vec<_> = r
         .relations
         .iter()
@@ -900,7 +914,7 @@ fn build_dataset(
             .collect()
     }
     fn object(value: &Value, name: &str) -> Result<Object, String> {
-        let mut p = project(value, &["object_type", "osm_id"]);
+        let mut p = project(value, &["object_type", "osm_id", "kind"]);
         p["name"] = value[name].clone();
         serde_json::from_value(p).map_err(|e| e.to_string())
     }
@@ -1045,10 +1059,27 @@ mod tests {
         assert_eq!(findings[0]["object_type"], "node");
         assert_eq!(findings[0]["osm_id"], 10);
 
-        for (object_type, kind) in [("way", "river"), ("relation", "lake"), ("way", "sea")] {
+        for (object_type, kind) in [("way", "river"), ("relation", "lake")] {
             request["model"]["mouth_receiver"] =
                 json!({"object_type":object_type,"osm_id":30,"kind":kind});
             assert_eq!(qa(&request)["findings"], json!([]), "{kind}");
+        }
+
+        for name in [Value::Null, json!(""), json!("  "), json!("Nordsee")] {
+            request["model"]["mouth_receiver"] =
+                json!({"object_type":"relation","osm_id":30,"kind":"sea","name":name});
+            let result = qa(&request);
+            let findings = result["findings"].as_array().unwrap();
+            if name == json!("Nordsee") {
+                assert!(findings.is_empty());
+            } else {
+                assert_eq!(findings.len(), 1);
+                assert_eq!(findings[0]["code"], "unnamed_sea_mouth_receiver");
+                assert_eq!(findings[0]["severity"], "error");
+                assert_eq!(findings[0]["object_type"], "relation");
+                assert_eq!(findings[0]["osm_id"], 30);
+                assert_eq!(findings[0]["details"]["mouth_node_id"], 10);
+            }
         }
 
         request["model"]["mouth_receiver"] = Value::Null;
