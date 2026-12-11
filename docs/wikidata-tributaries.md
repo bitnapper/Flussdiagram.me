@@ -1,6 +1,6 @@
-# Bestehende Nebenflüsse nach Wikidata exportieren
+# Nebenflüsse nach Wikidata exportieren
 
-Der lokale Export prüft die aktuellen Wikidata-Aussagen für **einen Hauptfluss** und seine direkten Nebenflüsse aus `river.json`. Beide Gewässer benötigen vorhandene eindeutige Q-IDs. Er erstellt keine Items und schreibt nichts nach Wikidata.
+Der lokale Export prüft die aktuellen Wikidata-Aussagen für **einen Hauptfluss** und seine direkten Nebenflüsse aus `river.json`. Für bestehende Aussagen benötigt der Export eindeutige Q-IDs. Fehlende direkte Zuflüsse des ausgewählten Gewässers erscheinen in der Prüfliste. Mit `--confirm-missing` kommen freigegebene Neuanlagen in dieselbe QuickStatements-Datei. Der Export schreibt nichts nach Wikidata.
 
 Nach `pip install -e '.[dev]'`:
 
@@ -51,18 +51,18 @@ Die Wikidata-IDs der geladenen Modelle und ihrer direkten Nebenflüsse werden ge
 ## Fehlende Zuflüsse für die Anlage auswählen
 
 ```sh
-riverfahrplan-wikidata-import Q701512 --dist dist-dach
-riverfahrplan-wikidata-import Q701512 --dist dist-dach \
-  --confirm-missing relation/123456 --quickstatements-output zufluesse.qs
+riverfahrplan-wikidata-tributaries-export Q701512 --dist dist-dach
+riverfahrplan-wikidata-tributaries-export Q701512 --dist dist-dach \
+  --confirm-missing relation/123456 --quickstatements zufluesse.qs
 ```
 
-Der erste Aufruf erzeugt eine JSON-Prüfliste. Suche den Zufluss in Wikidata,
+Der erste Aufruf erzeugt eine Prüfliste. Bestehende Aussagen und freigegebene Neuanlagen werden im zweiten Aufruf gemeinsam exportiert. Bei `--recursive` bezieht sich die Freigabe auf direkte Zuflüsse des ausgewählten Gewässers. Suche den Zufluss in Wikidata,
 auch unter alternativen Namen, und prüfe Mündungsgewässer und Lage.
 Ersetze dann `relation/123456` durch die geprüfte OSM-Relation oder verwende
 `way/ID`. Wiederhole die Option für weitere geprüfte Zuflüsse.
 Der Export fragt verknüpfte OSM-Relationen (`P402`) und Wege (`P10689`)
-in Wikidata ab. Vorhandene Treffer werden mit Q-ID in der JSON-Datei
-ausgegeben und blockieren die Anlage. Die Datei enthält QuickStatements
+in Wikidata ab. Vorhandene Treffer werden mit Q-ID
+in der Prüfliste ausgegeben und blockieren die Anlage. Die Datei enthält QuickStatements
 zur Prüfung und anschließenden Ausführung in Wikidata.
 
 ## Stehende Gewässer und OSM-Relationen
