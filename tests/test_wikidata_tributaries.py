@@ -778,7 +778,9 @@ def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeyp
             '--review', str(review)]
     assert main(args) == 0
     assert 'CREATE' not in qs.read_text().splitlines()
-    assert '--confirm-missing way/301' in review.read_text()
+    assert ('--confirm-missing way/301' in review.read_text()) == (not owners)
+    if owners:
+        assert 'wikidata=Q999' in review.read_text()
     assert main([*args, '--confirm-missing', 'way/301']) == 0
     lines = qs.read_text().splitlines()
     assert any(line.startswith('Q100|P974|Q300|') for line in lines)
@@ -834,3 +836,26 @@ def test_unnamed_review_row_preserves_osm_connection(relation_id, kind, osm_id):
     report = review_markdown(rows)
     assert f'https://www.openstreetmap.org/{kind}/{osm_id}' in report
     assert 'https://www.openstreetmap.org/node/5' in report
+
+
+def test_reverse_lookup_batches_exact_relations_and_single_ways(monkeypatch):
+    from riverfahrplan import wikidata_relations
+    from riverfahrplan.wikidata_tributaries import _review_missing_osm_tags
+
+    queries = []
+    def fetch(ids, *, property_id):
+        queries.append((property_id, set(ids)))
+        return {'42': {'Q200', 'Q300'}} if property_id == 'P402' else {'301': {'Q400'}}
+
+    monkeypatch.setattr(wikidata_relations, 'fetch_owners', fetch)
+    rows = [
+        {'qid': '', 'property': 'P974', 'osm': {'object_type': kind, 'osm_id': ident, 'way_ids': ways}}
+        for kind, ident, ways in [('relation', 42, [41, 43]), ('way', 301, [301]),
+                                  ('way', 302, [302, 303])]
+    ]
+    assert _review_missing_osm_tags(rows) == {('relation', 42), ('way', 301)}
+    assert queries == [('P402', {'42'}), ('P10689', {'301'})]
+    assert rows[0]['qid'] == 'Q200, Q300'
+    assert 'Mehrere Wikidata-Treffer' in rows[0]['reason']
+    assert 'wikidata=Q400' in rows[1]['reason']
+    assert rows[2]['qid'] == ''
