@@ -11,7 +11,8 @@ cd "$repo_root"
 # Usage: scripts/build.sh [--resume|--incremental] [other regional-build options]
 build_output=$BUILD_OUTPUT
 build_engine=$BUILD_ENGINE
-build_rust_command=${BUILD_RUST_COMMAND:-rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry}
+local_worker=rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+build_rust_command=${BUILD_RUST_COMMAND:-$local_worker}
 build_runtime_config=${BUILD_RUNTIME_CONFIG:-config/native-runtime.json}
 build_jobs=$BUILD_JOBS
 build_native_cache_mib=$BUILD_NATIVE_CACHE_MIB
@@ -68,6 +69,13 @@ if [ "$build_engine" = rust ]; then
     if [ "$build_native_cache_mib" != auto ] && ! printf '%s\n' "$build_native_cache_mib" | awk '/^[0-9]+$/ && $0+0 > 0 { valid=1 } END { exit !valid }'; then
         echo "Fehler: BUILD_NATIVE_CACHE_MIB muss auto oder eine positive MiB-Zahl sein." >&2
         exit 2
+    fi
+    if [ "${RIVERFAHRPLAN_BUILD_LOCAL_WORKER:-0}" = 1 ]; then
+        case "$build_rust_command" in
+            "$local_worker"|"./$local_worker"|"$repo_root/$local_worker")
+                sh scripts/build-worker.sh
+                ;;
+        esac
     fi
     if [ ! -f "$build_rust_command" ] || [ ! -x "$build_rust_command" ]; then
         echo "Fehler: Rust-Worker fehlt oder ist nicht ausführbar: $build_rust_command (BUILD_RUST_COMMAND oder --rust-command)." >&2

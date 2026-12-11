@@ -44,8 +44,9 @@ riverfahrplan Q445057 --rust-command "$PWD/rust/catalogue-geometry/target/releas
 
 Ohne Worker bricht die CLI vor dem Download ab. Hilfe funktioniert ohne Worker.
 Graphaufbau, Hydrologie, Layout und Veröffentlichung laufen ausschließlich in Rust.
-Die früheren Python-/Compare-Backends wurden entfernt; die CLI kompiliert den
-Worker nicht automatisch.
+Die früheren Python-/Compare-Backends wurden entfernt. Beim direkten Aufruf
+der CLI muss der Worker bereits vorliegen. `make setup`, `make build` und
+`make incremental` rufen Cargo für den lokalen Worker auf.
 
 ## Lokale Verwaltungsoberfläche
 
@@ -75,12 +76,11 @@ enthalten und wird für den Betrieb nicht installiert.
 git clone git@github.com:bitnapper/Flussdiagram.me.git
 cd Flussdiagram.me
 
-python -m venv .venv
-. .venv/bin/activate
-pip install -e '.[dev]'
+make setup
+.venv/bin/python -m pip install -e '.[dev]'
 ```
 
-Baue für Diagramme und native Integrationstests zusätzlich den oben beschriebenen Rust-Worker.
+`make setup` richtet die lokale Python-Umgebung ein und baut den Rust-Worker.
 
 ## Regionalen Build einrichten
 
