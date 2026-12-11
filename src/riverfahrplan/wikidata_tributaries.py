@@ -682,6 +682,44 @@ def export_models(models, entities, *, source_coordinates=None, **options):
     return list(dict.fromkeys([*lines, *basin_lines])), [*rows, *basin_rows]
 
 
+def _review_missing_osm_tags(rows):
+    from .wikidata_relations import fetch_owners
+
+    candidates = {'relation': defaultdict(list), 'way': defaultdict(list)}
+    for row in rows:
+        osm = row.get('osm') or {}
+        kind, ident = osm.get('object_type'), osm.get('osm_id')
+        if (row['qid'] or row.get('property') not in {'P974', 'P885', 'P200'}
+                or kind not in candidates or type(ident) is not int or ident <= 0):
+            continue
+        if kind == 'way' and osm['way_ids'] != [ident]:
+            continue
+        candidates[kind][str(ident)].append(row)
+
+    matched = set()
+    for kind, prop in (('relation', 'P402'), ('way', 'P10689')):
+        grouped = candidates[kind]
+        if not grouped:
+            continue
+        owners = fetch_owners(grouped, property_id=prop)
+        for ident, matches in grouped.items():
+            qids = sorted(owners.get(ident, ()))
+            if qids:
+                matched.add((kind, int(ident)))
+            for row in matches:
+                if not qids:
+                    row['reason'] = f'Kein Wikidata-Treffer für {prop}={ident}. Prüfe, ob es bereits ein passendes Item gibt.'
+                else:
+                    row['qid'] = ', '.join(qids)
+                    if len(qids) == 1:
+                        row['reason'] = (f'Wikidata-Treffer über {prop}={ident}. Prüfe das Item und ergänze '
+                                         f'bei Übereinstimmung wikidata={qids[0]} am verlinkten OSM-Objekt.')
+                    else:
+                        row['reason'] = f'Mehrere Wikidata-Treffer für {prop}={ident}. Zuordnung manuell prüfen.'
+
+    return matched
+
+
 def review_markdown(rows):
     def escape(value):
         return str(value).replace('|', '\\|').replace('\n', ' ')
@@ -820,11 +858,14 @@ def main(argv=None):
             rows.extend(traversal_rows)
         else:
             lines, rows = build_export(model, entities, source_coordinates=coordinates[model.wikidata_id], **options)
+        matched_osm = _review_missing_osm_tags(rows)
         if args.confirm_missing and not _usable_entity(entities, model.wikidata_id):
             raise ValueError('Aufnehmendes Wikidata-Item für die Neuanlage nicht eindeutig verfügbar')
         new_lines, new_rows = _new_tributary_export(model, args.confirm_missing, **options)
         lines.extend(new_lines)
-        rows.extend(new_rows)
+        rows.extend(row for row in new_rows
+                    if (row['osm']['object_type'], row['osm']['osm_id']) not in matched_osm
+                    or row['duplicate_check']['status'] not in {'required', 'existing'})
         _write(args.quickstatements, '\n'.join(lines) + ('\n' if lines else ''))
         _write(args.review, review_markdown(rows))
         if args.review_json is not None:
