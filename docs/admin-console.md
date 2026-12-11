@@ -127,6 +127,15 @@ Gewässer mit einer Q-Kennung und vorhandenem Modell können den bestehenden
 Gewässerexport starten, optional rekursiv für direkte Nebenflüsse. Er erzeugt
 QuickStatements, den Markdown-Prüfbericht und eine zusätzliche JSON-Prüftabelle.
 Die JSON-Tabelle erscheint anschließend automatisch als Karten-/Listenquelle.
+Im Gewässerdetail kannst du die rekursive Prüfung, Neuanlagen für direkte
+Zuflüsse ohne Wikidata-ID und die Abrufdaten für OSM und Diagramm wählen.
+Vorgeschlagene Neuanlagen werden im Export gegen vorhandene Wikidata-Verknüpfungen geprüft.
+
+Nach Abschluss lässt sich im Auftrag `statements.qs` herunterladen oder
+über **QuickStatements anzeigen** direkt lesen und kopieren. Der Link
+**QuickStatements öffnen** führt zum Importwerkzeug. Prüfe die Befehle vor
+dem Ausführen.
+
 Die Export-CLI unterstützt dafür unabhängig von der Konsole:
 
 ```sh

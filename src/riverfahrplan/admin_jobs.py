@@ -278,12 +278,21 @@ class JobManager:
             if not self.pbf_update_enabled:
                 raise ValueError('PBF-Update benötigt --project-root mit scripts/update-pbf.sh und eine Build-Konfiguration')
             return
-        if set(options) - ({'source_job'} if action in {'publish', 'publish_svg'} else {'layout', 'scale', 'recursive'}):
+        export_options = {'confirm_missing', 'osm_retrieved', 'diagram_retrieved'} if action == 'tributaries' else set()
+        if set(options) - ({'source_job'} if action in {'publish', 'publish_svg'} else {'layout', 'scale', 'recursive'} | export_options):
             raise ValueError('Unbekannte Auftragsoption')
         if options.get('layout', 'metro') not in {'metro', 'compact', 'wide'} or options.get('scale', 'uniform') not in {'uniform', 'proportional'}:
             raise ValueError('Ungültige Darstellung')
         if type(options.get('recursive', False)) is not bool:
             raise ValueError('Ungültige Rekursionsoption')
+        if type(options.get('confirm_missing', False)) is not bool:
+            raise ValueError('Ungültige Freigabe zur Neuanlage')
+        for field in ('osm_retrieved', 'diagram_retrieved'):
+            if field in options:
+                value = options[field]
+                if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+                    raise ValueError('Abrufdatum muss YYYY-MM-DD sein')
+                datetime.strptime(value, '%Y-%m-%d')
         if action == 'publish_svg':
             source = self.jobs.get(options.get('source_job')) if self.valid_id(options.get('source_job')) else None
             if (not source or source['status'] != 'completed' or source['action'] != 'svg'
@@ -492,6 +501,11 @@ class JobManager:
                        '--review', str(directory / 'review.md'), '--review-json', str(directory / 'review.json'), '--maxlag', '5']
             if options.get('recursive'):
                 command.append('--recursive')
+            for field in ('osm_retrieved', 'diagram_retrieved'):
+                if field in options:
+                    command.extend(['--' + field.replace('_', '-'), options[field]])
+            if options.get('confirm_missing'):
+                command.append('--confirm-missing')
         else:
             command = [sys.executable, '-m', 'riverfahrplan.wikidata_gkz', '--output', str(self.project.root),
                        '--review', str(directory / 'review.csv'), '--quickstatements', str(directory / 'statements.qs'), '--maxlag', '5']
