@@ -55,6 +55,13 @@ def catchment_findings(data):
             yield row, 'review', CATCHMENT_REASONS[reason]
 
 
+def report_source(path):
+    parent = path.parent.name
+    if re.fullmatch(r'[0-9a-f]{32}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{6}Z', parent):
+        return f'{parent}/{path.name}'
+    return path.name
+
+
 def identity(value):
     return value if isinstance(value, str) and IDENTITY.fullmatch(value) else None
 
@@ -347,13 +354,16 @@ class AdminProject:
                         if key and reference == key and key not in entries and row.get('entity_kind') is None:
                             reference = 'waterbody:' + key if 'waterbody:' + key in entries else key
                         entry = entries.get(reference, {})
+                        connection_osm = osm_ids({'osm': row.get('osm')})
                         record = self.record(f'report:{index}:{number}', key, row.get('name') or entry.get('name'),
                             row.get('status') or 'review',
-                            (path.parent.name[:8] + '/' + path.name) if len(path.parent.name) == 32 else path.name, ' '.join(str(v) for v in (row.get('explanation'), row.get('action')) if v)
+                            report_source(path), ' '.join(str(v) for v in (row.get('explanation'), row.get('action')) if v)
                             or str(row.get('reason') or row.get('message') or ''),
                             row.get('bbox') or entry.get('bbox'), entry_id=reference,
                             entity_kind=entry.get('entity_kind') or ('river' if entry else row.get('entity_kind')),
                             osm=osm_ids(entry, rows.get('object:' + str(reference), {}).get('osm'), row, row.get('facts'), ident=key))
+                        if any(connection_osm.values()):
+                            record['osm'] = connection_osm
                         record['details'] = row
                         rows[record['key']] = record
                 except (OSError, ValueError, csv.Error) as exc:
@@ -366,7 +376,8 @@ class AdminProject:
                     for row in rows.values():
                         found = catalogue.get(row['entry_id'], {})
                         row['bbox'] = row['bbox'] or found.get('bbox')
-                        row['osm'] = osm_ids(row['osm'], found, ident=row['identity'])
+                        if not any(osm_ids({'osm': (row.get('details') or {}).get('osm')}).values()):
+                            row['osm'] = osm_ids(row['osm'], found, ident=row['identity'])
                         if row['name'] == row['identity'] and found.get('name'):
                             row['name'] = str(found['name'])
                 except (OSError, ValueError) as exc:
@@ -416,7 +427,7 @@ class AdminProject:
             result = {k: v for k, v in row.items() if k != 'search'}
             entry = self.entries.get(row['entry_id'], {})
             result['entry'] = {k: entry.get(k) for k in ('entity_kind', 'length_km')}
-            result['entry'].update(osm_ids(entry, row['osm'], ident=row['identity']))
+            result['entry'].update(row['osm'])
             result['artifacts'] = {}
             for kind in ('river_json', 'svg', 'geojson'):
                 try:
