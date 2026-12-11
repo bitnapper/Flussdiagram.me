@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import webbrowser
 
 from .admin_jobs import JobManager
-from .admin_reports import AdminProject, bounds
+from .admin_reports import AdminProject, bounds, report_source
 from .admin_config import ConfigEditor, ConfigConflict, editor_state, effective, pbf_inventory
 from .admin_regions import GeofabrikRegions
 
@@ -108,9 +108,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/summary':
                 project.reload()
                 with project.lock:
+                    used_sources = {row['source'] for row in project.rows}
+                    reports = [report_source(path) for path in project.report_paths]
+                    sources = list(dict.fromkeys(source for source in [*reports, *sorted(used_sources)]
+                                                 if source in used_sources))
                     self.send(200, dict(build=str(project.root), site=str(project.site),
                         counts=dict(Counter(r['status'] for r in project.rows)),
-                        sources=sorted({r['source'] for r in project.rows}), warnings=project.warnings,
+                        sources=sources, warnings=project.warnings,
                         total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
                         rebuild_enabled=self.server.jobs.rebuild_enabled,
                         build_enabled=self.server.jobs.build_enabled,
