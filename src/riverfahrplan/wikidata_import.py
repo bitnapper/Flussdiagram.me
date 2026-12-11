@@ -179,7 +179,8 @@ def _area_reference(retrieved, osm, area):
     )
 
 
-def build_import_proposal(model, retrieved, language="de", entities=None):
+def build_import_proposal(model, retrieved, language="de", entities=None, *,
+                          site_url="https://flussdiagram.me/", diagram_retrieved=None):
     """Build a review-only proposal for direct tributaries without a QID."""
     retrieved = date.fromisoformat(str(retrieved)).isoformat()
     is_waterbody = getattr(model, "entity_kind", None) == "waterbody"
@@ -390,8 +391,8 @@ def build_import_proposal(model, retrieved, language="de", entities=None):
             ),
         })
 
-        diagram_reference = {"reference_urls":[{"property":"P854","value":f"https://flussdiagram.me/#wikidata={model.wikidata_id}"}],
-                             "retrieved":{"property":"P813","value":retrieved}}
+        diagram_reference = {"reference_urls":[{"property":"P854","value":f"{site_url}#wikidata={model.wikidata_id}"}],
+                             "retrieved":{"property":"P813","value":diagram_retrieved or retrieved}}
         for operation in operations:
             if operation.get("property") in {"P403", "P974", "P200"}:
                 operation["references"] = [base_reference, diagram_reference]
@@ -501,7 +502,7 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
         if create is None or create.get("status") != "ready":
             continue
         check = entry.get("duplicate_check", {}).get("status")
-        if check == "existing" or (check != "confirmed_missing" and not allow_unverified):
+        if check in {"existing", "ambiguous"} or (check != "confirmed_missing" and not allow_unverified):
             continue
         language = create.get("language", proposal.get("language", "de"))
         lines.extend([
@@ -538,17 +539,31 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
 def _confirm_missing_tributaries(proposal, confirmed):
     from .wikidata_relations import fetch_owners
 
+    select_all = None in confirmed
     selected = {}
+    ambiguous = set()
     for entry in proposal["tributaries"]:
         osm = entry["osm"]
         key = f'{osm["object_type"]}/{osm["osm_id"]}'
-        if key in confirmed:
-            if key in selected:
+        if not select_all and key not in confirmed:
+            continue
+        if key in selected or key in ambiguous:
+            if not select_all:
                 raise ValueError(f"Mehrdeutiger Zufluss im Modell: {key}")
-            selected[key] = entry
-    if missing := confirmed - selected.keys():
+            if key in selected:
+                selected.pop(key)["duplicate_check"]["status"] = "ambiguous"
+            entry["duplicate_check"]["status"] = "ambiguous"
+            ambiguous.add(key)
+            continue
+        selected[key] = entry
+    if missing := confirmed - selected.keys() - ambiguous - {None}:
         raise ValueError("Keine anlegbaren Zuflüsse für: " + ", ".join(sorted(missing)))
 
+    selected = {
+        key: entry for key, entry in selected.items()
+        if any(op["action"] == "create_item" and op["status"] == "ready"
+               for op in entry["operations"])
+    }
     relation_ids = {str(entry["osm"]["osm_id"]) for entry in selected.values()
                     if entry["osm"]["object_type"] == "relation"}
     way_ids = {str(way) for entry in selected.values() for way in entry["osm"]["way_ids"]}
@@ -585,6 +600,19 @@ def write_import_proposal(model, output, retrieved=None, language="de", entities
     return output, proposal
 
 
+def _osm_confirmation(value):
+    if not re.fullmatch(r"(relation|way)/[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError("relation/ID oder way/ID erwartet")
+    return value
+
+
+def add_confirm_missing_argument(parser):
+    parser.add_argument(
+        "--confirm-missing", action="append", nargs="?", type=_osm_confirmation, default=[], metavar="relation/ID|way/ID",
+        help="Ohne ID alle anlegbaren direkten Zuflüsse vorschlagen, mit ID einzelne auswählen (wiederholbar)",
+    )
+
+
 def make_parser():
     parser = argparse.ArgumentParser(
         description="Privaten, prüfbaren Wikidata-Importvorschlag erzeugen"
@@ -604,10 +632,7 @@ def make_parser():
             "noch nicht als bestätigt markiert ist"
         ),
     )
-    parser.add_argument(
-        "--confirm-missing", action="append", default=[], metavar="relation/ID|way/ID",
-        help="Zufluss nach manueller Wikidata-Suche zur Anlage freigeben (wiederholbar)",
-    )
+    add_confirm_missing_argument(parser)
     parser.add_argument("--language", default="de")
     parser.add_argument("--dist", type=Path, help="Build-Verzeichnis für Wasserflächen (sonst aus dem Standardpfad abgeleitet)")
     parser.add_argument("--maxlag", type=int)
@@ -622,8 +647,6 @@ def make_parser():
 def main():
     parser = make_parser()
     args = parser.parse_args()
-    if any(not re.fullmatch(r"(relation|way)/[1-9][0-9]*", value) for value in args.confirm_missing):
-        parser.error("--confirm-missing erwartet relation/ID oder way/ID")
     if args.confirm_missing and args.allow_unverified_new_items:
         parser.error("--confirm-missing und --allow-unverified-new-items sind nicht kombinierbar")
     source = Path(args.source)
