@@ -1361,7 +1361,7 @@ impl Document<'_> {
             let width = num(self.p, "width")?;
             let y = self.y(0.)?;
             let depth = num(self.p, "height")? - y;
-            let name = text(r, "name");
+            let name = text(r, "name").trim();
             let label = if name.is_empty() { "Meer" } else { name };
             let obj = text(r, "object_type");
             let id = raw(&r["osm_id"]);
