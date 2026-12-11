@@ -502,7 +502,7 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
         if create is None or create.get("status") != "ready":
             continue
         check = entry.get("duplicate_check", {}).get("status")
-        if check == "existing" or (check != "confirmed_missing" and not allow_unverified):
+        if check in {"existing", "ambiguous"} or (check != "confirmed_missing" and not allow_unverified):
             continue
         language = create.get("language", proposal.get("language", "de"))
         lines.extend([
@@ -539,17 +539,31 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
 def _confirm_missing_tributaries(proposal, confirmed):
     from .wikidata_relations import fetch_owners
 
+    select_all = None in confirmed
     selected = {}
+    ambiguous = set()
     for entry in proposal["tributaries"]:
         osm = entry["osm"]
         key = f'{osm["object_type"]}/{osm["osm_id"]}'
-        if key in confirmed:
-            if key in selected:
+        if not select_all and key not in confirmed:
+            continue
+        if key in selected or key in ambiguous:
+            if not select_all:
                 raise ValueError(f"Mehrdeutiger Zufluss im Modell: {key}")
-            selected[key] = entry
-    if missing := confirmed - selected.keys():
+            if key in selected:
+                selected.pop(key)["duplicate_check"]["status"] = "ambiguous"
+            entry["duplicate_check"]["status"] = "ambiguous"
+            ambiguous.add(key)
+            continue
+        selected[key] = entry
+    if missing := confirmed - selected.keys() - ambiguous - {None}:
         raise ValueError("Keine anlegbaren Zuflüsse für: " + ", ".join(sorted(missing)))
 
+    selected = {
+        key: entry for key, entry in selected.items()
+        if any(op["action"] == "create_item" and op["status"] == "ready"
+               for op in entry["operations"])
+    }
     relation_ids = {str(entry["osm"]["osm_id"]) for entry in selected.values()
                     if entry["osm"]["object_type"] == "relation"}
     way_ids = {str(way) for entry in selected.values() for way in entry["osm"]["way_ids"]}
@@ -594,8 +608,8 @@ def _osm_confirmation(value):
 
 def add_confirm_missing_argument(parser):
     parser.add_argument(
-        "--confirm-missing", action="append", type=_osm_confirmation, default=[], metavar="relation/ID|way/ID",
-        help="Zufluss nach manueller Wikidata-Suche zur Anlage freigeben (wiederholbar)",
+        "--confirm-missing", action="append", nargs="?", type=_osm_confirmation, default=[], metavar="relation/ID|way/ID",
+        help="Ohne ID alle anlegbaren direkten Zuflüsse vorschlagen, mit ID einzelne auswählen (wiederholbar)",
     )
 
 
