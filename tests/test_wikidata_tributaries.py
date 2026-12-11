@@ -477,7 +477,7 @@ def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
     assert len(lines) == 8
     assert any(line.startswith('Q300|P974|Q400|P2148|+1.25U828224|P3871|Q27834806|') for line in lines)
     assert any(line.startswith('Q400|P403|Q300|P625|') and '|P2148|' not in line for line in lines)
-    assert any(row['name'].startswith('Bach →') for row in rows)
+    assert any(row.get('checked_model') == 'Bach' and row['name'] == child.branches[0].label for row in rows)
 
 def test_recursive_cycle_and_duplicate_branch_are_visited_once(tmp_path):
     from riverfahrplan.wikidata_tributaries import recursive_models
@@ -826,9 +826,9 @@ def test_unnamed_review_row_preserves_osm_connection(relation_id, kind, osm_id):
     branch.relation_id = relation_id
     lines, rows = export_models([model], entities)
     assert not lines
-    row = next(row for row in rows if row['reason'] == 'Keine Wikidata-ID im Gewässermodell')
-    assert row['name'] == f'Neile → OSM {kind}/{osm_id}'
-    assert row['direction'] == 'Zufluss (P974) · Q100'
+    row = next(row for row in rows if 'kein Wikidata-Item verknüpft' in row['reason'])
+    assert row['name'] == f'OSM {kind}/{osm_id} – Zufluss zu Neile'
+    assert row['direction'] == 'Zufluss zu Neile (Q100, P974)'
     assert row['osm']['way_ids'] == [300]
     assert row['osm']['confluence_node_id'] == 5
     report = review_markdown(rows)
