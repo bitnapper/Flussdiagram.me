@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import replace
 from datetime import date
 import math
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -127,11 +128,12 @@ def _equal(actual, expected, unit=None):
         try:
             amount = float(actual['amount'])
             actual_unit = actual['unit'].rsplit('/', 1)[-1]
-            if actual_unit == 'Q11573':  # metre
-                amount /= 1000
-            elif actual_unit != unit:
-                return False
-            return math.isclose(amount, expected, abs_tol=0.005, rel_tol=0)
+            length_units = {'Q11573': 1, 'Q828224': 1000, 'Q3710': .3048}
+            if actual_unit != unit:
+                if actual_unit not in length_units or unit not in length_units:
+                    return False
+                amount *= length_units[actual_unit] / length_units[unit]
+            return math.isclose(amount, expected, abs_tol=0.005 if unit == 'Q828224' else 1e-6, rel_tol=0)
         except (KeyError, TypeError, ValueError):
             return False
     if isinstance(expected, dict):
@@ -359,6 +361,67 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
     return list(dict.fromkeys(lines)), rows
 
 
+def _endpoint_elevation_export(model, entity, retrieved, unsafe_main):
+    lines, rows = [], []
+    for prop, node, label in (
+        ('P885', model.source_node_id, 'Quellhöhe'),
+        ('P403', model.mouth_node_id, 'Mündungshöhe'),
+    ):
+        if type(node) is not int or node <= 0:
+            continue
+        elevations = set()
+        for record in model.metadata.get('osm_objects', []):
+            if record.get('object_type') != 'node' or record.get('osm_id') != node:
+                continue
+            tags = record.get('tags', {})
+            if prop == 'P885' and tags.get('natural') != 'spring':
+                continue
+            value = tags.get('ele', '')
+            if isinstance(value, str) and re.fullmatch(r'[+-]?[0-9]+(?:[.,][0-9]+)?', value.strip()):
+                amount = float(value.strip().replace(',', '.'))
+                if math.isfinite(amount):
+                    elevations.add(amount)
+        if not elevations:
+            continue
+
+        qid = model.wikidata_id
+        node_url = f'https://www.openstreetmap.org/node/{node}'
+        reference = {'stated_in': {'property': 'P248', 'value': 'Q936'},
+                     'osm_node_id': {'property': 'P11693', 'value': str(node)},
+                     'reference_urls': [{'property': 'P854', 'value': node_url}],
+                     'retrieved': {'property': 'P813', 'value': retrieved}}
+        claims = entity['claims'].get(prop, []) if entity else []
+        target_value = _value(claims[0].get('mainsnak', {})) if len(claims) == 1 else None
+        target = target_value.get('id') if isinstance(target_value, dict) else None
+        receiver_id = getattr(model.mouth_receiver, 'wikidata_id', None) if prop == 'P403' else None
+        problem = None
+        if len(elevations) != 1:
+            problem = 'Widersprüchliche Höhen am OSM-Knoten'
+        elif (unsafe_main or len(model.main_path) < 2
+              or node not in (model.main_path[0], model.main_path[-1])
+              or model.source_node_id == model.mouth_node_id):
+            problem = 'Endknoten oder Hauptlaufrichtung nicht eindeutig'
+        elif not target or not QID.fullmatch(target) or target == qid:
+            problem = f'Keine eindeutige bestehende Wikidata-Aussage {prop}'
+        elif receiver_id and receiver_id != target:
+            problem = 'Wikidata-Mündungsgewässer weicht vom OSM-Modell ab'
+        qualifiers = [('P2044', next(iter(elevations)), 'Q11573')] if len(elevations) == 1 else []
+        if problem:
+            status, reason, additions, sources = 'review', problem, [], []
+        else:
+            status, reason, additions, sources = _existing(entity, prop, target, qualifiers, [reference])
+        rows.append(dict(name=label, qid=qid, direction=f'{qid} {prop} {target or "–"}',
+                         property=prop, status=status, reason=f'{reason}; OSM-Knoten: {node_url}',
+                         qualifiers=qualifiers, references=[reference],
+                         added_qualifiers=additions, added_references=sources))
+        if status == 'ready':
+            fields = [qid, prop, target]
+            for qualifier, value, unit in additions:
+                fields.extend([qualifier, _quickstatements_value(value, unit, qualifier)])
+            lines.extend(_quickstatements_source_lines(fields, sources))
+    return lines, rows
+
+
 def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                  site_url=DEFAULT_SITE_URL, source_coordinates=None, _include_basins=True):
     """Return QS lines and review entries; never mutate claims or the model."""
@@ -391,6 +454,10 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
     findings = model.metadata.get('qa_findings', [])
     unsafe_main = any(f.get('code') in {'reversed_main_way', 'mixed_main_way_direction'}
                       or f.get('severity') == 'error' for f in findings)
+    elevation_lines, elevation_rows = _endpoint_elevation_export(
+        model, entities[main] if _usable_entity(entities, main) else None, osm_retrieved, unsafe_main)
+    lines.extend(elevation_lines)
+    rows.extend(elevation_rows)
     for qid, connections in grouped.items():
         branch, receiver_property = connections[0]
         source = receiver_property == 'P885'
@@ -609,7 +676,7 @@ def review_markdown(rows):
     for row in rows:
         detail = row['reason']
         for prop, value, unit in row.get('qualifiers', []):
-            detail += f'; {prop}={value}' + (' km' if unit else '')
+            detail += f'; {prop}={value}' + ({'Q11573': ' m', 'Q828224': ' km'}.get(unit, ''))
         if row.get('warning'):
             detail += '; ' + row['warning']
         if row.get('confluence_url'):

@@ -735,3 +735,24 @@ def test_qid_cli_uses_configured_native_site_and_keeps_recursion_optional(tmp_pa
     assert main(["Q100", "--recursive", "--quickstatements", "explicit.qs"]) == 0
     assert (tmp_path / "explicit.qs").is_file()
     assert calls == [{"Q100", "Q300"}, {"Q100", "Q300", "Q400"}]
+
+
+@pytest.mark.parametrize('spring', [True, False])
+def test_export_adds_osm_endpoint_elevations_with_node_references(spring):
+    model, entities = fixture()
+    model.branches = []
+    model.metadata['osm_objects'] = [
+        {'object_type': 'node', 'osm_id': 9,
+         'tags': {'ele': '422.5', 'natural': 'spring' if spring else 'water'}},
+        {'object_type': 'node', 'osm_id': 1, 'tags': {'ele': '-2'}},
+        {'object_type': 'way', 'osm_id': 1, 'tags': {'ele': '999'}},
+    ]
+    entities['Q100']['claims'] = {'P885': [claim('Q123')], 'P403': [claim('Q124')]}
+    lines, _ = export(model, entities)
+    assert 'Q100|P403|Q124|P2044|-2.0U11573|S248|Q936|S11693|"1"|S854|"https://www.openstreetmap.org/node/1"|S813|+2026-09-28T00:00:00Z/11' in lines
+    assert any(line.startswith('Q100|P885|Q123|P2044|+422.5U11573|S248|Q936|S11693|"9"|') for line in lines) == spring
+    entities['Q100']['claims']['P403'][0]['qualifiers'] = {
+        'P2044': [snak({'amount': '+33', 'unit': 'http://www.wikidata.org/entity/Q11573'})]}
+    lines, rows = export(model, entities)
+    assert not any(line.startswith('Q100|P403|') for line in lines)
+    assert any(row['name'] == 'Mündungshöhe' and row['status'] == 'review' for row in rows)
