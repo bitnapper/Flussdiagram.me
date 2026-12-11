@@ -8,7 +8,7 @@ from riverfahrplan import wikidata_tributaries as exporter
 
 def setup_export(tmp_path, monkeypatch):
     source = tmp_path / 'river.json'; source.write_text('{}')
-    model = SimpleNamespace(wikidata_id='Q1', entity_kind='river')
+    model = SimpleNamespace(wikidata_id='Q1', entity_kind='river', name='Testfluss', branches=[])
     rows = [dict(name='Bach', qid='Q1', direction='Zufluss', property='P403', status='review', reason='Unklare Zuordnung')]
     captured = []
     monkeypatch.setattr(exporter, 'load_import_model', lambda *a, **kw: captured.append(kw['protected_paths']) or model)
