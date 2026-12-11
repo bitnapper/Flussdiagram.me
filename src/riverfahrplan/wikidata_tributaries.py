@@ -711,6 +711,8 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
         ready = check['status'] == 'confirmed_missing' and operation['status'] == 'ready'
         if check['status'] == 'existing':
             reason = 'Vorhandene Wikidata-Items: ' + ', '.join(check['wikidata_candidates'])
+        elif check['status'] == 'ambiguous':
+            reason = 'OSM-Identität ist mehreren Zuflüssen im Modell zugeordnet'
         elif operation['status'] != 'ready':
             reasons = [warning['code'] for warning in proposal['warnings']
                        if warning.get('subject') == operation['temporary_id']]
@@ -718,7 +720,7 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
         elif ready:
             reason = 'Geprüfte Neuanlage in QuickStatements enthalten'
         else:
-            reason = f'Nach Dublettenprüfung mit --confirm-missing {key} freigeben'
+            reason = f'Mit --confirm-missing vorschlagen oder einzeln mit --confirm-missing {key} auswählen'
         rows.append(dict(name=entry['name'] or key, qid=', '.join(check.get('wikidata_candidates', [])),
                          direction=f'Neues Item · {key}', status='ready' if ready else 'review',
                          reason=reason, osm=osm, duplicate_check=check))
