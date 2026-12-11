@@ -916,3 +916,24 @@ def test_tributary_crosses_side_stream_at_one_30_degree_junction(tmp_path, side)
     downstream_x, downstream_y = map(float, downstream[-5:-3])
     assert degrees(atan2(y - upstream_y, abs(x - upstream_x))) == pytest.approx(30, abs=.1)
     assert degrees(atan2(downstream_y - y, abs(downstream_x - x))) == pytest.approx(30, abs=.1)
+
+
+@pytest.mark.parametrize("layout", ["metro", "compact", "wide"])
+@pytest.mark.parametrize("name", [None, "Nordsee"])
+def test_sea_mouth_spans_the_complete_svg_width(tmp_path, layout, name):
+    model = RiverModel(
+        wikidata_id="Q1", name="Küstenfluss", mouth_node_id=1, source_node_id=2,
+        main_length_km=5, main_path=[1, 2],
+        events=[RiverEvent(1, 0, "mouth", ""), RiverEvent(2, 5, "source", "")],
+        mouth_receiver=MouthReceiver("way", 30, name, "sea"),
+    )
+    output = tmp_path / "sea.svg"
+    render_svg(model, output, layout_preset=layout)
+    root = ET.parse(output).getroot()
+    _, _, width, height = map(float, root.get("viewBox").split())
+    shape = root.find(".//*[@id='mouth-receiver-shape']")
+    assert float(shape.get("x")) == 0
+    assert float(shape.get("width")) == width
+    assert float(shape.get("height")) > 0
+    assert float(shape.get("y")) + float(shape.get("height")) == pytest.approx(height, abs=.02)
+    assert root.find(".//*[@id='mouth-receiver-label']").text == (name or "Meer")
