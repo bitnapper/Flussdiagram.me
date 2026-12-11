@@ -748,8 +748,10 @@ def test_export_adds_osm_endpoint_elevations_with_node_references(spring):
         {'object_type': 'way', 'osm_id': 1, 'tags': {'ele': '999'}},
     ]
     entities['Q100']['claims'] = {'P885': [claim('Q123')], 'P403': [claim('Q124')]}
-    lines, _ = export(model, entities)
-    assert 'Q100|P403|Q124|P2044|-2.0U11573|S248|Q936|S11693|"1"|S854|"https://www.openstreetmap.org/node/1"|S813|+2026-09-28T00:00:00Z/11' in lines
+    lines, rows = export(model, entities)
+    assert all('|S854|' not in line for line in lines)
+    assert 'openstreetmap.org/node/' not in review_markdown(rows)
+    assert 'Q100|P403|Q124|P2044|-2.0U11573|S248|Q936|S11693|"1"|S813|+2026-09-28T00:00:00Z/11' in lines
     assert any(line.startswith('Q100|P885|Q123|P2044|+422.5U11573|S248|Q936|S11693|"9"|') for line in lines) == spring
     entities['Q100']['claims']['P403'][0]['qualifiers'] = {
         'P2044': [snak({'amount': '+33', 'unit': 'http://www.wikidata.org/entity/Q11573'})]}
