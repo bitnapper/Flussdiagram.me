@@ -770,6 +770,9 @@ def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeyp
         way_id=301, kind='tributary', label='Neuer Bach', junction_node_id=5,
         junction_km=3.45, side='right', junction_lon=10.25, junction_lat=51.5,
     ))
+    model.metadata['osm_objects'] = [
+        {'object_type': 'way', 'osm_id': 301, 'tags': {'name': 'Neuer Bach'}},
+    ]
     monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
     monkeypatch.setattr(relations, 'fetch_owners', lambda *args, **kwargs: owners)
@@ -800,8 +803,12 @@ def test_cli_confirms_all_direct_tributaries_without_object_ids(tmp_path, monkey
         RiverBranch(way_id=way, kind='tributary', label=f'Bach {way}',
                     junction_node_id=5, junction_km=3.45, side='right',
                     junction_lon=10.25, junction_lat=51.5)
-        for way in (301, 302, 303)
+        for way in (301, 302, 303, 304)
     ])
+    model.metadata['osm_objects'] = [
+        {'object_type': 'way', 'osm_id': way, 'tags': {'name': f'Bach {way}'}}
+        for way in (301, 302, 303)
+    ]
     monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
     monkeypatch.setattr(relations, 'fetch_owners', lambda ids, **kwargs: {'302': {'Q999'}})
@@ -814,6 +821,8 @@ def test_cli_confirms_all_direct_tributaries_without_object_ids(tmp_path, monkey
     assert 'LAST|Lde|"Bach 301"' in lines
     assert 'LAST|Lde|"Bach 303"' in lines
     assert 'LAST|Lde|"Bach 302"' not in lines
+    assert 'LAST|Lde|"Bach 304"' not in lines
+    assert 'Kein eindeutiges name=* am OSM-Objekt' in review.read_text()
     assert 'Q999' in review.read_text()
 
 
