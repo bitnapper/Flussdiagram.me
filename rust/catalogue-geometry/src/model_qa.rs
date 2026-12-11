@@ -137,6 +137,56 @@ fn diagnostics<'a>(m: &'a Model, key: &str) -> Result<&'a [Value], String> {
         _ => Err("invalid model QA diagnostic collection".into()),
     }
 }
+fn destination_finding(
+    relation: &Relation,
+    receiver: &Object,
+    receiver_tags: Option<&Tags>,
+    river_id: &str,
+) -> Option<Value> {
+    let destination = relation.tags.get("destination")?.trim();
+    if destination.is_empty() {
+        return None;
+    }
+    let primary_name = receiver_tags
+        .and_then(|tags| tags.get("name").map(String::as_str))
+        .or(receiver.name.as_deref())?
+        .trim();
+    if primary_name.is_empty() {
+        return None;
+    }
+    let normalize = |name: &str| name.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let actual = normalize(destination);
+    if actual == normalize(primary_name) {
+        return None;
+    }
+    let alias = receiver_tags.into_iter().flat_map(|tags| tags.iter())
+        .filter(|(key, _)| {
+            let (base, suffix) = key.split_once(':').unwrap_or((key.as_str(), ""));
+            let language = suffix.split('-').next().unwrap_or("");
+            let localized = (2..=3).contains(&language.len())
+                && language.bytes().all(|byte| byte.is_ascii_alphabetic())
+                && !suffix.contains(':');
+            (suffix.is_empty() || localized)
+                && (matches!(base, "alt_name" | "loc_name" | "official_name" | "short_name"
+                    | "old_name" | "reg_name" | "int_name" | "nat_name")
+                    || (base == "name" && localized))
+        })
+        .flat_map(|(_, names)| names.split(';'))
+        .any(|name| normalize(name) == actual);
+    let (code, severity, message) = if alias {
+        ("relation_destination_alias", "warning", format!(
+            "destination=„{destination}“ ist ein Alternativname des erkannten Mündungsgewässers. Dessen Hauptname lautet „{primary_name}“."
+        ))
+    } else {
+        ("relation_destination_mismatch", "error", format!(
+            "destination=„{destination}“ stimmt nicht mit dem Namen „{primary_name}“ des erkannten Mündungsgewässers überein."
+        ))
+    };
+    Some(finding(code, message, severity, river_id, Some("relation"), Some(relation.id),
+        json!({"destination":destination,"expected_destination":primary_name,
+            "receiver_object_type":receiver.object_type,"receiver_osm_id":receiver.osm_id})))
+}
+
 fn build(r: Request) -> Result<Value, String> {
     if r.schema_version != 46 {
         return Err("invalid model QA schema".into());
@@ -206,6 +256,16 @@ fn build(r: Request) -> Result<Value, String> {
         _ => None,
     };
     if let Some(rel) = role_relation {
+        if let Some(receiver) = &m.mouth_receiver {
+            let tags = match receiver.object_type.as_str() {
+                "way" => ways.get(&receiver.osm_id).map(|object| &object.tags),
+                "relation" => relations.get(&receiver.osm_id).map(|object| &object.tags),
+                _ => None,
+            };
+            if let Some(result) = destination_finding(rel, receiver, tags, qid) {
+                out.push(result);
+            }
+        }
         if let Some(mouth_id) = m.mouth_node_id.filter(|id| nodes.contains(id)) {
             let has_mouth = rel.members.iter().any(|member| {
                 member.kind.as_deref() == Some("node")
@@ -909,6 +969,52 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relation_destination_checks_the_receivers_primary_and_alternate_names() {
+        let mut request = json!({
+            "schema_version": 46, "node_ids": [10, 11],
+            "ways": [{"key":20,"nodes":[11,10],"tags":{"waterway":"stream"}}],
+            "relations": [
+                {"key":21,"id":21,"tags":{"type":"waterway","waterway":"stream","destination":"Main"},
+                 "members":[{"kind":"way","reference":20,"role":"main_stream"}]},
+                {"key":30,"id":30,"tags":{"type":"waterway","waterway":"river","wikidata":"Q1670",
+                    "name":"Main","alt_name":"Moenus;Mayn","name:fr":"Le Main","name:source":"Survey"},"members":[]}
+            ],
+            "main_way_ids":[20], "main_edges":[[10,11]],
+            "model":{"wikidata_id":"R21","main_path":[10,11],"mouth_node_id":10,
+                "mouth_receiver":{"object_type":"relation","osm_id":30,"name":"Main"},
+                "branches":[],"source_branches":[],"passages":[],"metadata":{}}
+        });
+        let destinations = |input: &Value| {
+            build(serde_json::from_value(input.clone()).unwrap()).unwrap()["findings"]
+                .as_array().unwrap().iter().filter(|finding| {
+                    finding["code"].as_str().unwrap().starts_with("relation_destination_")
+                }).cloned().collect::<Vec<_>>()
+        };
+        for (destination, expected) in [
+            (" Main ", None),
+            ("", None),
+            ("Mayn", Some(("relation_destination_alias", "warning"))),
+            ("Le Main", Some(("relation_destination_alias", "warning"))),
+            ("Survey", Some(("relation_destination_mismatch", "error"))),
+            ("Rhein", Some(("relation_destination_mismatch", "error"))),
+        ] {
+            request["relations"][0]["tags"]["destination"] = json!(destination);
+            let findings = destinations(&request);
+            if let Some((code, severity)) = expected {
+                assert_eq!(findings.len(), 1);
+                assert_eq!(findings[0]["code"], code);
+                assert_eq!(findings[0]["severity"], severity);
+                assert_eq!(findings[0]["osm_id"], 21);
+                assert_eq!(findings[0]["details"]["expected_destination"], "Main");
+            } else {
+                assert!(findings.is_empty());
+            }
+        }
+        request["model"]["mouth_receiver"] = Value::Null;
+        assert!(destinations(&request).is_empty());
+    }
 
     #[test]
     fn missing_mouth_receiver_is_error_at_the_main_path_end() {
