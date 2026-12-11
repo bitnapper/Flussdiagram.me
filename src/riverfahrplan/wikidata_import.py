@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -499,10 +500,8 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
         )
         if create is None or create.get("status") != "ready":
             continue
-        if (
-            entry.get("duplicate_check", {}).get("status") != "confirmed_missing"
-            and not allow_unverified
-        ):
+        check = entry.get("duplicate_check", {}).get("status")
+        if check == "existing" or (check != "confirmed_missing" and not allow_unverified):
             continue
         language = create.get("language", proposal.get("language", "de"))
         lines.extend([
@@ -536,10 +535,49 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
     return "\n".join(lines) + ("\n" if lines else "")
 
 
-def write_import_proposal(model, output, retrieved=None, language="de", entities=None):
+def _confirm_missing_tributaries(proposal, confirmed):
+    from .wikidata_relations import fetch_owners
+
+    selected = {}
+    for entry in proposal["tributaries"]:
+        osm = entry["osm"]
+        key = f'{osm["object_type"]}/{osm["osm_id"]}'
+        if key in confirmed:
+            if key in selected:
+                raise ValueError(f"Mehrdeutiger Zufluss im Modell: {key}")
+            selected[key] = entry
+    if missing := confirmed - selected.keys():
+        raise ValueError("Keine anlegbaren Zuflüsse für: " + ", ".join(sorted(missing)))
+
+    relation_ids = {str(entry["osm"]["osm_id"]) for entry in selected.values()
+                    if entry["osm"]["object_type"] == "relation"}
+    way_ids = {str(way) for entry in selected.values() for way in entry["osm"]["way_ids"]}
+    way_ids.update(str(entry["osm"]["osm_id"]) for entry in selected.values()
+                   if entry["osm"]["object_type"] == "way")
+    relation_owners = fetch_owners(relation_ids) if relation_ids else {}
+    way_owners = fetch_owners(way_ids, property_id=OSM_WAY_ID) if way_ids else {}
+    for entry in selected.values():
+        osm = entry["osm"]
+        owners = set()
+        if osm["object_type"] == "relation":
+            owners.update(relation_owners.get(str(osm["osm_id"]), ()))
+        ways = set(osm["way_ids"])
+        if osm["object_type"] == "way":
+            ways.add(osm["osm_id"])
+        for way in ways:
+            owners.update(way_owners.get(str(way), ()))
+        entry["duplicate_check"].update(
+            status="existing" if owners else "confirmed_missing",
+            wikidata_candidates=sorted(owners),
+        )
+
+
+def write_import_proposal(model, output, retrieved=None, language="de", entities=None, *, confirmed=()):
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
+    if confirmed:
+        _confirm_missing_tributaries(proposal, set(confirmed))
     output.write_text(
         json.dumps(proposal, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
@@ -566,6 +604,10 @@ def make_parser():
             "noch nicht als bestätigt markiert ist"
         ),
     )
+    parser.add_argument(
+        "--confirm-missing", action="append", default=[], metavar="relation/ID|way/ID",
+        help="Zufluss nach manueller Wikidata-Suche zur Anlage freigeben (wiederholbar)",
+    )
     parser.add_argument("--language", default="de")
     parser.add_argument("--dist", type=Path, help="Build-Verzeichnis für Wasserflächen (sonst aus dem Standardpfad abgeleitet)")
     parser.add_argument("--maxlag", type=int)
@@ -580,6 +622,10 @@ def make_parser():
 def main():
     parser = make_parser()
     args = parser.parse_args()
+    if any(not re.fullmatch(r"(relation|way)/[1-9][0-9]*", value) for value in args.confirm_missing):
+        parser.error("--confirm-missing erwartet relation/ID oder way/ID")
+    if args.confirm_missing and args.allow_unverified_new_items:
+        parser.error("--confirm-missing und --allow-unverified-new-items sind nicht kombinierbar")
     source = Path(args.source)
     qid = args.source if QID.fullmatch(args.source) and not source.is_file() else None
     try:
@@ -614,6 +660,7 @@ def main():
         args.retrieved,
         args.language,
         entities=entities,
+        confirmed=args.confirm_missing,
     )
     print(f"Wikidata-Importvorschlag: {output.resolve()}", flush=True)
     if args.quickstatements_output:
