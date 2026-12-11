@@ -135,6 +135,11 @@ riverfahrplan-wikidata-tributaries-export Q701512 --dist dist-dach \
   --quickstatements oker.qs
 ```
 
+Freigegebene Neuanlagen können über `--confirm-missing` im
+[Zufluss-Export auf der Kommandozeile](wikidata-tributaries.md#fehlende-zuflüsse-für-die-anlage-auswählen)
+in dieselbe QS-Datei aufgenommen werden. Der Admin-Auftrag führt die Freigabe
+zur Anlage neuer Items nicht aus.
+
 Der GKZ-Export im Bereich **Aufträge** verwendet die importierten Einzugsgebiete
 des gesamten Builds und erzeugt die bisherigen CSV-, Markdown- und
 QuickStatements-Ausgaben. Diese Exporte benötigen Internetzugang. Die Konsole
