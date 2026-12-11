@@ -411,15 +411,28 @@ async function select(key) {
     ) {
       const actions = make("div", undefined, "actions"),
         button = make("button", "Wikidata-Export erstellen", "secondary"),
-        check = make("input"),
-        label = make("label", " Direkte Nebenflüsse rekursiv prüfen");
-      check.type = "checkbox";
-      label.prepend(check);
+        recursive = make("input"),
+        recursiveLabel = make("label", " Nebenflüsse rekursiv prüfen"),
+        confirmMissing = make("input"),
+        confirmLabel = make("label", " Direkte Zuflüsse ohne Wikidata-ID zur Neuanlage vorschlagen"),
+        osmDate = make("input"),
+        osmLabel = make("label", "OSM-Abrufdatum "),
+        diagramDate = make("input"),
+        diagramLabel = make("label", "Diagramm-Abrufdatum ");
+      recursive.type = confirmMissing.type = "checkbox";
+      osmDate.type = diagramDate.type = "date";
+      recursiveLabel.prepend(recursive);
+      confirmLabel.prepend(confirmMissing);
+      osmLabel.append(osmDate);
+      diagramLabel.append(diagramDate);
       button.onclick = () =>
         submit(button, "tributaries", row.identity, {
-          recursive: check.checked,
+          recursive: recursive.checked,
+          confirm_missing: confirmMissing.checked,
+          ...(osmDate.value ? { osm_retrieved: osmDate.value } : {}),
+          ...(diagramDate.value ? { diagram_retrieved: diagramDate.value } : {}),
         });
-      actions.append(button, label);
+      actions.append(recursiveLabel, confirmLabel, osmLabel, diagramLabel, button);
       detail.append(actions);
     }
     if (!state.rebuildEnabled && row.identity)
@@ -656,6 +669,9 @@ async function jobs() {
           downloads.append(a);
         }
         box.append(downloads);
+        if (job.files.includes("statements.qs")) {
+          box.append(quickStatementsResult(`/job/${job.id}/statements.qs`));
+        }
         if (job.files.includes("preview.svg")) {
           const frame = make("div", undefined, "preview"),
             img = make("img");
@@ -696,6 +712,51 @@ async function jobs() {
   }
   if (state.log) await showLog();
 }
+function quickStatementsResult(url) {
+  const panel = make("details", undefined, "qs-result"),
+    title = make("summary", "QuickStatements anzeigen"),
+    text = make("textarea"),
+    copy = make("button", "Kopieren", "secondary"),
+    status = make("p", "", "muted"),
+    actions = make("div", undefined, "links");
+  text.readOnly = true;
+  text.rows = 7;
+  text.setAttribute("aria-label", "QuickStatements");
+  text.hidden = true;
+  copy.disabled = true;
+  status.setAttribute("role", "status");
+  actions.append(copy, link("QuickStatements öffnen", "https://quickstatements.toolforge.org/"));
+  panel.append(title, text, actions, status);
+  let requested = false;
+  panel.addEventListener("toggle", async () => {
+    if (!panel.open || requested) return;
+    requested = true;
+    status.textContent = "QuickStatements werden geladen …";
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error();
+      text.value = await response.text();
+      text.hidden = !text.value;
+      copy.disabled = !text.value;
+      status.textContent = text.value ? "" : "Der Export enthält keine QuickStatements.";
+    } catch {
+      requested = false;
+      status.textContent = "Datei konnte nicht geladen werden. Abschnitt erneut öffnen.";
+    }
+  });
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text.value);
+      status.textContent = "QuickStatements kopiert.";
+    } catch {
+      text.focus();
+      text.select();
+      status.textContent = "QuickStatements markiert. Mit Strg+C kopieren.";
+    }
+  };
+  return panel;
+}
+
 async function showLog() {
   const id = state.log;
   if (!id) return;
