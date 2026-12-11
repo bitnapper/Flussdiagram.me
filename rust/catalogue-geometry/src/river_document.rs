@@ -1357,6 +1357,23 @@ impl Document<'_> {
         } else {
             text(r, "kind")
         };
+        if kind == "sea" {
+            let width = num(self.p, "width")?;
+            let y = self.y(0.)?;
+            let depth = num(self.p, "height")? - y;
+            let name = text(r, "name").trim();
+            let label = if name.is_empty() { "Meer" } else { name };
+            let obj = text(r, "object_type");
+            let id = raw(&r["osm_id"]);
+            return Ok(vec![
+                format!("<g id=\"mouth-receiver-{obj}-{id}\" class=\"mouth-receiver receiver-sea\" data-osm-{obj}-id=\"{id}\" {}>", attrs(label, true)),
+                title(label),
+                format!("<rect id=\"mouth-receiver-shape\" class=\"mouth-receiver-shape receiver-area\" x=\"0\" y=\"{y:.2}\" width=\"{width:.2}\" height=\"{depth:.2}\"/>"),
+                format!("<text id=\"mouth-receiver-label\" class=\"mouth-receiver-label\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\">{}</text>",
+                    width / 2., y + 32_f64.min(depth / 2.), esc(label)),
+                "</g>".into(),
+            ]);
+        }
         if is_area(kind)
             && arr(m, "passages").iter().any(|p| {
                 p["object_type"] == r["object_type"]

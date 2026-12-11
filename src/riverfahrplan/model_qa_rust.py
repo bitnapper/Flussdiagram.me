@@ -14,7 +14,7 @@ def collect(dataset, result, model, *, backend='rust', rust_command, reference=N
         return {'name': name, 'waterway_type': b.waterway_type, 'relation_id': b.relation_id, 'way_id': b.way_id, 'way_ids': b.way_ids}
 
     def obj(o, name):
-        return None if o is None else {'name': name, 'object_type': o.object_type, 'osm_id': o.osm_id}
+        return None if o is None else {'name': name, 'object_type': o.object_type, 'osm_id': o.osm_id, 'kind': getattr(o, 'kind', None)}
 
     def passage(p):
         record = obj(p, p.label)
@@ -29,7 +29,7 @@ def collect(dataset, result, model, *, backend='rust', rust_command, reference=N
     if retained_model_key is None:
         request = {'schema_version': 46, **dataset_request, 'main_way_ids': list(result.main_way_ids), 'main_edges': list(result.main_edge_keys), 'model': {'wikidata_id': model.wikidata_id, 'main_path': model.main_path, 'mouth_node_id': getattr(model, 'mouth_node_id', None), 'branches': [branch(b, b.label) for b in model.branches], 'source_branches': [branch(b, b.name) for b in model.source_branches], 'passages': [passage(p) for p in model.passages], 'source_waterbody': obj(model.source_waterbody, model.source_waterbody.name if model.source_waterbody else None), 'mouth_receiver': obj(model.mouth_receiver, model.mouth_receiver.name if model.mouth_receiver else None), 'metadata': {key: model.metadata[key] for key in ('unresolved_side_stream_components', 'terminal_connection_diagnostics', 'incomplete_side_stream_paths') if key in model.metadata}}}
     fields = {'code', 'message', 'severity', 'wikidata_id', 'object_type', 'osm_id', 'details'}
-    codes = {'relation_destination_alias', 'relation_destination_mismatch', 'missing_mouth_receiver', 'multiple_main_relations', 'missing_main_relation_members', 'duplicate_main_relation_members', 'unsupported_main_waterway_type', 'missing_main_way_nodes', 'disconnected_main_relation', 'missing_mouth_relation_member', 'missing_spring_relation_members', 'side_network_reversed_canal_way', 'side_network_cycle', 'side_network_too_large', 'side_network_path_limit', 'uncertain_terminal_parent_connection', 'incomplete_side_stream_path', 'reversed_main_way', 'mixed_main_way_direction', 'standing_water_passage_flowline', 'standing_water_passage_leaves_water', 'named_waterway_without_wikidata'}
+    codes = {'relation_destination_alias', 'relation_destination_mismatch', 'missing_mouth_receiver', 'unnamed_sea_mouth_receiver', 'multiple_main_relations', 'missing_main_relation_members', 'duplicate_main_relation_members', 'unsupported_main_waterway_type', 'missing_main_way_nodes', 'disconnected_main_relation', 'missing_mouth_relation_member', 'missing_spring_relation_members', 'side_network_reversed_canal_way', 'side_network_cycle', 'side_network_too_large', 'side_network_path_limit', 'uncertain_terminal_parent_connection', 'incomplete_side_stream_path', 'reversed_main_way', 'mixed_main_way_direction', 'standing_water_passage_flowline', 'standing_water_passage_leaves_water', 'named_waterway_without_wikidata'}
 
     def decode(value):
         if type(value) is not dict or set(value) != {'schema_version', 'findings'} or type(value['schema_version']) is not int or (value['schema_version'] != 1) or (type(value['findings']) is not list):

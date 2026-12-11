@@ -92,7 +92,8 @@ fn export_records(
     Ok(json!({"elements":out}))
 }
 pub(super) fn standing(tags: &raw::Tags) -> bool {
-    if raw::tag(tags, "waterway") == "riverbank"
+    if matches!(raw::tag(tags, "waterway"), "riverbank" | "fairway")
+        || raw::marine(raw::tag(tags, "natural"), raw::tag(tags, "water"))
         || raw::tag(tags, "natural") != "water" && raw::tag(tags, "landuse") != "reservoir"
     {
         return false;
@@ -275,4 +276,25 @@ pub(super) fn publication(
         extra_nodes,
     )?)
     .map_err(|e| e.to_string())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marine_areas_and_fairways_are_not_standing_water_catalogue_entries() {
+        for water in ["sea", "ocean"] {
+            assert!(!standing(&raw::Tags::from([
+                ("natural".into(), "water".into()), ("water".into(), water.into())
+            ])));
+        }
+        assert!(!standing(&raw::Tags::from([
+            ("natural".into(), "water".into()), ("waterway".into(), "fairway".into())
+        ])));
+        assert!(standing(&raw::Tags::from([
+            ("natural".into(), "water".into()), ("water".into(), "lake".into())
+        ])));
+    }
 }
