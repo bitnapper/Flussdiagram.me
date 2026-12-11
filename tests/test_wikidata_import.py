@@ -308,3 +308,20 @@ def test_confirm_missing_checks_osm_owners_before_allowing_create(monkeypatch):
     monkeypatch.setattr(wikidata_relations, "fetch_owners", lambda *args, **kwargs: {})
     _confirm_missing_tributaries(proposal, selected)
     assert proposal_to_quickstatements(proposal).splitlines().count("CREATE") == 1
+
+def test_new_item_requires_unique_name_on_exact_osm_object():
+    model = model_with_tributaries()
+    branch = model.branches[1]
+    branch.relation_id = 42
+    relation = {"object_type": "relation", "osm_id": 42, "tags": {"alt_name": "Ersatzname"}}
+    model.metadata["osm_objects"].append(relation)
+
+    for name in (None, "  ", "Bach A;Bach B", "  Amtlicher Bach  "):
+        if name is not None:
+            relation["tags"]["name"] = name
+        proposal = build_import_proposal(model, "2026-09-14")
+        qs = proposal_to_quickstatements(proposal, allow_unverified=True)
+        if name == "  Amtlicher Bach  ":
+            assert qs.startswith('CREATE\nLAST|Lde|"Amtlicher Bach"\n')
+        else:
+            assert qs == ""
