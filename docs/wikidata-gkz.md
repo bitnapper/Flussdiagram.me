@@ -16,7 +16,12 @@ Nach `git pull` die Installation aktualisieren:
 pip install -e '.[dev]'
 ```
 
-Der Einzugsgebietsimport speichert jetzt zusätzlich die amtlichen GKZ-Belege. Ältere importierte Gebiete müssen einmal erneut importiert werden; eine bereits mit `--save-input` gespeicherte Datei kann dafür offline wiederverwendet werden. Beispiel Oker:
+Der Export benötigt gespeicherte amtliche Belege. Die automatische Freigabe
+für `P3866` verwendet derzeit die Belegregeln des NLWKN-Adapters. Ein
+Catchment-DE-Import allein reicht für diese Freigabe nicht aus. Hat ein
+älterer Import die Belege noch nicht gespeichert, kann eine mit
+`--save-input` gespeicherte NLWKN-Datei offline erneut eingelesen werden.
+Beispiel Oker:
 
 ```sh
 riverfahrplan-catchments \
@@ -66,7 +71,7 @@ Der Export liest die aktuellen Aussagen der Kandidaten über die Wikibase-API in
 | `unavailable` | Item fehlt, wurde weitergeleitet oder enthält keine vollständig prüfbaren Daten. |
 | `duplicate` | Dieselbe bestätigte Ergänzung wurde schon aus einem anderen Gewässerimport erzeugt. |
 
-Gewässer ohne Wikidata-ID werden nicht automatisch neu angelegt. Für die bestehende umfassendere Kandidatenliste fehlender Nebenflüsse bleibt `riverfahrplan-wikidata-import` zuständig; die GKZ-Prüftabelle kann über die OSM-Identitäten damit abgeglichen werden. Seitenläufe, Transfers und Unternebenflüsse werden nicht als zusätzliche Kandidaten eingesammelt.
+Gewässer ohne Wikidata-ID werden nicht automatisch neu angelegt. Fehlende Nebenflüsse stehen in der Prüfliste des [Zufluss-Exports](wikidata-tributaries.md). Über die OSM-Identitäten lassen sich die Listen abgleichen. Seitenläufe, Transfers und Unternebenflüsse werden nicht als zusätzliche Kandidaten eingesammelt.
 
 Eine fehlende Modell-ID wird beim Import aus den `wikidata`-Tags der exakt
 zugeordneten OSM-Objekte ergänzt, wenn diese genau eine gültige Q-Kennung ergeben.

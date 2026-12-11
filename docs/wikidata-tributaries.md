@@ -68,31 +68,35 @@ ausgewählten Gewässers.
 
 ## Stehende Gewässer und OSM-Relationen
 
-Auch `riverfahrplan-wikidata-import Q701512` kann das lokale Modell über die
-QID laden und schreibt standardmäßig `Q701512-import.json`. QuickStatements
-werden bei Angabe von `--quickstatements-output DATEI` zusätzlich erzeugt.
-
-Beide Werkzeuge akzeptieren auch ein `waterbody.json`. Die vorhandenen Diagramm-Anschlüsse und die lokalen Modelle der verbundenen Flüsse werden geprüft; ein neuer PBF-Build ist dafür nicht erforderlich. Bei älteren Dateien ohne Anschlüsse zuerst `riverfahrplan-web-assets dist-germany --waterbody-diagrams` ausführen. Das Build-Verzeichnis wird aus dem üblichen Artefaktpfad ermittelt; bei abweichender Ablage `--dist dist-germany` angeben.
+Für stehende Gewässer funktioniert derselbe Export über die QID oder über
+`--river-json` mit einem gespeicherten `waterbody.json`.
 
 ```sh
-riverfahrplan-wikidata-tributaries-export \
-  --river-json dist-germany/waterbodies/Q277889/waterbody.json \
-  --quickstatements eckertalsperre.qs \
-  --review eckertalsperre-review.md
-
-riverfahrplan-wikidata-import \
-  dist-germany/waterbodies/Q277889/waterbody.json \
-  --output eckertalsperre-import.json \
-  --quickstatements-output eckertalsperre-import.qs
+riverfahrplan-wikidata-tributaries-export Q277889 --dist dist-dach \
+  --quickstatements eckertalsperre.qs --review eckertalsperre-review.md
 ```
 
-Der erste Export ergänzt bestehende Items: `P200` (Zuflüsse) am stehenden Gewässer und `P403` am Zufluss nur dann, wenn dessen lokales Mündungsgewässer tatsächlich diese Wasserfläche ist. Ein durchfließender Fluss kann als Zufluss erscheinen, erhält aber keine neue Mündung im See. Koordinaten stehen ausschließlich an der Mündungsaussage; Kilometer und Uferseite werden für stehende Gewässer nicht erfunden. Unklare Richtungen, fehlende oder fehlerhafte Zuflussmodelle und mehrfach verbundene Zuflüsse erscheinen zur manuellen Prüfung. Mit `--recursive --dist dist-germany` kann der erste Export auch die Nebenflüsse dieser Zuflüsse verfolgen.
+Der Export schlägt `P200` für Zuflüsse zum stehenden Gewässer vor. Die
+Mündungsaussage `P403` und Neuanlagen erfordern, dass der Zufluss im Modell
+nachweislich in der Wasserfläche endet. Koordinaten stehen an der
+Mündungsaussage. Kilometer und Uferseite entfallen für stehende Gewässer.
+Unklare Anschlüsse erscheinen zur manuellen Prüfung.
 
-Der zweite Export erstellt Vorschläge für Zuflüsse ohne Wikidata-Item, einschließlich der bisherigen Duplikatprüfung. Neue Items bleiben in QuickStatements standardmäßig gesperrt; `--allow-unverified-new-items` darf erst nach Prüfung der Vorschläge verwendet werden. Für durchfließende Gewässer ohne belegte Mündung in der Wasserfläche wird kein neues Item vorgeschlagen.
+Der Export prüft außerdem `P402` für das ausgewählte Gewässer und direkte
+Zuflüsse. Eindeutige fehlende Werte erhalten OSM-Quelle und Abrufdatum.
+Abweichende, unbekannte oder verworfene Werte und mehrere mögliche Relationen
+erscheinen in der Prüfliste.
 
-Beide Werkzeuge prüfen zusätzlich `P402` für das betrachtete Gewässer und dessen direkte Zuflüsse, auch bei Fließgewässern. Eine eindeutige OSM-Relation wird mit OSM-Quelle und Exportdatum ergänzt, wenn `P402` fehlt. Bereits passende Werte bleiben erhalten. Abweichende, unbekannte oder verworfene Werte sowie mehrere mögliche Relationen werden nur gemeldet. OSM-Ways werden nicht als Relationen ausgegeben. Im JSON-Importvorschlag stehen diese Ergänzungen unter `existing_item_quickstatements` und die Prüfung unter `relation_review`; sie sind unabhängig von der Freigabe zur Erstellung neuer Items.
+## Ausführlicher JSON-Vorschlag und Kompatibilität
 
-Alle Ausgaben bleiben lokale Vorschläge. Keines der Werkzeuge schreibt unmittelbar nach Wikidata. Nach einem Import erneut exportieren und gegen den aktuellen Wikidata-Stand prüfen.
+`riverfahrplan-wikidata-import Q701512` bleibt für bestehende Aufrufe und
+einen detaillierten JSON-Vorschlag mit OSM-Objekten, Tags und einzelnen
+Operationen verfügbar. Standardausgabe ist `Q701512-import.json`.
+Optional kann `--quickstatements-output DATEI` eine QS-Datei erzeugen.
+`--confirm-missing` nutzt dieselbe Dublettenprüfung wie der Zufluss-Export.
+Der ältere Schalter `--allow-unverified-new-items` gibt Vorschläge ohne diese
+Live-Prüfung frei. Für neue Aufrufe ist der Zufluss-Export der gemeinsame
+Einstieg für Änderungen und Neuanlagen.
 
 Kilometerwerte für Länge (P2043) und Entfernung von der Mündung (P2148) werden in QuickStatements mit zwei Dezimalstellen ausgegeben. Vorhandene Importvorschläge werden beim Serialisieren ebenfalls gerundet; Meterwerte dieser beiden Eigenschaften werden dabei in Kilometer umgerechnet. Die interne Hauptpfadberechnung und Koordinaten werden nicht gerundet. Es werden keine zusätzlichen Längenaussagen ohne vorhandenen Vorschlag erfunden.
 

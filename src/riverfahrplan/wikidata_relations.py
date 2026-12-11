@@ -5,7 +5,6 @@ from datetime import date
 from pathlib import Path
 from .wikidata_redirects import canonical, osm_replacements
 
-import requests
 
 RELATION = re.compile(r'relation/([1-9][0-9]*)')
 FIELDS = ('river_id', 'name', 'wikidata_id', 'relation_ids', 'existing_values',
@@ -54,31 +53,14 @@ def targets(candidates, output):
 
 
 def fetch_owners(ids, session=None, *, property_id="P402"):
+    from .wikidata_gkz import fetch_statement_owners
+
     if property_id not in {"P402", "P10689"}:
         raise ValueError("Invalid OSM identity property")
-    from .wikidata_gkz import QUERY, _read_json, QID
-    session = session or requests.Session()
-    result = {}
-    ids = sorted(set(ids))
-    if any(not re.fullmatch(r'[1-9][0-9]*', v) for v in ids):
-        raise ValueError('Invalid OSM relation ID')
-    for offset in range(0, len(ids), 50):
-        batch = ids[offset:offset + 50]
-        query = ('SELECT DISTINCT ?item ?code WHERE { VALUES ?code { ' +
-                 ' '.join(json.dumps(v) for v in batch) +
-                 f' }} ?item <http://www.wikidata.org/prop/{property_id}>/<http://www.wikidata.org/prop/statement/{property_id}> ?code . }}')
-        data = _read_json(session, QUERY, {'query':query, 'format':'json'})
-        bindings = data.get('results', {}).get('bindings')
-        if not isinstance(bindings, list):
-            raise ValueError('Incomplete Wikidata relation ownership response')
-        for binding in bindings:
-            code = binding.get('code', {}).get('value')
-            item = binding.get('item', {}).get('value', '')
-            qid = item.removeprefix('http://www.wikidata.org/entity/')
-            if code not in batch or not item.startswith('http://www.wikidata.org/entity/') or not QID.fullmatch(qid):
-                raise ValueError('Invalid Wikidata relation ownership binding')
-            result.setdefault(code, set()).add(qid)
-    return result
+    ids = set(ids)
+    if any(not isinstance(value, str) or not re.fullmatch(r'[1-9][0-9]*', value) for value in ids):
+        raise ValueError('Invalid OSM object ID')
+    return fetch_statement_owners(ids, property_id, session)
 
 
 def review(targets, entities, owners, checked_at=None, *, redirects=None):

@@ -317,29 +317,38 @@ def _confirmed(candidate):
                 _source_valid(source) and source.get('url') == NLWKN and source.get('record_url') == expected_url)
 
 
-def fetch_code_owners(codes, session=None):
-    """P3866 is distinct-valued: also check assignments on other items."""
+def fetch_statement_owners(values, property_id, session=None):
+    """Look up items carrying these external IDs, including deprecated claims."""
+    if property_id not in {'P3866', 'P402', 'P10689'}:
+        raise ValueError('Unsupported ownership property')
     session = session or requests.Session()
+    values = sorted(set(values))
     result = {}
-    codes = sorted(set(codes))
-    if any(not isinstance(code, str) or not GKZ.fullmatch(code) for code in codes):
-        raise ValueError('Invalid LAWA code')
-    for offset in range(0, len(codes), 50):
-        batch = codes[offset:offset + 50]
+    for offset in range(0, len(values), 50):
+        batch = values[offset:offset + 50]
         query = ('SELECT DISTINCT ?item ?code WHERE { VALUES ?code { ' +
-                 ' '.join(json.dumps(code) for code in batch) +
-                 ' } ?item <http://www.wikidata.org/prop/P3866>/<http://www.wikidata.org/prop/statement/P3866> ?code . }')
-        data = _read_json(session, QUERY, {'query':query, 'format':'json'})
+                 ' '.join(json.dumps(value) for value in batch) +
+                 f' }} ?item <http://www.wikidata.org/prop/{property_id}>/'
+                 f'<http://www.wikidata.org/prop/statement/{property_id}> ?code . }}')
+        data = _read_json(session, QUERY, {'query': query, 'format': 'json'})
         bindings = data.get('results', {}).get('bindings')
         if not isinstance(bindings, list):
-            raise ValueError('Incomplete Wikidata code ownership response')
+            raise ValueError(f'Incomplete Wikidata ownership response for {property_id}')
         for binding in bindings:
             code = binding.get('code', {}).get('value')
             item = binding.get('item', {}).get('value', '')
             if code not in batch or not re.fullmatch(r'http://www.wikidata.org/entity/Q[1-9][0-9]*', item):
-                raise ValueError('Invalid Wikidata code ownership binding')
+                raise ValueError(f'Invalid Wikidata ownership binding for {property_id}')
             result.setdefault(code, set()).add(item.rsplit('/', 1)[1])
     return result
+
+
+def fetch_code_owners(codes, session=None):
+    """P3866 is distinct-valued: also check assignments on other items."""
+    codes = set(codes)
+    if any(not isinstance(code, str) or not GKZ.fullmatch(code) for code in codes):
+        raise ValueError('Invalid LAWA code')
+    return fetch_statement_owners(codes, 'P3866', session)
 
 
 def _redirect_identity(candidate, assignments, canonical_codes, owners, entities, redirects):

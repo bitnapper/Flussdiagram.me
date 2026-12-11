@@ -7,7 +7,7 @@ from pathlib import Path
 from .model_io import load_river_model_file
 from .wikidata_export_paths import export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
-from .wikidata_gkz import fetch_entities, QID
+from .wikidata_gkz import fetch_entities, QID, _write
 
 
 SIDE_ITEMS = {
@@ -589,14 +589,10 @@ def _confirm_missing_tributaries(proposal, confirmed):
 
 def write_import_proposal(model, output, retrieved=None, language="de", entities=None, *, confirmed=()):
     output = Path(output)
-    output.parent.mkdir(parents=True, exist_ok=True)
     proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
     if confirmed:
         _confirm_missing_tributaries(proposal, set(confirmed))
-    output.write_text(
-        json.dumps(proposal, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    _write(output, json.dumps(proposal, ensure_ascii=False, indent=2) + "\n")
     return output, proposal
 
 
@@ -688,13 +684,12 @@ def main():
     print(f"Wikidata-Importvorschlag: {output.resolve()}", flush=True)
     if args.quickstatements_output:
         quickstatements_output = Path(args.quickstatements_output)
-        quickstatements_output.parent.mkdir(parents=True, exist_ok=True)
-        quickstatements_output.write_text(
+        _write(
+            quickstatements_output,
             proposal_to_quickstatements(
                 proposal,
                 allow_unverified=args.allow_unverified_new_items,
             ),
-            encoding="utf-8",
         )
         print(f"QuickStatements: {quickstatements_output.resolve()}", flush=True)
     return 0
