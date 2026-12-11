@@ -219,7 +219,13 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
         subject = f"NEW-{index}"
         source_objects = _source_objects(model, osm)
         tags = _source_tags(source_objects, osm)
-        label = branch.label or tags.get("name")
+        names = {
+            name
+            for record in source_objects
+            if (record.get("object_type"), record.get("osm_id")) == (osm["object_type"], osm["osm_id"])
+            for name in _split_names(record.get("tags", {}).get("name"))
+        }
+        label = next(iter(names)) if len(names) == 1 else None
         aliases = list(dict.fromkeys([
             *_split_names(tags.get("alt_name")),
             *_split_names(tags.get("old_name")),
