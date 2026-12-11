@@ -309,16 +309,19 @@ def _usable_entity(entities, qid):
 def _connection_review(model, branch, property_id, qids, reason):
     osm = osm_identity(branch)
     name = branch.label or f'OSM {osm["object_type"]}/{osm["osm_id"]}'
-    direction = {'P974': 'Zufluss', 'P885': 'Quellgewässer', 'P200': 'Zufluss zum See'}[property_id]
-    return dict(name=name, qid=', '.join(sorted(qids)),
-                direction=f'{direction} ({property_id}) · {model.wikidata_id}',
+    role = 'Quellgewässer von' if property_id == 'P885' else 'Zufluss zu'
+    relationship = f'{role} {model.name}'
+    return dict(name=f'{name} – {relationship}', qid=', '.join(sorted(qids)),
+                direction=f'{relationship} ({model.wikidata_id}, {property_id})',
                 property=property_id, status='review', reason=reason, osm=osm,
                 confluence_url=osm['confluence_url'])
 
 
 def _missing_connection_identity(model, branch, property_id, qids):
-    reason = ('Keine Wikidata-ID im Gewässermodell' if not qids else
-              'Keine eindeutige gültige Wikidata-ID; Zuordnungen prüfen')
+    reason = ('Für dieses Gewässer ist im OSM-Modell kein Wikidata-Item verknüpft. '
+              'Prüfe, ob es bereits ein passendes Item gibt.' if not qids else
+              'Die Wikidata-Zuordnung dieses Gewässers ist nicht eindeutig. '
+              'Prüfe die angegebenen Q-IDs am verlinkten OSM-Objekt.')
     return _connection_review(model, branch, property_id, qids, reason)
 
 
@@ -607,7 +610,7 @@ def recursive_models(root, root_path, dist, protected_paths=(), *, source_coordi
         if source_coordinates is not None:
             source_coordinates[model.wikidata_id] = _source_coordinates(
                 model, path, dist=dist, protected_paths=protected)
-        for branch, _ in _direct_connections(model):
+        for branch, property_id in _direct_connections(model):
             ids = _connection_ids(model, branch)
             if len(ids) > 1 or any(not QID.fullmatch(qid) for qid in ids):
                 continue  # existing export produces the identity review entry
@@ -641,8 +644,8 @@ def recursive_models(root, root_path, dist, protected_paths=(), *, source_coordi
                     except (ValueError, OSError, KeyError, TypeError) as error:
                         reason = f'River-JSON nicht lesbar: {child_path}: {error}'
             if reason:
-                rows.append(dict(name=f'{model.name} → {branch.label}', qid=identity,
-                                 direction='Rekursion', status='review', reason=reason))
+                row = _connection_review(model, branch, property_id, {identity}, reason)
+                rows.append({**row, 'direction': 'Rekursion'})
     return models, rows
 
 
@@ -673,7 +676,7 @@ def export_models(models, entities, *, source_coordinates=None, **options):
             if row['qid'] in ambiguous and row.get('property') != 'P402':
                 row = {**row, 'status': 'review',
                        'reason': 'Mehrere aufnehmende Gewässer in den lokalen Modellen: ' + ', '.join(sorted(receivers[row['qid']]))}
-            rows.append({**row, 'name': f"{model.name} → {row['name']}"})
+            rows.append({**row, 'checked_model': model.name, 'checked_model_qid': model.wikidata_id})
     from .wikidata_basins import basin_export
     basin_lines, basin_rows = basin_export(models, entities, source_date(options.get('diagram_retrieved')) or date.today().isoformat())
     return list(dict.fromkeys([*lines, *basin_lines])), [*rows, *basin_rows]
@@ -742,7 +745,7 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
         else:
             reason = f'Mit --confirm-missing vorschlagen oder einzeln mit --confirm-missing {key} auswählen'
         rows.append(dict(name=entry['name'] or key, qid=', '.join(check.get('wikidata_candidates', [])),
-                         direction=f'Neues Item · {key}', status='ready' if ready else 'review',
+                         direction=f'Neues Item · Zufluss zu {model.name} · {key}', status='ready' if ready else 'review',
                          reason=reason, osm=osm, duplicate_check=check))
     return proposal_to_quickstatements(proposal).splitlines(), rows
 

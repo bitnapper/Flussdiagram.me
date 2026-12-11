@@ -507,3 +507,18 @@ def test_tributary_export_job_passes_confirm_missing_and_source_dates(manager):
             manager.validate('tributaries', 'Q1', invalid)
     with pytest.raises(ValueError):
         manager.validate('gkz', None, {'confirm_missing': True})
+
+
+def test_review_connection_osm_links_are_available_in_admin(project, tmp_path):
+    report = tmp_path / 'review.json'
+    write(report, {'rows': [{
+        'name': 'Steimker Bach – Zufluss zu Neile', 'status': 'review', 'qid': '',
+        'osm': {'object_type': 'relation', 'osm_id': 42, 'way_ids': [300, 301],
+                'confluence_node_id': 5},
+    }]})
+    project.add_report(report)
+    row = next(row for row in project.filtered({'status': 'all'}) if row['source'] == report.name)
+    detail = project.detail(row['key'])
+    assert detail['entry']['osm_relation_ids'] == [42]
+    assert detail['entry']['osm_way_ids'] == [300, 301]
+    assert detail['entry']['osm_node_ids'] == [5]
