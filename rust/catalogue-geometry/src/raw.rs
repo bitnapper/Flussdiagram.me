@@ -49,6 +49,10 @@ pub(super) fn flowing(value: &str) -> bool {
 pub(super) fn catalogue(value: &str) -> bool {
     flowing(value) && !crate::shared_data::WATER_RULES.catalogue_excluded.contains(value)
 }
+pub(super) fn marine(natural: &str, water: &str) -> bool {
+    natural == "coastline" || matches!(water, "sea" | "ocean")
+}
+
 /// Watercourse surfaces are riverbeds, not standing-water passages or terminals.
 pub(super) fn flowing_area(water: &str, waterway: &str) -> bool {
     let rules = &crate::shared_data::WATER_RULES;
@@ -58,7 +62,8 @@ pub(super) fn area_event_kind(water: &str) -> Option<&'static str> {
     crate::shared_data::WATER_RULES.area_events.get(water).map(String::as_str)
 }
 pub(super) fn waterway(r: &Relation) -> bool {
-    !crate::shared_data::WATER_RULES.structure_events.iter().any(|[key,value,_]|r.tags.get(key) == Some(value))
+    tag(&r.tags, "waterway") != "fairway"
+        && !crate::shared_data::WATER_RULES.structure_events.iter().any(|[key,value,_]|r.tags.get(key) == Some(value))
         && (tag(&r.tags,"type") == "waterway" || r.tags.contains_key("waterway"))
 }
 pub(super) fn untyped(tags: &Tags) -> bool {
@@ -80,6 +85,9 @@ pub(super) fn walk(
             missing.insert(id);
             continue;
         };
+        if tag(&r.tags, "waterway") == "fairway" {
+            continue;
+        }
         for m in &r.members {
             if exclude_tributary && m.role.as_deref() == Some("tributary") {
                 continue;
