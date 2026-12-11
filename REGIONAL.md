@@ -17,10 +17,7 @@ Wikidata, GKZ und Höhenwerkzeuge.
 ```sh
 git clone git@github.com:bitnapper/Flussdiagram.me.git
 cd Flussdiagram.me
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+make setup
 test -e config/build.local.conf || cp config/build.conf.example config/build.local.conf
 ```
 
@@ -45,7 +42,10 @@ bleibt für fehlende oder unbrauchbare Ausgangsdateien erforderlich.
 
 `make build` ersetzt den ausgewählten `dist-*`-Build nach den vorhandenen
 Pfad- und Eingabeprüfungen. Für Folgeläufe nach einem Daten- oder Codeupdate behält `make incremental`
-unveränderte Ergebnisse. Führe die Make-Ziele mit aktivierter Python-Umgebung aus.
+unveränderte Ergebnisse. Die Make-Ziele verwenden die vorhandene `.venv` ohne Aktivierung.
+`make setup` aktualisiert pip in der lokalen Umgebung und installiert die Betriebshelfer.
+`make build` und `make incremental` lassen Cargo den lokalen Release-Worker bei Bedarf neu bauen.
+Ein abweichender Worker aus `BUILD_RUST_COMMAND` oder `--rust-command` wird direkt verwendet.
 Der Rust-Build verwaltet Wiederverwendung und Abhängigkeiten. Der frühere
 Python-Rendercache und `--resume` wurden entfernt.
 
