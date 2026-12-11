@@ -108,6 +108,6 @@ Der Export ergänzt `P2044` (Meter) an einer eindeutigen bestehenden Quell-
 oder Mündungsaussage (`P885` bzw. `P403`). Die Höhe stammt aus `ele` am
 jeweiligen OSM-Endknoten des gespeicherten Gewässermodells. Am Quellknoten
 muss zusätzlich `natural=spring` stehen. Als Beleg dienen OpenStreetMap
-(`P248`), die Knoten-ID (`P11693`), der Knotenlink (`P854`) und das
+(`P248`), die Knoten-ID (`P11693`) und das
 Abrufdatum (`P813`, über `--osm-retrieved` steuerbar).
 Abweichende vorhandene Höhen und mehrdeutige Aussagen kommen in die Prüfliste.
