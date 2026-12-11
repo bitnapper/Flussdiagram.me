@@ -534,3 +534,28 @@ def test_review_connection_osm_links_are_available_in_admin(project, tmp_path):
     assert detail['entry']['osm_relation_ids'] == [42]
     assert detail['entry']['osm_way_ids'] == [300, 301]
     assert detail['entry']['osm_node_ids'] == [5]
+
+
+def test_new_export_replaces_old_review_and_keeps_archive(manager, monkeypatch):
+    def command(job):
+        target = manager.directory / job['id'] / 'review.json'
+        data = json.dumps({'rows': [{'qid': 'Q1', 'status': 'review', 'name': job['id']}]})
+        return [sys.executable, '-c', f'from pathlib import Path; Path({str(target)!r}).write_text({data!r})']
+
+    monkeypatch.setattr(manager, 'command', command)
+    old = manager.submit('tributaries', 'Q1')['id']
+    wait_for(lambda: manager.jobs[old].get('finished'))
+    latest = manager.submit('tributaries', 'Q1')['id']
+    wait_for(lambda: manager.jobs[latest].get('finished'))
+    monkeypatch.setattr(manager, 'command', lambda job: [sys.executable, '-c', 'raise SystemExit(1)'])
+    failed = manager.submit('tributaries', 'Q1')['id']
+    wait_for(lambda: manager.jobs[failed].get('finished'))
+
+    listing = manager.listing()
+    assert [job['id'] for job in listing] == [failed, latest, old]
+    assert listing[1]['review_source'] == f'{latest}/review.json'
+    assert listing[2]['superseded_export']
+    assert 'review_source' not in listing[2]
+    assert manager.file(old, 'review.json').is_file()
+    rows = manager.project.filtered({'status': 'all'})
+    assert [row['name'] for row in rows if row['source'].endswith('/review.json')] == [latest]

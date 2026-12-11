@@ -20,6 +20,9 @@ import time
 from .admin_reports import identity, report_source, safe_file
 
 
+EXPORT_REVIEWS = {'tributaries': ('review.json',), 'gkz': ('review.csv', 'review.relations.csv')}
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -115,8 +118,9 @@ class JobManager:
                     if job['status'] in {'queued', 'running'}:
                         job.update(status='interrupted', finished=now(), error='Konsole wurde vor Auftragsende beendet; nicht automatisch neu gestartet.')
                     self.jobs[job['id']] = job
-                    if job['status'] == 'completed':
+                    if job['status'] == 'completed' and job['action'] not in EXPORT_REVIEWS:
                         self._reports(job)
+                self._refresh_export_reports()
                 from .admin_reports import read_json
                 updates = {u.get('preview_job'): u for u in read_json(project.root / 'build-report.json').get('admin_updates', [])
                            if isinstance(u, dict)} if (project.root / 'build-report.json').is_file() else {}
@@ -511,7 +515,36 @@ class JobManager:
                        '--review', str(directory / 'review.csv'), '--quickstatements', str(directory / 'statements.qs'), '--maxlag', '5']
         return command
 
+    def _latest_export_jobs(self):
+        latest = {}
+        for job in sorted(self.jobs.values(), key=lambda job: job.get('created', ''), reverse=True):
+            if job['status'] == 'completed' and job['action'] in EXPORT_REVIEWS:
+                latest.setdefault((job['action'], job.get('identity')), job)
+        return latest
+
+    def _refresh_export_reports(self):
+        with self.condition:
+            latest = self._latest_export_jobs()
+            managed = {(self.directory / job['id'] / name).resolve()
+                       for job in self.jobs.values()
+                       for name in EXPORT_REVIEWS.get(job['action'], ())}
+            reports = []
+            for job in latest.values():
+                for name in EXPORT_REVIEWS[job['action']]:
+                    try:
+                        reports.append(safe_file(self.directory / job['id'], name))
+                    except ValueError:
+                        continue
+            with self.project.lock:
+                paths = reports + [path for path in self.project.report_paths if path not in managed]
+                if paths != self.project.report_paths:
+                    self.project.report_paths = paths
+                    self.project.stamp = None
+
     def _reports(self, job):
+        if job['action'] in EXPORT_REVIEWS:
+            self._refresh_export_reports()
+            return
         directory = self.directory / job['id']
         for name in ('review.csv', 'review.json', 'review.relations.csv'):
             try:
@@ -637,7 +670,8 @@ class JobManager:
     def listing(self):
         with self.condition:
             result = []
-            for job in reversed(list(self.jobs.values())):
+            latest = self._latest_export_jobs()
+            for job in sorted(self.jobs.values(), key=lambda job: job.get('created', ''), reverse=True):
                 item = dict(job)
                 directory = self.directory / job['id']
                 item['files'] = []
@@ -652,9 +686,11 @@ class JobManager:
                             item['files'].append(path.name)
                         except ValueError:
                             pass
-                review = {'tributaries': 'review.json', 'gkz': 'review.csv'}.get(job['action'])
-                if review in item['files']:
-                    item['review_source'] = report_source(directory / review)
+                names = EXPORT_REVIEWS.get(job['action'])
+                if names and job['status'] == 'completed':
+                    item['superseded_export'] = latest[(job['action'], job.get('identity'))]['id'] != job['id']
+                    if not item['superseded_export'] and names[0] in item['files']:
+                        item['review_source'] = report_source(directory / names[0])
                 result.append(item)
             return result
 

@@ -695,7 +695,7 @@ async function jobs() {
           downloads.append(a);
         }
         box.append(downloads);
-        if (job.files.includes("statements.qs")) {
+        if (!job.superseded_export && job.files.includes("statements.qs")) {
           box.append(quickStatementsResult(`/job/${job.id}/statements.qs`));
         }
         if (job.files.includes("preview.svg")) {
@@ -714,13 +714,19 @@ async function jobs() {
     for (const [title, matches] of [
       ["Laufend & wartend", job => activeJob(job)],
       ["Fehlgeschlagen & unterbrochen", job => ["failed", "interrupted"].includes(job.status)],
-      ["Abgeschlossen", job => !activeJob(job) && !["failed", "interrupted"].includes(job.status)],
+      ["Abgeschlossen", job => !job.superseded_export && !activeJob(job) && !["failed", "interrupted"].includes(job.status)],
     ]) {
       const members = cards.filter((_, index) => matches(data[index]));
       if (!members.length) continue;
       const group = make("section", undefined, "job-group");
       group.append(make("h3", title), ...members);
       groups.push(group);
+    }
+    const superseded = cards.filter((_, index) => data[index].superseded_export);
+    if (superseded.length) {
+      const archive = make("details", undefined, "job-group");
+      archive.append(make("summary", "Ersetzte Exporte"), ...superseded);
+      groups.push(archive);
     }
     $("job-list").replaceChildren(...groups);
     if (!data.length)
