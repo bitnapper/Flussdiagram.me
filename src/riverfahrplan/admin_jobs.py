@@ -83,7 +83,8 @@ class JobManager:
                 recover(project.root)
             project.stamp = None
             project.reload()
-        self.directory = Path(directory or project.root.parent / (project.root.name + '-admin')).resolve()
+        default_directory = project.root.parent / 'var' / 'tmp' / 'admin' / project.root.name
+        self.directory = Path(directory or default_directory).resolve()
         if self.directory.is_relative_to(project.root):
             raise ValueError('Auftragsverzeichnis muss außerhalb des Builds liegen')
         self.directory.mkdir(parents=True, exist_ok=True)

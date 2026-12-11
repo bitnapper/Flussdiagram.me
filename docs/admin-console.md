@@ -162,11 +162,24 @@ die konfigurierte Aufbewahrungsfrist abläuft.
 
 ## Aufträge und lokale Begrenzung
 
-Auftragsstatus und Dateien liegen standardmäßig im Nachbarverzeichnis
-`dist-dach-admin/`. `--state-dir /anderer/pfad` überschreibt dies; ein Pfad
-innerhalb des Builds wird abgelehnt. Dieses Verzeichnis gehört genau einem
-Build und wird gegen eine zweite Konsole gesperrt. Aufträge werden nacheinander
-ausgeführt; maximal 20 können gleichzeitig warten oder laufen.
+Auftragsstatus, Vorschauen, Exporte und Logs liegen standardmäßig unter
+`var/tmp/admin/<Buildname>/`, relativ zum Elternordner des Builds. Für
+`dist-dach/` ist das `var/tmp/admin/dist-dach/`. Mit
+`--state-dir /anderer/pfad` lässt sich ein eigener Ordner außerhalb des Builds
+wählen. Jedes Auftragsverzeichnis gehört genau einem Build und wird gegen eine
+zweite Konsole gesperrt. Bis zu 20 Aufträge können gleichzeitig warten oder laufen.
+Die Konsole führt sie nacheinander aus.
+
+Ein vorhandener Ordner wie `dist-dach-admin/` bleibt erhalten. Um den bisherigen
+Auftragsverlauf am neuen Ort weiterzuverwenden, beende die Konsole und verschiebe
+den gesamten Ordner vor dem ersten Start mit dem neuen Standardpfad:
+
+```sh
+mkdir -p var/tmp/admin
+mv -T dist-dach-admin var/tmp/admin/dist-dach
+```
+
+Alternativ öffnet `--state-dir dist-dach-admin` den bisherigen Auftragsordner.
 
 ### Auftragsordner und Aufbewahrung
 

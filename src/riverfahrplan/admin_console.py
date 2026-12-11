@@ -232,7 +232,8 @@ def main(argv=None):
     parser.add_argument('--project-root', type=Path, default=Path.cwd(),
                         help='Checkout mit Build-, PBF-Update- und Upload-Skripten; Standard: aktuelles Arbeitsverzeichnis')
     parser.add_argument('--report', type=Path, action='append', default=[], help='Zusätzliche CSV-/JSON-Prüftabelle; wiederholbar')
-    parser.add_argument('--state-dir', type=Path, help='Aufträge außerhalb des Builds; Standard: <Build>-admin daneben')
+    parser.add_argument('--state-dir', type=Path,
+                        help='Auftragsverzeichnis; Standard: var/tmp/admin/<Buildname> relativ zum Elternordner des Builds')
     parser.add_argument('--rust-command', type=Path, help='Rust-Worker für SVG-Vorschauen; sonst normale CLI-Auswahl')
     parser.add_argument('--pbf-input', type=Path, action='append', default=[], help='Lokale PBF für gezielte Neuberechnungen; wiederholbar')
     parser.add_argument('--runtime-config', type=Path, help='Native GEOS-/PROJ-Konfiguration für Neuberechnungen')
