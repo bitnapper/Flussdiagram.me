@@ -77,6 +77,20 @@ def test_catalogue_streaming_with_small_chunks_and_nested_metadata(tmp_path):
     assert catalogue_boxes(path, {'Q2'}) == {'Q2': [1, 2, 3, 4]}
 
 
+def test_report_labels_wikidata_properties_in_admin(project, tmp_path):
+    report = tmp_path / 'review.json'
+    reason = ('P3871 weicht ab. P2148 prüfen. P999999 bleibt erhalten. '
+              'https://www.wikidata.org/wiki/Property:P3871')
+    write(report, {'rows': [{'qid': 'Q1', 'status': 'review', 'reason': reason}]})
+    project.add_report(report)
+    row = next(row for row in project.filtered({'q': 'orografische seite'}) if row['source'] == report.name)
+    assert row['reason'] == (
+        'Orografische Seite (P3871) weicht ab. Entfernung von der Mündung (P2148) prüfen. '
+        'P999999 bleibt erhalten. https://www.wikidata.org/wiki/Property:P3871'
+    )
+    assert row['technical_reason'] == row['details']['reason'] == reason
+
+
 def test_bad_report_is_warning(project, tmp_path):
     report = tmp_path / 'bad.json'; report.write_text('broken')
     project.add_report(report); project.reload()
