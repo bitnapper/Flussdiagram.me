@@ -843,7 +843,7 @@ context.renderRiverMetadata({}, {...river, metadata: {osm_objects: [
   {object_type: 'way', roles: ['tributary'], tags: {'ref:gewiss': '999'}},
 ]}});
 assert.deepEqual(elements.riverIdentifiers.children, [
-  ['GEWISS (Schweiz) · OSM', '001, 002'],
+  ['GEWISS (Schweiz)', '001, 002'],
   ['GWLNR (Schweiz)', 'CH0000010000'],
 ]);
 
@@ -1432,7 +1432,7 @@ console.log(JSON.stringify(target.children.map(n=>n.text)));
     assert result.count('Länge') == 1
     assert any('7,38 km' in value for value in result)
     assert not any('7.371' in value for value in result)
-    assert 'Länge des Hauptlaufs' not in APP_JS.read_text()
+    assert 'Länge des Hauptlaufs' not in result
     assert not any('(' in value for value in result)
 
 
@@ -1910,3 +1910,40 @@ const client = api.createClient({endpoint:'https://example.test',languages:['de'
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
     assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS))))
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is not available")
+def test_metadata_source_uses_one_accessible_control_for_all_sources():
+    source = r'''
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+const app = fs.readFileSync(__APP__, 'utf8');
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this.attributes = {}; }
+  append(...children) { this.children.push(...children); }
+  setAttribute(name, value) { this.attributes[name] = value; }
+}
+const context = {document: {
+  createElement: tag => new Element(tag), createDocumentFragment: () => new Element('fragment')
+}};
+vm.createContext(context);
+for (const name of ['externalLink', 'valueWithSource']) {
+  const start = app.indexOf('  function ' + name + '(');
+  vm.runInContext(app.slice(start, app.indexOf('\n  function ', start + 10)), context);
+}
+const result = context.valueWithSource('405600000100', {label: 'OpenStreetMap'},
+  {label: 'Wikidata', url: 'https://www.wikidata.org/wiki/Q854608#P7227'});
+const [value, , marker] = result.children;
+assert.equal(value, '405600000100');
+const [button, tooltip, popover] = marker.children;
+assert.equal(button.tag, 'button');
+assert.equal(button.attributes['aria-label'], 'Quelle: OpenStreetMap · Wikidata');
+assert.equal(button.children[0].textContent, 'i');
+assert.equal(tooltip.textContent, 'OpenStreetMap · Wikidata');
+assert.equal(button.popoverTargetElement, popover);
+assert.equal(popover.attributes.popover, 'auto');
+assert.equal(popover.children[1].children[1].href, 'https://www.wikidata.org/wiki/Q854608#P7227');
+const calculated = context.valueWithSource('574 m', {label: 'Berechnet', detail: 'Quellhöhe minus Mündungshöhe.'});
+assert.equal(calculated.children[2].children[2].children[0].children[1], 'Quellhöhe minus Mündungshöhe.');
+console.log(JSON.stringify(true));
+'''
+    assert _run_node(source.replace("__APP__", json.dumps(str(APP_JS)))) is True

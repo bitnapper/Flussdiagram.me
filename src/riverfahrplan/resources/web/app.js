@@ -1210,19 +1210,20 @@
       addMetadataRow(
         elements.riverIdentifiers,
         "LAWA-Gewässerkennzahl",
-        waterbodyIdentifierCell(osmWaterbodyIds)
+        waterbodyIdentifierCell(osmWaterbodyIds, {label: "OpenStreetMap"})
       );
     }
     for (const { name, entries } of osmSwissWaterbodyIdentifiers(river)) {
-      const label = entries[0].key === "ref:gwlnr" ? name : `${name} · OSM`;
-      addMetadataRow(elements.riverIdentifiers, label, waterbodyIdentifierCell(entries));
+      addMetadataRow(elements.riverIdentifiers, name, waterbodyIdentifierCell(entries, {label: "OpenStreetMap"}));
     }
     renderDibavodIdentifier(river, null);
     if (river.entity_kind === "waterbody") {
       addMetadataRow(elements.riverMetadata, "Gewässertyp", sourceKindLabel(river.waterbody_kind));
       const waterArea = formatWaterArea(river.area_m2);
-      if (waterArea) addMetadataRow(elements.riverMetadata, "Wasserfläche (OSM-Geometrie)", waterArea);
-      if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang (OSM-Geometrie)", metadataApi.formatCalculatedKilometres(river.perimeter_m / 1000));
+      const geometrySource = {label: "OpenStreetMap", detail: "Aus der Gewässergeometrie berechnet."};
+      if (waterArea) addMetadataRow(elements.riverMetadata, "Wasserfläche", valueWithSource(waterArea, geometrySource));
+      if (Number.isFinite(river.perimeter_m)) addMetadataRow(elements.riverMetadata, "Umfang",
+        valueWithSource(metadataApi.formatCalculatedKilometres(river.perimeter_m / 1000), geometrySource));
       const connections = document.createDocumentFragment();
       (river.connections || []).forEach((connection, index) => {
         if (index) connections.append(", ");
@@ -1432,11 +1433,37 @@
     return `${formatNumber(entry.cubicMetres, 3)} m³`;
   }
 
-  function valueWithSource(value, label, url) {
+  function valueWithSource(value, ...sources) {
+    if (!sources.length) return value;
     const content = document.createDocumentFragment();
-    const source = url ? externalLink(url, label) : document.createElement("span");
-    source.textContent = label;
+    const source = document.createElement("span");
     source.className = "metadata-source";
+    const button = document.createElement("button");
+    button.type = "button";
+    const names = sources.map(({label}) => label).join(" · ");
+    button.setAttribute("aria-label", `Quelle: ${names}`);
+    const icon = document.createElement("span");
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "i";
+    button.append(icon);
+    const tooltip = document.createElement("span");
+    tooltip.className = "metadata-source-tooltip";
+    tooltip.setAttribute("aria-hidden", "true");
+    tooltip.textContent = names;
+    const panel = document.createElement("span");
+    panel.className = "metadata-source-panel";
+    panel.setAttribute("popover", "auto");
+    for (const {label, url, detail} of sources) {
+      const row = document.createElement("span");
+      const heading = document.createElement("strong");
+      heading.textContent = label;
+      row.append(heading);
+      if (url) row.append(externalLink(url, label === "OpenStreetMap" ? "OSM-Objekt öffnen" : "Wikidata-Aussage öffnen"));
+      if (detail) row.append(detail);
+      panel.append(row);
+    }
+    button.popoverTargetElement = panel;
+    source.append(button, tooltip, panel);
     content.append(value, " ", source);
     return content;
   }
@@ -1451,31 +1478,17 @@
     elements.riverMetadata.querySelectorAll(".river-elevation").forEach(node => node.remove());
     const {source, mouth, difference, gradient} = metadataApi.riverElevations(river, facts);
     const altitude = (value, node, property) => value ? valueWithSource(
-      `${formatNumber(value.metres)} m`, value.source, value.source === "OSM"
-        ? `https://www.openstreetmap.org/node/${node}`
-        : wikidataStatementUrl(river.wikidata_id, property)
+      `${formatNumber(value.metres)} m`, value.source === "OSM"
+        ? {label: "OpenStreetMap", url: `https://www.openstreetmap.org/node/${node}`}
+        : {label: "Wikidata", url: wikidataStatementUrl(river.wikidata_id, property)}
     ) : null;
-    const note = document.createElement("p");
-    note.className = "metadata-note";
-    note.id = "river-elevation-note";
-    note.tabIndex = -1;
-    note.textContent = "¹ Aus Quell- und Mündungshöhe berechnet. Für das mittlere Gefälle dient der Hauptlauf als Bezugsstrecke.";
-    const calculated = (value, unit) => {
-      if (value === null) return null;
-      const content = valueWithSource(`${formatNumber(value)} ${unit}`, "berechnet¹", "#river-elevation-note");
-      const link = content.lastChild;
-      link.removeAttribute("target");
-      link.addEventListener("click", event => {
-        event.preventDefault();
-        note.focus();
-      });
-      return content;
-    };
+    const calculated = (value, unit, detail) => value === null ? null :
+      valueWithSource(`${formatNumber(value)} ${unit}`, {label: "Berechnet", detail});
     const rows = [
       ["Quellhöhe", altitude(source, river.source_node_id, "P885")],
       ["Mündungshöhe", altitude(mouth, river.mouth_node_id, "P403")],
-      ["Höhenunterschied", calculated(difference, "m")],
-      ["Mittleres Gefälle", calculated(gradient, "‰")]
+      ["Höhenunterschied", calculated(difference, "m", "Quellhöhe minus Mündungshöhe.")],
+      ["Mittleres Gefälle", calculated(gradient, "‰", "Höhenunterschied geteilt durch die Länge des Hauptlaufs.")]
     ];
     for (const [label, value] of rows) {
       if (value === null) continue;
@@ -1483,7 +1496,6 @@
       elements.riverMetadata.lastElementChild.classList.add("river-elevation");
       elements.riverMetadata.lastElementChild.previousElementSibling.classList.add("river-elevation");
     }
-    if (difference !== null) elements.riverMetadata.lastElementChild.append(note);
   }
 
   async function renderDrainageChain(river, data, requestId) {
@@ -1503,9 +1515,8 @@
         links.append(externalLink(url, label));
       }
     });
-    links.append(" ", externalLink(wikidataStatementUrl(data.qid, "P403"), "Wikidata"));
-    links.lastChild.className = "metadata-source";
-    addMetadataRow(elements.riverMetadata, "Abfluss über", links);
+    addMetadataRow(elements.riverMetadata, "Abfluss über",
+      valueWithSource(links, {label: "Wikidata", url: wikidataStatementUrl(data.qid, "P403")}));
     elements.riverMetadata.lastElementChild.classList.add("drainage-chain");
     elements.riverMetadata.lastElementChild.previousElementSibling.classList.add("drainage-chain");
   }
@@ -1537,8 +1548,9 @@
       const before = elements.riverMetadata.children.length;
       addMetadataRow(elements.riverMetadata, label, metadataValueList(key ? metadataApi.mergeMeasurements(values, key) : values, entry => {
         if (!property) return document.createTextNode(format(entry));
-        const value = valueWithSource(format(entry), "Wikidata",
-          wikidataStatementUrl(river.wikidata_id, property, entry.statementId));
+        const value = valueWithSource(format(entry), {
+          label: "Wikidata", url: wikidataStatementUrl(river.wikidata_id, property, entry.statementId)
+        });
         for (const place of entry.places || []) value.append(" · ", wikidataLink(place.qid, place.label));
         for (const date of entry.dates || []) value.append(` · ${date}`);
         if (entry.starts?.length) value.append(` · ab ${entry.starts.join(", ")}`);
@@ -1584,10 +1596,10 @@
     const { values } = dibavodComparison(river, wikidataIds);
     if (!values.length) return;
     const valueList = metadataValueList(values, entry => {
-      const value = entry.osm ? valueWithSource(entry.value, "OSM") : entry.value;
-      return entry.wikidata
-        ? valueWithSource(value, "Wikidata", `https://www.wikidata.org/wiki/${river.wikidata_id}#P7227`)
-        : value;
+      const sources = [];
+      if (entry.osm) sources.push({label: "OpenStreetMap"});
+      if (entry.wikidata) sources.push({label: "Wikidata", url: wikidataStatementUrl(river.wikidata_id, "P7227")});
+      return valueWithSource(entry.value, ...sources);
     });
     const start = list.children.length;
     addMetadataRow(list, "DIBAVOD-ID (Tschechien)", valueList);
@@ -1606,11 +1618,11 @@
       .filter(({ entries }) => entries.length);
   }
 
-  function waterbodyIdentifierCell(identifiers) {
+  function waterbodyIdentifierCell(identifiers, source) {
     const values = [...new Set(identifiers.map((entry) =>
       typeof entry === "string" ? entry : entry.value
     ))];
-    return metadataValueList(values, (value) => document.createTextNode(value));
+    return metadataValueList(values, (value) => source ? valueWithSource(value, source) : document.createTextNode(value));
   }
 
   function wikidataComparisonCell(entries) {
@@ -2160,13 +2172,14 @@
     elements.riverIdentifiers.querySelectorAll(".wikidata-drainage-code, .wikidata-idvt").forEach(node => node.remove());
     if (facts?.drainageCodes?.length) {
       const before = elements.riverIdentifiers.children.length;
-      addMetadataRow(elements.riverIdentifiers, "Gewässerkennzahl (Wikidata, P1183)", waterbodyIdentifierCell(facts.drainageCodes));
+      addMetadataRow(elements.riverIdentifiers, "Gewässerkennzahl", waterbodyIdentifierCell(facts.drainageCodes,
+        {label: "Wikidata", url: wikidataStatementUrl(river.wikidata_id, "P1183")}));
       Array.from(elements.riverIdentifiers.children).slice(before).forEach(node => node.classList.add("wikidata-drainage-code"));
     }
     if (facts?.idvtIds?.length) {
       const before = elements.riverIdentifiers.children.length;
       const values = metadataValueList([...new Set(facts.idvtIds)], value =>
-        valueWithSource(value, "Wikidata", `https://www.wikidata.org/wiki/${river.wikidata_id}#P12163`));
+        valueWithSource(value, {label: "Wikidata", url: wikidataStatementUrl(river.wikidata_id, "P12163")}));
       addMetadataRow(elements.riverIdentifiers, "IDVT (Tschechien)", values);
       Array.from(elements.riverIdentifiers.children).slice(before).forEach(node => node.classList.add("wikidata-idvt"));
     }
@@ -2177,7 +2190,7 @@
     addMetadataRow(
       elements.riverIdentifiers,
       "LAWA-Gewässerkennzahl",
-      waterbodyIdentifierCell(identifiers)
+      waterbodyIdentifierCell(identifiers, {label: "Wikidata", url: wikidataStatementUrl(river.wikidata_id, "P3866")})
     );
   }
 
