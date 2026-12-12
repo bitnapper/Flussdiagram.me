@@ -1593,7 +1593,7 @@ const nameTable = {};
 const publicContent = [];
 const debugContent = [];
 const context = {
-  state,
+  state, metadataApi: api,
   elements: {
     wikidataMetadata: {
       replaceChildren: () => { publicContent.length = 0; },
@@ -1618,7 +1618,7 @@ function extract(name) {
 }
 vm.createContext(context);
 vm.runInContext(['operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects', 'osmRiverNameObjects',
-  'displayedOsmWayIds', 'wikidataWayFinding', 'renderWikidataResult'].map(extract).join('\n'), context);
+  'displayedOsmWayIds', 'wikidataWayFinding', 'tributarySideLabel', 'renderWikidataResult'].map(extract).join('\n'), context);
 const result = normalise({P31: [claim('Q2')], P17: [claim('Q3')]});
 assert.equal(context.riverQaFindings(river).length, 1);
 context.renderWikidataResult(river, result, 1);
@@ -1663,6 +1663,20 @@ context.renderWikidataResult(lake, normalise({P137: [claim('Q7')]}), 2);
 assert.match(context.riverQaFindings(lake)[0].message, /operator:wikidata=Q7\./);
 context.renderWikidataResult(lake, result, 2);
 assert.doesNotMatch(context.riverQaFindings(lake)[0].message, /Q7/);
+state.selectedRiver = river;
+river.mouth_receiver = {wikidata_id: 'Q2', bank: 'left'};
+const sides = [{side: 'right'}];
+const withSide = {...result, facts: {...result.facts, mouths: [{qid: 'Q2'}], tributarySides: sides}};
+context.renderWikidataResult(river, withSide, 3);
+const ordered = context.riverQaFindings(river);
+assert.equal(ordered[0].severity, 'error');
+assert.equal(ordered[0].code, 'wikidata_tributary_side_mismatch');
+assert.match(ordered[0].message, /P3871.*OSM: Links.*Wikidata: Rechts/);
+assert.equal(ordered[1].code, 'existing');
+assert.equal(ordered[2].severity, 'warning');
+context.renderWikidataResult(river, {...withSide, facts: {...withSide.facts,
+  tributarySides: [...sides, {side: 'left'}]}}, 4);
+assert.ok(!context.riverQaFindings(river).some(finding => finding.severity === 'error'));
 console.log(JSON.stringify(true));
 '''
     assert _run_node(source.replace("__MODULE__", json.dumps(str(METADATA_JS)))

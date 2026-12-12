@@ -670,7 +670,7 @@
       }
       seen.add(key);
       return true;
-    });
+    }).sort((a, b) => Number(b.severity === "error") - Number(a.severity === "error"));
   }
 
   function qaFeatures(collection, findings) {
@@ -2506,6 +2506,18 @@
     if (wayFinding) {
       state.wikidataQaFindings.push(wayFinding);
     }
+    if (river.entity_kind !== "waterbody") {
+      const expectedSide = metadataApi.tributarySideCorrection(river.mouth_receiver, data.facts);
+      if (expectedSide) {
+        const actualSide = data.facts.tributarySides[0].side;
+        state.wikidataQaFindings.push({
+          code: "wikidata_tributary_side_mismatch",
+          severity: "error",
+          message: `Orografische Zuflussseite (P3871) weicht ab. OSM: ${tributarySideLabel(expectedSide)}. Wikidata: ${tributarySideLabel(actualSide)}.`,
+          wikidata_id: data.qid
+        });
+      }
+    }
     if (state.debugMode) {
       renderDebugFindings(river);
     }
@@ -2704,7 +2716,12 @@
     }
     const summary = document.createElement("p");
     summary.className = "debug-summary";
-    summary.textContent = `${findings.length} Prüfhinweis${findings.length === 1 ? "" : "e"}`;
+    const errors = findings.filter(finding => finding.severity === "error").length;
+    const notices = findings.length - errors;
+    summary.textContent = [
+      errors ? `${errors} Fehler` : null,
+      notices ? `${notices} Hinweis${notices === 1 ? "" : "e"}` : null
+    ].filter(Boolean).join(" · ");
     const list = document.createElement("ul");
     list.className = "debug-finding-list";
     findings.forEach((finding) => {
@@ -2723,7 +2740,8 @@
       const message = document.createElement("p");
       message.textContent = finding.message;
       item.append(header, message);
-      if (["missing_wikidata_statement", "wikidata_osm_way_mismatch", "missing_wikidata_watershed_area"].includes(finding.code)) {
+      if (["missing_wikidata_statement", "wikidata_osm_way_mismatch", "missing_wikidata_watershed_area",
+        "wikidata_tributary_side_mismatch"].includes(finding.code)) {
         item.append(wikidataLink(finding.wikidata_id, `Wikidata ${finding.wikidata_id}`));
       }
 
@@ -2741,7 +2759,7 @@
       }
       list.append(item);
     });
-    elements.debugFindings.append(summary, list);
+    elements.debugFindings.prepend(summary, list);
     renderQaLayer(findings);
   }
 
