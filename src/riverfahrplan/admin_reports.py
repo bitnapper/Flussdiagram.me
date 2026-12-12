@@ -10,6 +10,37 @@ IDENTITY = re.compile(r'[QRW][1-9][0-9]*\Z')
 PROBLEMS = {'error', 'deferred', 'review_required', 'review', 'conflict', 'unavailable', 'warning'}
 
 
+WIKIDATA_PROPERTY_LABELS = {
+    'P200': 'Zufluss',
+    'P248': 'angegeben in',
+    'P402': 'OpenStreetMap-Relations-ID',
+    'P403': 'Mündung',
+    'P625': 'Koordinaten',
+    'P813': 'Abrufdatum',
+    'P854': 'Quellen-URL',
+    'P885': 'Quelle des Gewässers',
+    'P974': 'Nebenfluss',
+    'P2044': 'Höhe über dem Meeresspiegel',
+    'P2148': 'Entfernung von der Mündung',
+    'P3866': 'LAWA-Gewässerkennzahl',
+    'P3871': 'Orografische Seite',
+    'P4614': 'Einzugsgebiet',
+    'P7227': 'DIBAVOD-ID',
+    'P10689': 'OpenStreetMap-Weg-ID',
+    'P11693': 'OpenStreetMap-Knoten-ID',
+}
+PROPERTY_MENTION = re.compile(r'https?://[^\s]+|(?<![\w(])P[1-9][0-9]*\b')
+
+
+def label_property_mentions(message):
+    def label(match):
+        property_id = match.group()
+        name = WIKIDATA_PROPERTY_LABELS.get(property_id)
+        return f'{name} ({property_id})' if name else property_id
+
+    return PROPERTY_MENTION.sub(label, message)
+
+
 CATCHMENT_REASONS = {
     'invalid_osm_code': 'Ungültige OSM-Kennzahl',
     'official_name_mismatch': 'Name weicht vom amtlichen Bestand ab',
@@ -398,7 +429,7 @@ class AdminProject:
                            'die Vollständigkeit der Ways und Knoten im verwendeten PBF prüfen. '
                            'Die Meldung allein belegt noch keinen OSM-Datenfehler.')
         return dict(key=key, identity=ident, name=str(name or ident or 'Ohne eindeutige Kennung'),
-                    status=str(status), source=source, reason=reason, bbox=bounds(bbox),
+                    status=str(status), source=source, reason=label_property_mentions(reason), bbox=bounds(bbox),
                     technical_reason=technical_reason, explanation=explanation,
                     entry_id=entry_id or ident, entity_kind=entity_kind, osm=osm_ids(osm, ident=ident))
 
