@@ -1479,11 +1479,90 @@ h3 {
   letter-spacing: normal;
 }
 
-.metadata-list .metadata-source {
-  color: var(--muted);
-  font-size: .75em;
+.metadata-source {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
   font-weight: normal;
-  white-space: nowrap;
+}
+
+.metadata-source button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: .4rem;
+  color: var(--river);
+  background: transparent;
+  cursor: pointer;
+}
+
+.metadata-source button:hover,
+.metadata-source:has(:popover-open) button {
+  border-color: var(--line);
+  background: var(--river-pale);
+}
+
+.metadata-source button > span {
+  display: grid;
+  place-items: center;
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  font: bold .75rem/1 system-ui, sans-serif;
+}
+
+.metadata-source-tooltip,
+.metadata-source-panel {
+  padding: .5rem .7rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: .85rem;
+  line-height: 1.45;
+}
+
+.metadata-source-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  inline-size: max-content;
+  max-inline-size: 14rem;
+  pointer-events: none;
+}
+
+.metadata-source:not(:has(:popover-open)) button:is(:hover, :focus-visible) + .metadata-source-tooltip {
+  display: block;
+}
+
+.metadata-source-panel {
+  max-inline-size: min(17rem, calc(100vw - 2rem));
+  overflow-wrap: anywhere;
+}
+
+@supports (position-area: right) {
+  .metadata-source-panel {
+    inset: auto;
+    margin: .35rem;
+    position-area: right center;
+    position-try-fallbacks: flip-inline, bottom, top;
+  }
+}
+
+.metadata-source-panel > span,
+.metadata-source-panel strong {
+  display: block;
+}
+
+.metadata-source-panel > span + span {
+  margin-block-start: .45rem;
 }
 
 body:not(.debug-mode) .metadata-fact-comparison {
