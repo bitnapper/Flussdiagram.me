@@ -475,6 +475,9 @@ def _quickstatements_reference(reference):
     stated_in = reference.get("stated_in")
     if stated_in:
         fields.extend(["S" + stated_in["property"][1:], stated_in["value"]])
+    osm_relation_id = reference.get("osm_relation_id")
+    if osm_relation_id:
+        fields.extend(["S" + osm_relation_id["property"][1:], json.dumps(osm_relation_id["value"])])
     osm_node_id = reference.get("osm_node_id")
     if osm_node_id:
         fields.extend([
@@ -613,47 +616,66 @@ def _country_values(entity, area_qid):
     return values
 
 
-def _add_confirmed_tributary_countries(proposal, *, maxlag=None):
-    """Add a country evidenced at the confluence, never inherit from the receiving river."""
-    selected = []
-    area_qids = set()
-    for entry in proposal["tributaries"]:
-        if entry["duplicate_check"]["status"] != "confirmed_missing" or not entry["confluence_verified"]:
-            continue
-        areas = [
-            area for area in entry["junction_areas"]
-            if area.get("category") == "administrative" and area.get("match") == "interior"
-            and area.get("object_type") in {"way", "relation"}
-            and type(area.get("osm_id")) is int and area["osm_id"] > 0
-            and QID.fullmatch(area.get("wikidata_id") or "")
-        ]
-        if areas:
-            selected.append((entry, areas))
-            area_qids.update(area["wikidata_id"] for area in areas)
+def _country_areas(areas):
+    return [
+        area for area in areas
+        if area.get("category") == "administrative" and area.get("match") == "interior"
+        and area.get("object_type") == "relation"
+        and type(area.get("osm_id")) is int and area["osm_id"] > 0
+        and QID.fullmatch(area.get("wikidata_id") or "")
+    ]
+
+
+def _countries_at_confluences(areas_by_subject, *, maxlag=None):
+    area_qids = {area["wikidata_id"] for areas in areas_by_subject.values() for area in areas}
     if not area_qids:
-        return
+        return {}
     entities = fetch_entities(area_qids, maxlag=maxlag)
-    for entry, areas in selected:
-        sources = {}
+    result = {}
+    for subject, areas in areas_by_subject.items():
+        relation_ids = {}
         for area in areas:
             area_qid = area["wikidata_id"]
             for country in _country_values(entities.get(area_qid, {}), area_qid):
-                sources.setdefault(country, area)
-        if len(sources) != 1:
-            continue
-        country, area = next(iter(sources.items()))
-        reference = _area_reference(proposal["retrieved"], entry["osm"], area)
-        reference["derived_from"] = {"property": "P3452", "value": area["wikidata_id"]}
+                relation_ids.setdefault(country, set()).add(area["osm_id"])
+        if len(relation_ids) == 1:
+            result[subject] = next(iter(relation_ids.items()))
+    return result
+
+
+def _country_reference(retrieved, relation_id):
+    return {
+        "stated_in": {"property": "P248", "value": OPENSTREETMAP},
+        "osm_relation_id": {"property": OSM_RELATION_ID, "value": str(relation_id)},
+        "retrieved": {"property": "P813", "value": str(retrieved)},
+    }
+
+
+def _add_confirmed_tributary_countries(proposal, *, maxlag=None):
+    entries = {
+        index: entry for index, entry in enumerate(proposal["tributaries"])
+        if entry["duplicate_check"]["status"] == "confirmed_missing" and entry["confluence_verified"]
+    }
+    countries = _countries_at_confluences(
+        {index: _country_areas(entry["junction_areas"]) for index, entry in entries.items()}, maxlag=maxlag)
+    for index, (country, relation_ids) in countries.items():
+        entry = entries[index]
         create = next(op for op in entry["operations"] if op["action"] == "create_item")
         entry["operations"].append({
             "action": "add_statement",
-            **statement(create["temporary_id"], "P17", country, [], reference),
+            **statement(create["temporary_id"], "P17", country, [],
+                        _country_reference(proposal["retrieved"], min(relation_ids))),
         })
 
 
 def write_import_proposal(model, output, retrieved=None, language="de", entities=None, *, confirmed=(), maxlag=None):
     output = Path(output)
     proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
+    if entities:
+        from .wikidata_tributaries import existing_tributary_countries
+        lines, rows = existing_tributary_countries([model], entities, osm_retrieved=proposal["retrieved"], maxlag=maxlag)
+        proposal["existing_item_quickstatements"].extend(lines)
+        proposal["country_review"] = rows
     if confirmed:
         _confirm_missing_tributaries(proposal, set(confirmed))
         _add_confirmed_tributary_countries(proposal, maxlag=maxlag)
@@ -736,6 +758,8 @@ def main():
     if not isinstance(model.wikidata_id,str) or not QID.fullmatch(model.wikidata_id):
         raise ValueError("Aufnehmendes Gewässer benötigt eine gültige Wikidata-ID")
     candidates = {qid for qid in relation_candidates(model) if isinstance(qid,str) and QID.fullmatch(qid)}
+    from .wikidata_tributaries import identities
+    candidates.update(identities(model))
     candidates.add(model.wikidata_id)
     entities = fetch_entities(candidates, maxlag=args.maxlag)
     output, proposal = write_import_proposal(
