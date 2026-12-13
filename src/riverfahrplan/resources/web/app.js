@@ -2522,12 +2522,22 @@
     if (river.entity_kind !== "waterbody") {
       const expectedSide = metadataApi.tributarySideCorrection(river.mouth_receiver, data.facts);
       if (expectedSide) {
-        const actualSide = data.facts.tributarySides[0].side;
+        const [mouth] = data.facts.mouths;
+        const tributaryName = river.name || data.qid;
+        const receiverName = river.mouth_receiver.name || mouth.label || mouth.qid;
+        const expected = tributarySideLabel(expectedSide).toLowerCase();
+        const actual = tributarySideLabel(data.facts.tributarySides[0].side).toLowerCase();
         state.wikidataQaFindings.push({
           code: "wikidata_tributary_side_mismatch",
           severity: "error",
-          message: `Orografische Zuflussseite (P3871) weicht ab. OSM: ${tributarySideLabel(expectedSide)}. Wikidata: ${tributarySideLabel(actualSide)}.`,
-          wikidata_id: data.qid
+          message: `${tributaryName} → ${receiverName}: Orografische Zuflussseite (P3871) weicht ab. ` +
+            `In Fließrichtung des Mündungsgewässers ${receiverName} berechnet das OSM-Modell „${expected}“. ` +
+            `Wikidata gibt „${actual}“ an. Prüfe die Mündungsseite. Bestätigt sich die OSM-Seite, ` +
+            `ändere P3871 in Wikidata auf „${expected}“.`,
+          wikidata_id: data.qid,
+          tributary_name: tributaryName,
+          receiver_name: receiverName,
+          receiver_wikidata_id: mouth.qid
         });
       }
     }
@@ -2753,8 +2763,15 @@
       const message = document.createElement("p");
       message.textContent = finding.message;
       item.append(header, message);
-      if (["missing_wikidata_statement", "wikidata_osm_way_mismatch", "missing_wikidata_watershed_area",
-        "wikidata_tributary_side_mismatch"].includes(finding.code)) {
+      if (finding.code === "wikidata_tributary_side_mismatch") {
+        const receiverLink = wikidataLink(finding.receiver_wikidata_id, `Wikidata: ${finding.receiver_name} (Nebenflüsse)`);
+        receiverLink.href += "#P974";
+        item.append(
+          wikidataLink(finding.wikidata_id, `Wikidata: ${finding.tributary_name} (Zufluss)`),
+          " · ", receiverLink
+        );
+      } else if (["missing_wikidata_statement", "wikidata_osm_way_mismatch",
+        "missing_wikidata_watershed_area"].includes(finding.code)) {
         item.append(wikidataLink(finding.wikidata_id, `Wikidata ${finding.wikidata_id}`));
       }
 
