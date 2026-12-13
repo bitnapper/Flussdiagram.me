@@ -74,6 +74,13 @@ Ergänzungen und alle anlegbaren direkten Zuflüsse ohne Wikidata-ID in
 mit Q-ID in der Prüfliste. Prüfe vor dem Import auch mögliche Dubletten ohne
 OSM-Verknüpfung anhand von Name, Lage und Mündungsgewässer.
 
+Bei bestätigten Neuanlagen kann der Export **Staat (P17)** ergänzen. Dafür
+muss der nachgewiesene Mündungspunkt im Inneren eines OSM-Verwaltungsgebiets
+liegen und der Staat aus den aktuellen Wikidata-Aussagen der zutreffenden
+Gebiete eindeutig hervorgehen. Die Aussage belegt das Land an der Mündung.
+Weitere Länder am Oberlauf können bei grenzüberschreitenden Flüssen hinzukommen.
+Bei fehlenden Belegen oder widersprüchlichen Ländern bleibt P17 offen.
+
 Für eine gezielte Auswahl ist `--confirm-missing relation/ID` oder
 `--confirm-missing way/ID` weiterhin möglich und wiederholbar.
 Auch bei `--recursive` gilt die Freigabe für direkte Zuflüsse des
