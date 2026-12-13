@@ -761,18 +761,29 @@ function quickStatementsResult(job) {
   actions.append(copy, link("QuickStatements öffnen", "https://quickstatements.toolforge.org/"));
   panel.append(title, text, actions, status);
   const prepare = make("button", "Neue QIDs abrufen", "secondary"),
+    known = make("label", "Bekannte QIDs (optional) "),
+    input = make("input"),
     osmResult = make("div");
   prepare.type = "button";
   prepare.hidden = true;
-  actions.append(prepare);
+  known.hidden = true;
+  input.type = "text";
+  input.placeholder = "Q123, Q456";
+  input.maxLength = 4096;
+  known.append(input);
+  actions.append(known, prepare);
   panel.append(osmResult);
   prepare.onclick = async () => {
     prepare.disabled = true;
     osmResult.replaceChildren();
     status.textContent = "Wikidata und die aktuellen OSM-Objekte werden abgefragt …";
     try {
-      const result = await request("/api/wikidata-osm-change", {id: job.id});
+      const qids = input.value.trim().split(/[\s,;]+/).filter(Boolean);
+      const result = await request("/api/wikidata-osm-change", qids.length ? {id: job.id, qids} : {id: job.id});
       status.textContent = `${result.count} von ${result.rows.length} OSM-Objekten für JOSM vorbereitet.`;
+      if (result.unmatched_qids.length) {
+        osmResult.append(make("p", `Keine passende OSM-Kennung im Export für ${result.unmatched_qids.join(", ")}.`));
+      }
       if (result.osc) {
         const download = make("button", ".osc für JOSM herunterladen", "secondary");
         download.type = "button";
@@ -814,6 +825,7 @@ function quickStatementsResult(job) {
       copy.disabled = !text.value;
       prepare.hidden = job.action !== "tributaries" ||
         !text.value.split("\n").some(line => line.trim() === "CREATE");
+      known.hidden = prepare.hidden;
       status.textContent = text.value ? "" : "Der Export enthält keine QuickStatements.";
     } catch {
       requested = false;
