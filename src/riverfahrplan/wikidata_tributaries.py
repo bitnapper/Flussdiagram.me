@@ -751,6 +751,65 @@ def review_markdown(rows):
     return '\n'.join(text) + '\n'
 
 
+def _existing_country_source(claim, relation_ids):
+    for reference in claim.get('references', []):
+        snaks = reference.get('snaks', {})
+        if not any(_equal(_value(snak), 'Q936') for snak in snaks.get('P248', [])):
+            continue
+        if any(str(_value(snak)) in relation_ids for snak in snaks.get('P402', [])):
+            return True
+        for snak in snaks.get('P854', []):
+            url = urlsplit(_value(snak) or '')
+            if url.hostname in {'www.openstreetmap.org', 'openstreetmap.org'}:
+                kind, _, ident = url.path.strip('/').partition('/')
+                if kind == 'relation' and ident in relation_ids:
+                    return True
+    return False
+
+
+def existing_tributary_countries(models, entities, *, osm_retrieved=None, maxlag=None):
+    from .wikidata_basins import natural_connection
+    from .wikidata_import import _countries_at_confluences, _country_areas, _country_reference
+
+    connections = defaultdict(dict)
+    for model in models:
+        for branch in model.branches:
+            if branch.kind != 'tributary' or not natural_connection(model, branch):
+                continue
+            ids = _connection_ids(model, branch)
+            if len(ids) != 1:
+                continue
+            qid = next(iter(ids))
+            if qid != model.wikidata_id and _usable_entity(entities, qid):
+                connections[qid][(model.wikidata_id, branch.junction_node_id)] = branch
+
+    branches = {qid: next(iter(matches.values())) for qid, matches in connections.items() if len(matches) == 1}
+    countries = _countries_at_confluences(
+        {qid: _country_areas(branch.junction_areas) for qid, branch in branches.items()}, maxlag=maxlag)
+    retrieved = source_date(osm_retrieved) or date.today().isoformat()
+    lines, rows = [], []
+    for qid, (country, relation_ids) in countries.items():
+        branch = branches[qid]
+        claims = entities[qid]['claims'].get('P17', [])
+        status, reason = 'ready', 'Staat (P17) fehlt'
+        if claims:
+            claim = claims[0]
+            if (len(claims) != 1 or claim.get('rank') not in {'normal', 'preferred'}
+                    or claim.get('qualifiers') or not _equal(_value(claim.get('mainsnak', {})), country)):
+                status, reason = 'review', 'Vorhandene P17-Aussagen weichen ab oder sind mehrdeutig. Bitte prüfen.'
+            elif _existing_country_source(claim, {str(ident) for ident in relation_ids}):
+                status, reason = 'existing', 'Staat (P17) und OSM-Beleg vorhanden'
+            else:
+                reason = 'OSM-Beleg für vorhandenen Staat (P17) fehlt'
+        if status == 'ready':
+            reference = _country_reference(retrieved, min(relation_ids))
+            lines.append('|'.join([qid, 'P17', country, *_quickstatements_reference(reference)]))
+        osm = osm_identity(branch)
+        rows.append(dict(name=branch.label or osm['url'], qid=qid, property='P17', status=status,
+                         direction=f'{qid} P17 {country}', reason=reason, osm=osm))
+    return lines, rows
+
+
 def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved, site_url, maxlag=None):
     from .wikidata_import import (
         _add_confirmed_tributary_countries, _confirm_missing_tributaries, build_import_proposal,
@@ -865,6 +924,10 @@ def main(argv=None):
             rows.extend(traversal_rows)
         else:
             lines, rows = build_export(model, entities, source_coordinates=coordinates[model.wikidata_id], **options)
+        country_lines, country_rows = existing_tributary_countries(
+            models, entities, osm_retrieved=args.osm_retrieved, maxlag=args.maxlag)
+        lines.extend(country_lines)
+        rows.extend(country_rows)
         matched_osm = _review_missing_osm_tags(rows)
         if args.confirm_missing and not _usable_entity(entities, model.wikidata_id):
             raise ValueError('Aufnehmendes Wikidata-Item für die Neuanlage nicht eindeutig verfügbar')
