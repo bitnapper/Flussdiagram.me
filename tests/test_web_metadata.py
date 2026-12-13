@@ -1664,14 +1664,17 @@ assert.match(context.riverQaFindings(lake)[0].message, /operator:wikidata=Q7\./)
 context.renderWikidataResult(lake, result, 2);
 assert.doesNotMatch(context.riverQaFindings(lake)[0].message, /Q7/);
 state.selectedRiver = river;
-river.mouth_receiver = {wikidata_id: 'Q2', bank: 'left'};
+river.name = 'Oder';
+river.mouth_receiver = {wikidata_id: 'Q2', bank: 'left', name: 'Rhume'};
 const sides = [{side: 'right'}];
 const withSide = {...result, facts: {...result.facts, mouths: [{qid: 'Q2'}], tributarySides: sides}};
 context.renderWikidataResult(river, withSide, 3);
 const ordered = context.riverQaFindings(river);
 assert.equal(ordered[0].severity, 'error');
 assert.equal(ordered[0].code, 'wikidata_tributary_side_mismatch');
-assert.match(ordered[0].message, /P3871.*OSM: Links.*Wikidata: Rechts/);
+assert.match(ordered[0].message, /Oder → Rhume:.*P3871.*Fließrichtung.*Rhume.*OSM-Modell „links“.*Wikidata gibt „rechts“/);
+assert.match(ordered[0].message, /ändere P3871 in Wikidata auf „links“/);
+assert.equal(ordered[0].receiver_wikidata_id, 'Q2');
 assert.equal(ordered[1].code, 'existing');
 assert.equal(ordered[2].severity, 'warning');
 context.renderWikidataResult(river, {...withSide, facts: {...withSide.facts,
