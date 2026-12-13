@@ -2,6 +2,8 @@ import json
 from copy import deepcopy
 from datetime import date
 
+import pytest
+
 
 def test_new_item_export_converts_upstream_side_without_changing_model():
     model = model_with_tributaries()
@@ -325,3 +327,46 @@ def test_new_item_requires_unique_name_on_exact_osm_object():
             assert qs.startswith('CREATE\nLAST|Lde|"Amtlicher Bach"\n')
         else:
             assert qs == ""
+
+@pytest.mark.parametrize("second_country,match,verified,expected,queried", [
+    ("Q183", "interior", True, True, {"Q501", "Q502"}),
+    ("Q39", "interior", True, False, {"Q501", "Q502"}),
+    ("Q39", "boundary", True, False, set()),
+    ("Q183", "interior", False, False, set()),
+])
+def test_new_tributary_country_is_evidenced_at_the_confluence(
+    monkeypatch, second_country, match, verified, expected, queried
+):
+    from riverfahrplan import wikidata_import, wikidata_relations
+    from riverfahrplan.wikidata_tributaries import _new_tributary_export
+
+    model = model_with_tributaries()
+    if verified:
+        model.main_path = [9, 6, 1]
+    for area in model.branches[1].junction_areas:
+        if area["category"] == "administrative":
+            area["match"] = match
+    calls = []
+
+    def entities(qids, *, maxlag):
+        calls.extend(qids)
+        assert maxlag == 5
+        countries = {"Q501": "Q183", "Q502": second_country}
+        return {qid: {"id": qid, "claims": {"P17": [{
+            "rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": countries[qid]}}},
+        }]}} for qid in qids}
+
+    monkeypatch.setattr(wikidata_import, "fetch_entities", entities)
+    monkeypatch.setattr(wikidata_relations, "fetch_owners", lambda *args, **kwargs: {})
+    lines, rows = _new_tributary_export(model, [None], osm_retrieved="2026-09-14",
+                                      diagram_retrieved=None, site_url="https://flussdiagram.me/", maxlag=5)
+    assert set(calls) == queried
+    country_lines = [line for line in lines if line.startswith("LAST|P17|")]
+    if expected:
+        assert len(country_lines) == 1
+        assert country_lines[0].startswith('LAST|P17|Q183|S3452|Q501|S248|Q936|S11693|"6"')
+        assert '|S854|"https://www.openstreetmap.org/relation/501"' in country_lines[0]
+        assert '|S813|+2026-09-14T00:00:00Z/11' in country_lines[0]
+        assert "Land an der Mündung (P17): Q183" in rows[0]["reason"]
+    else:
+        assert not country_lines
