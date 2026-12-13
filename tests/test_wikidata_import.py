@@ -364,9 +364,40 @@ def test_new_tributary_country_is_evidenced_at_the_confluence(
     country_lines = [line for line in lines if line.startswith("LAST|P17|")]
     if expected:
         assert len(country_lines) == 1
-        assert country_lines[0].startswith('LAST|P17|Q183|S3452|Q501|S248|Q936|S11693|"6"')
-        assert '|S854|"https://www.openstreetmap.org/relation/501"' in country_lines[0]
-        assert '|S813|+2026-09-14T00:00:00Z/11' in country_lines[0]
+        assert country_lines[0] == 'LAST|P17|Q183|S248|Q936|S402|"501"|S813|+2026-09-14T00:00:00Z/11'
         assert "Land an der Mündung (P17): Q183" in rows[0]["reason"]
     else:
         assert not country_lines
+
+@pytest.mark.parametrize("existing", ["missing", "no_reference", "matching", "legacy_url", "different"])
+def test_existing_tributary_country_uses_only_the_missing_osm_reference(monkeypatch, existing):
+    from riverfahrplan import wikidata_import
+    from riverfahrplan.wikidata_tributaries import existing_tributary_countries
+
+    model = model_with_tributaries()
+    model.main_path = [9, 6, 1]
+    model.branches[1].wikidata_id = "Q301"
+    def snak(value):
+        return {"snaktype": "value", "datavalue": {"value": value}}
+
+    area_entities = {qid: {"id": qid, "claims": {"P17": [
+        {"rank": "normal", "mainsnak": snak({"id": "Q183"})},
+    ]}} for qid in ("Q501", "Q502")}
+    monkeypatch.setattr(wikidata_import, "fetch_entities", lambda ids, **kwargs: area_entities)
+    claim = {"rank": "normal", "mainsnak": snak({"id": "Q39" if existing == "different" else "Q183"})}
+    if existing in {"matching", "legacy_url"}:
+        claim["references"] = [{"snaks": {
+            "P248": [snak({"id": "Q936"})],
+            "P813": [snak({"time": "+2026-01-01T00:00:00Z"})],
+            **({"P402": [snak("502")]} if existing == "matching" else
+               {"P854": [snak("https://www.openstreetmap.org/relation/501")]}),
+        }}]
+    entities = {"Q301": {"id": "Q301", "claims": {} if existing == "missing" else {"P17": [claim]}}}
+
+    lines, rows = existing_tributary_countries([model], entities, osm_retrieved="2026-09-14")
+    if existing in {"missing", "no_reference"}:
+        assert lines == ['Q301|P17|Q183|S248|Q936|S402|"501"|S813|+2026-09-14T00:00:00Z/11']
+        assert rows[0]["status"] == "ready"
+    else:
+        assert lines == []
+        assert rows[0]["status"] == ("review" if existing == "different" else "existing")
