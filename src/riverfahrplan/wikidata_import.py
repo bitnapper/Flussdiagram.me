@@ -316,7 +316,8 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
         from .wikidata_basins import own_basin, natural_connection
         parent_entity = (entities or {}).get(model.wikidata_id, {})
         basin = own_basin(parent_entity) if isinstance(parent_entity, dict) and parent_entity.get('id') == model.wikidata_id and 'missing' not in parent_entity and 'redirect' not in parent_entity else None
-        if basin and natural_connection(model, branch):
+        proven_connection = natural_connection(model, branch)
+        if basin and proven_connection:
             operations.append({"action": "add_statement", **statement(subject, "P4614", basin, [], {
                 "derived_from": {"property": "P3452", "value": model.wikidata_id},
             })})
@@ -411,6 +412,7 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
             "waterway_type": branch.waterway_type,
             "coordinate": coordinate,
             "junction_areas": areas,
+            "confluence_verified": proven_connection,
             "source_tags": tags,
             "source_objects": source_objects,
             "osm": osm,
@@ -593,11 +595,68 @@ def _confirm_missing_tributaries(proposal, confirmed):
         )
 
 
-def write_import_proposal(model, output, retrieved=None, language="de", entities=None, *, confirmed=()):
+def _country_values(entity, area_qid):
+    if entity.get("id") != area_qid or "missing" in entity or "redirect" in entity:
+        return set()
+    claims = entity.get("claims", {}).get("P17", [])
+    active = [claim for claim in claims if claim.get("rank") in {"normal", "preferred"}]
+    best = [claim for claim in active if claim["rank"] == "preferred"] or active
+    values = set()
+    for claim in best:
+        snak = claim.get("mainsnak", {})
+        value = snak.get("datavalue", {}).get("value")
+        qid = value.get("id") if isinstance(value, dict) else None
+        if (snak.get("snaktype") != "value" or claim.get("qualifiers")
+                or not isinstance(qid, str) or not QID.fullmatch(qid)):
+            return set()
+        values.add(qid)
+    return values
+
+
+def _add_confirmed_tributary_countries(proposal, *, maxlag=None):
+    """Add a country evidenced at the confluence, never inherit from the receiving river."""
+    selected = []
+    area_qids = set()
+    for entry in proposal["tributaries"]:
+        if entry["duplicate_check"]["status"] != "confirmed_missing" or not entry["confluence_verified"]:
+            continue
+        areas = [
+            area for area in entry["junction_areas"]
+            if area.get("category") == "administrative" and area.get("match") == "interior"
+            and area.get("object_type") in {"way", "relation"}
+            and type(area.get("osm_id")) is int and area["osm_id"] > 0
+            and QID.fullmatch(area.get("wikidata_id") or "")
+        ]
+        if areas:
+            selected.append((entry, areas))
+            area_qids.update(area["wikidata_id"] for area in areas)
+    if not area_qids:
+        return
+    entities = fetch_entities(area_qids, maxlag=maxlag)
+    for entry, areas in selected:
+        sources = {}
+        for area in areas:
+            area_qid = area["wikidata_id"]
+            for country in _country_values(entities.get(area_qid, {}), area_qid):
+                sources.setdefault(country, area)
+        if len(sources) != 1:
+            continue
+        country, area = next(iter(sources.items()))
+        reference = _area_reference(proposal["retrieved"], entry["osm"], area)
+        reference["derived_from"] = {"property": "P3452", "value": area["wikidata_id"]}
+        create = next(op for op in entry["operations"] if op["action"] == "create_item")
+        entry["operations"].append({
+            "action": "add_statement",
+            **statement(create["temporary_id"], "P17", country, [], reference),
+        })
+
+
+def write_import_proposal(model, output, retrieved=None, language="de", entities=None, *, confirmed=(), maxlag=None):
     output = Path(output)
     proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
     if confirmed:
         _confirm_missing_tributaries(proposal, set(confirmed))
+        _add_confirmed_tributary_countries(proposal, maxlag=maxlag)
     _write(output, json.dumps(proposal, ensure_ascii=False, indent=2) + "\n")
     return output, proposal
 
@@ -686,6 +745,7 @@ def main():
         args.language,
         entities=entities,
         confirmed=args.confirm_missing,
+        maxlag=args.maxlag,
     )
     print(f"Wikidata-Importvorschlag: {output.resolve()}", flush=True)
     if args.quickstatements_output:
