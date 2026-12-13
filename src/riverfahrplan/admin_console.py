@@ -211,8 +211,8 @@ class Handler(BaseHTTPRequestHandler):
                 if set(body) - {'action', 'identity', 'options'}:
                     raise ValueError('Unbekanntes Auftragsfeld')
                 result = self.server.jobs.submit(body.get('action'), body.get('identity'), body.get('options'))
-            elif path == '/api/wikidata-osm-change' and set(body) == {'id'}:
-                result = self.server.jobs.wikidata_osm_change(body['id'])
+            elif path == '/api/wikidata-osm-change' and set(body) in ({'id'}, {'id', 'qids'}):
+                result = self.server.jobs.wikidata_osm_change(body['id'], body.get('qids'))
             elif path == '/api/cancel' and set(body) == {'id'}:
                 self.server.jobs.cancel(body['id'])
                 result = {'ok': True}
