@@ -751,9 +751,10 @@ def review_markdown(rows):
     return '\n'.join(text) + '\n'
 
 
-def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved, site_url):
+def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved, site_url, maxlag=None):
     from .wikidata_import import (
-        _confirm_missing_tributaries, build_import_proposal, proposal_to_quickstatements,
+        _add_confirmed_tributary_countries, _confirm_missing_tributaries, build_import_proposal,
+        proposal_to_quickstatements,
     )
 
     proposal = build_import_proposal(
@@ -763,6 +764,7 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
     )
     if confirmed:
         _confirm_missing_tributaries(proposal, set(confirmed))
+        _add_confirmed_tributary_countries(proposal, maxlag=maxlag)
     rows = []
     for entry in proposal['tributaries']:
         osm = entry['osm']
@@ -782,6 +784,9 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
             reason = 'Anlage blockiert: ' + (', '.join(reasons) or 'Vorschlag nicht freigegeben')
         elif ready:
             reason = 'Geprüfte Neuanlage in QuickStatements enthalten'
+            country = next((op["value"] for op in entry["operations"] if op.get("property") == "P17"), None)
+            if country:
+                reason += f' · Land an der Mündung (P17): {country}'
         else:
             reason = f'Mit --confirm-missing vorschlagen oder einzeln mit --confirm-missing {key} auswählen'
         rows.append(dict(name=entry['name'] or key, qid=', '.join(check.get('wikidata_candidates', [])),
@@ -863,7 +868,7 @@ def main(argv=None):
         matched_osm = _review_missing_osm_tags(rows)
         if args.confirm_missing and not _usable_entity(entities, model.wikidata_id):
             raise ValueError('Aufnehmendes Wikidata-Item für die Neuanlage nicht eindeutig verfügbar')
-        new_lines, new_rows = _new_tributary_export(model, args.confirm_missing, **options)
+        new_lines, new_rows = _new_tributary_export(model, args.confirm_missing, maxlag=args.maxlag, **options)
         lines.extend(new_lines)
         rows.extend(row for row in new_rows
                     if (row['osm']['object_type'], row['osm']['osm_id']) not in matched_osm
