@@ -696,7 +696,7 @@ async function jobs() {
         }
         box.append(downloads);
         if (!job.superseded_export && job.files.includes("statements.qs")) {
-          box.append(quickStatementsResult(`/job/${job.id}/statements.qs`));
+          box.append(quickStatementsResult(job));
         }
         if (job.files.includes("preview.svg")) {
           const frame = make("div", undefined, "preview"),
@@ -744,7 +744,8 @@ async function jobs() {
   }
   if (state.log) await showLog();
 }
-function quickStatementsResult(url) {
+function quickStatementsResult(job) {
+  const url = `/job/${job.id}/statements.qs`;
   const panel = make("details", undefined, "qs-result"),
     title = make("summary", "QuickStatements anzeigen"),
     text = make("textarea"),
@@ -759,6 +760,47 @@ function quickStatementsResult(url) {
   status.setAttribute("role", "status");
   actions.append(copy, link("QuickStatements öffnen", "https://quickstatements.toolforge.org/"));
   panel.append(title, text, actions, status);
+  const prepare = make("button", "Neue QIDs abrufen", "secondary"),
+    osmResult = make("div");
+  prepare.type = "button";
+  prepare.hidden = true;
+  actions.append(prepare);
+  panel.append(osmResult);
+  prepare.onclick = async () => {
+    prepare.disabled = true;
+    osmResult.replaceChildren();
+    status.textContent = "Wikidata und die aktuellen OSM-Objekte werden abgefragt …";
+    try {
+      const result = await request("/api/wikidata-osm-change", {id: job.id});
+      status.textContent = `${result.count} von ${result.rows.length} OSM-Objekten für JOSM vorbereitet.`;
+      if (result.osc) {
+        const download = make("button", ".osc für JOSM herunterladen", "secondary");
+        download.type = "button";
+        download.onclick = () => {
+          const url = URL.createObjectURL(new Blob([result.osc], {type: "application/xml"}));
+          const file = document.createElement("a");
+          file.href = url;
+          file.download = "wikidata-zuordnungen.osc";
+          file.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        };
+        osmResult.append(download);
+      }
+      const rows = make("ul");
+      for (const row of result.rows) {
+        const item = make("li"), ident = `${row.object_type}/${row.osm_id}`;
+        item.append(link(ident, `https://www.openstreetmap.org/${ident}`));
+        for (const qid of row.qids) item.append(" · ", link(qid, `https://www.wikidata.org/wiki/${qid}`));
+        item.append(" · " + row.message);
+        rows.append(item);
+      }
+      osmResult.append(rows);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      prepare.disabled = false;
+    }
+  };
   let requested = false;
   panel.addEventListener("toggle", async () => {
     if (!panel.open || requested) return;
@@ -770,6 +812,8 @@ function quickStatementsResult(url) {
       text.value = await response.text();
       text.hidden = !text.value;
       copy.disabled = !text.value;
+      prepare.hidden = job.action !== "tributaries" ||
+        !text.value.split("\n").some(line => line.trim() === "CREATE");
       status.textContent = text.value ? "" : "Der Export enthält keine QuickStatements.";
     } catch {
       requested = false;

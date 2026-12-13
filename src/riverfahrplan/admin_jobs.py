@@ -705,6 +705,16 @@ class JobManager:
                 raise ValueError('Dateityp nicht freigegeben')
             return safe_file(self.directory / job_id, name)
 
+    def wikidata_osm_change(self, job_id):
+        from .admin_wikidata_osm import prepare_osm_change
+
+        with self.condition:
+            job = self.jobs.get(job_id) if isinstance(job_id, str) else None
+            if not job or job['action'] != 'tributaries':
+                raise ValueError('Ein abgeschlossener Wikidata-Zufluss-Export ist erforderlich.')
+            statements = self.file(job_id, 'statements.qs').read_text(encoding='utf-8')
+        return prepare_osm_change(statements)
+
     def delete_pbf(self, name, revision):
         from .admin_config import pbf_inventory, pbf_revision
         if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*[.]osm[.]pbf', name)

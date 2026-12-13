@@ -136,6 +136,18 @@ Nach Abschluss lässt sich im Auftrag `statements.qs` herunterladen oder
 **QuickStatements öffnen** führt zum Importwerkzeug. Prüfe die Befehle vor
 dem Ausführen.
 
+Nach dem Ausführen der Neuanlagen in QuickStatements kannst du im selben
+Admin-Auftrag **Neue QIDs abrufen** wählen. Die Konsole sucht die neuen
+Zuordnungen über die OSM-Relations- oder Wege-ID in den CREATE-Blöcken. Bei
+eindeutigen Treffern prüft sie die aktuelle OSM-Objektversion und erzeugt eine
+`.osc`-Datei mit den fehlenden `wikidata=Q…`-Tags. Bereits gesetzte Tags,
+mehrdeutige Zuordnungen und noch nicht auffindbare Items stehen in der Ergebnisliste.
+Fehlt ein Treffer kurz nach dem Import, kannst du die Abfrage später wiederholen.
+
+Öffne die heruntergeladene Datei in JOSM über **Datei → Öffnen** und prüfe die
+Änderungen. Lade bei Bedarf die fehlenden Mitglieder oder Wegknoten in JOSM
+nach. Das Hochladen erfolgt in JOSM.
+
 Die Export-CLI unterstützt dafür unabhängig von der Konsole:
 
 ```sh
