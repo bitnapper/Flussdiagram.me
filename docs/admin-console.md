@@ -142,7 +142,11 @@ Zuordnungen über die OSM-Relations- oder Wege-ID in den CREATE-Blöcken. Bei
 eindeutigen Treffern prüft sie die aktuelle OSM-Objektversion und erzeugt eine
 `.osc`-Datei mit den fehlenden `wikidata=Q…`-Tags. Bereits gesetzte Tags,
 mehrdeutige Zuordnungen und noch nicht auffindbare Items stehen in der Ergebnisliste.
-Fehlt ein Treffer kurz nach dem Import, kannst du die Abfrage später wiederholen.
+Fehlt ein Treffer im SPARQL-Index, prüft die Konsole zusätzlich den Suchindex.
+Sind die Items bereits sichtbar, kannst du ihre QIDs gesammelt unter
+**Bekannte QIDs** eingeben und erneut **Neue QIDs abrufen** wählen. Dann werden
+die Aussagen direkt am Item gelesen und anhand der OSM-Kennungen zugeordnet.
+Die Reihenfolge der eingegebenen QIDs spielt dabei keine Rolle.
 
 Öffne die heruntergeladene Datei in JOSM über **Datei → Öffnen** und prüfe die
 Änderungen. Lade bei Bedarf die fehlenden Mitglieder oder Wegknoten in JOSM

@@ -57,6 +57,7 @@ def test_osm_change_keeps_versions_and_only_adds_unambiguous_missing_tags(monkey
 
     monkeypatch.setattr(export, 'fetch_owners', fetch_owners)
     monkeypatch.setattr(export, 'fetch_entities', fetch_entities)
+    monkeypatch.setattr(export, 'search_osm_claims', lambda targets, session: set())
     monkeypatch.setattr(export, 'fetch_osm_objects', fetch_objects)
 
     result = export.prepare_osm_change(statements)
@@ -76,7 +77,7 @@ def test_osm_change_keeps_versions_and_only_adds_unambiguous_missing_tags(monkey
     assert 'Bereits' in messages['22']
     assert 'Q999' in messages['23']
     assert 'mehrdeutig' in messages['24']
-    assert 'Noch kein' in messages['25']
+    assert 'Suchindizes' in messages['25']
     assert 'nicht aktiv' in messages['26']
     assert 'nicht mehr verfügbar' in messages['27']
 
@@ -94,3 +95,35 @@ def test_osm_response_checks_the_requested_versioned_objects():
     response.content = b'<osm><way id="21" version="3"/><error>partial</error></osm>'
     with pytest.raises(ValueError, match='Unvollständige'):
         export.osm_response(response, 'way', ['21'])
+
+@pytest.mark.parametrize('manual', [True, False])
+def test_new_items_can_be_verified_without_the_sparql_index(monkeypatch, manual):
+    statements = create('P402', 20) + create('P402', 30)
+    def owners(ids, **kwargs):
+        assert not manual
+        return {}
+
+    def search(session, url, params):
+        assert not manual
+        assert params['srsearch'] == 'haswbstatement:P402=20|P402=30'
+        return {'query': {'search': [{'title': 'Q300'}, {'title': 'Q200'}]}}
+
+    def entities(qids, **kwargs):
+        assert set(qids) == ({'Q200', 'Q300', 'Q999'} if manual else {'Q200', 'Q300'})
+        return {qid: {'id': qid, 'claims': {'P402': [{
+            'rank': 'normal', 'mainsnak': {'snaktype': 'value', 'datavalue': {'value': ident}},
+        }]}} for qid, ident in [('Q300', '30'), ('Q200', '20'), ('Q999', '99')] if qid in qids}
+
+    def objects(targets, session):
+        return {(kind, ident): ET.Element(kind, id=ident, version='1') for kind, ident in targets}
+
+    monkeypatch.setattr(export, 'fetch_owners', owners)
+    monkeypatch.setattr(export, '_read_json', search)
+    monkeypatch.setattr(export, 'fetch_entities', entities)
+    monkeypatch.setattr(export, 'fetch_osm_objects', objects)
+    result = export.prepare_osm_change(statements, ['Q300', 'Q999', 'Q200'] if manual else None)
+
+    assert result['count'] == 2
+    assert result['unmatched_qids'] == (['Q999'] if manual else [])
+    objects = ET.fromstring(result['osc']).findall('modify/relation')
+    assert [(obj.get('id'), obj.find('tag').get('v')) for obj in objects] == [('20', 'Q200'), ('30', 'Q300')]
