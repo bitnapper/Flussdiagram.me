@@ -615,15 +615,40 @@ fn build(r: Request) -> Result<Value, String> {
             continue;
         }
         let endpoints = [downstream, upstream];
+        // A reservoir can drain through a submerged intake before the pipe reaches the dam.
+        let submerged_outlet = passage.kind.as_deref() == Some("reservoir")
+            && !boundary_nodes.contains(&downstream)
+            && start > 0
+            && main_ids.iter().filter_map(|id| ways.get(id)).any(|way| {
+                raw::tag(&way.tags, "waterway") == "pressurised"
+                    && raw::tag(&way.tags, "usage") == "penstock"
+                    && (way.nodes.starts_with(&[downstream, m.main_path[start - 1]])
+                        || way.nodes.ends_with(&[m.main_path[start - 1], downstream]))
+            });
         let missing: Vec<_> = endpoints.iter().copied()
-            .filter(|id| !boundary_nodes.contains(id)).collect();
+            .filter(|id| !boundary_nodes.contains(id) && !(*id == downstream && submerged_outlet))
+            .collect();
         let segment = &m.main_path[start..=end];
-        let has_flowline = missing.is_empty() && main_ids.iter().any(|id| {
-            ways.get(id).is_some_and(|way| {
-                raw::tag(&way.tags, "waterway") == "flowline"
-                    && (way.nodes.as_slice() == segment || way.nodes.iter().rev().eq(segment.iter()))
-            })
-        });
+        let mut flowline_edges = vec![false; end - start];
+        if missing.is_empty() {
+            for way in main_ids.iter().filter_map(|id| ways.get(id)) {
+                if raw::tag(&way.tags, "waterway") != "flowline" || way.nodes.len() < 2 {
+                    continue;
+                }
+                let (Some(first), Some(last)) = (index.get(&way.nodes[0]), index.get(way.nodes.last().unwrap())) else {
+                    continue;
+                };
+                let (lo, hi) = (*first.min(last), *first.max(last));
+                if lo < start || hi > end {
+                    continue;
+                }
+                let route = &m.main_path[lo..=hi];
+                if way.nodes.as_slice() == route || way.nodes.iter().rev().eq(route.iter()) {
+                    flowline_edges[lo - start..hi - start].fill(true);
+                }
+            }
+        }
+        let has_flowline = flowline_edges.into_iter().all(|covered| covered);
         if missing.is_empty() {
             if let Some((library, version)) = &r.geos_runtime {
                 if geos.is_none() {
@@ -666,7 +691,7 @@ fn build(r: Request) -> Result<Value, String> {
         }
         if !has_flowline {
             let message = if missing.is_empty() {
-                "eigenen waterway=flowline-Way zwischen den Uferknoten prüfen"
+                "Im Hauptlauf fehlt ein durchgängiger waterway=flowline-Abschnitt. Abschnitt zwischen Ein- und Auslauf prüfen."
             } else {
                 "Uferknoten an Ein- und Auslauf prüfen"
             };

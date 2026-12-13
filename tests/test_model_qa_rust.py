@@ -135,6 +135,18 @@ def prepared(case):
             dataset.ways[10].node_ids = [5, 1, 2, 3]
         if case == "flowline_missing_shore":
             dataset.ways[30].node_ids = [1, 6, 7, 1]
+        if case in {"flowline_split", "flowline_penstock", "flowline_unconnected_penstock", "flowline_penstock_gap"}:
+            dataset.ways[10].node_ids = [2, 1]
+            dataset.ways[40] = OsmWay(40, [3, 2], {"waterway": "flowline"})
+            result.main_way_ids.add(40)
+        if case in {"flowline_penstock", "flowline_unconnected_penstock", "flowline_penstock_gap"}:
+            model.passages[0].kind = "reservoir"
+            dataset.ways[30].node_ids = [5, 3, 7, 5]
+            outlet = 7 if case == "flowline_unconnected_penstock" else 5
+            dataset.ways[41] = OsmWay(41, [1, outlet], {"waterway": "pressurised", "usage": "penstock"})
+            result.main_way_ids.add(41)
+        if case == "flowline_penstock_gap":
+            dataset.ways[40].tags["waterway"] = "river"
         if case in {"flowline_multipolygon", "flowline_incomplete"}:
             members = [{"type": "way", "ref": 30, "role": "outer"}]
             if case == "flowline_incomplete":
@@ -176,7 +188,8 @@ WATER_GEOMETRY_CASES = ["water_geometry_inside", "water_geometry_outside",
                         "water_geometry_open_inner", "water_geometry_invalid"]
 FLOWLINE_CASES = ["flowline_valid", "flowline_wrong_type", "flowline_unsplit",
                   "flowline_missing_shore", "flowline_multipolygon",
-                  "flowline_incomplete", "flowline_terminal"]
+                  "flowline_incomplete", "flowline_terminal", "flowline_split",
+                  "flowline_penstock", "flowline_unconnected_penstock", "flowline_penstock_gap"]
 SPRING_CASES = ["spring_role_missing", "spring_role_partial", "spring_role_present",
                 "spring_role_wrong_member", "spring_role_ambiguous", "spring_role_osm_only"]
 MOUTH_CASES = ["mouth_missing", "mouth_present", "mouth_wrong_member",
@@ -237,11 +250,12 @@ def test_standing_water_passage_flowline(case):
     dataset, result, model = prepared(case)
     findings = [f for f in qa.collect_osm_qa_findings(dataset, result, model)
                 if f.code == "standing_water_passage_flowline"]
-    if case in {"flowline_wrong_type", "flowline_unsplit", "flowline_missing_shore"}:
+    if case in {"flowline_wrong_type", "flowline_unsplit", "flowline_missing_shore",
+                "flowline_unconnected_penstock", "flowline_penstock_gap"}:
         finding, = findings
         assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "way", 30)
-        assert finding.details == {"endpoint_node_ids": [1, 3],
-                                   "missing_boundary_node_ids": [3] if case == "flowline_missing_shore" else []}
+        missing = {"flowline_missing_shore": [3], "flowline_unconnected_penstock": [1]}
+        assert finding.details == {"endpoint_node_ids": [1, 3], "missing_boundary_node_ids": missing.get(case, [])}
     else:
         assert not findings
 
