@@ -211,13 +211,15 @@ class Handler(BaseHTTPRequestHandler):
                 if set(body) - {'action', 'identity', 'options'}:
                     raise ValueError('Unbekanntes Auftragsfeld')
                 result = self.server.jobs.submit(body.get('action'), body.get('identity'), body.get('options'))
+            elif path == '/api/wikidata-osm-change' and set(body) == {'id'}:
+                result = self.server.jobs.wikidata_osm_change(body['id'])
             elif path == '/api/cancel' and set(body) == {'id'}:
                 self.server.jobs.cancel(body['id'])
                 result = {'ok': True}
             else:
                 self.send(404, {'error': 'Nicht gefunden'})
                 return
-            self.send(200 if path in {'/api/config', '/api/pbf/delete', '/api/settings'} else 202, result)
+            self.send(200 if path in {'/api/config', '/api/pbf/delete', '/api/settings', '/api/wikidata-osm-change'} else 202, result)
         except ConfigConflict as exc:
             self.send(409, {'error': str(exc)})
         except (OSError, ValueError, KeyError, TypeError) as exc:
