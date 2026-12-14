@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from native_test_api import build_river_model, render_svg
+from native_test_api import build_graph, build_river_model, collect_osm_qa_findings, process, render_svg
 from riverfahrplan.osm import OsmDataset
 
 
@@ -41,3 +41,20 @@ def test_water_polygon_retains_priority_without_explicit_confluence_evidence(con
         ]
     model = build_river_model(confluence, None, 'Q137673901')
     assert model.mouth_receiver.osm_id == 1561757810
+
+
+def test_publication_reports_the_flowline_gap_before_the_confluence(confluence, tmp_path):
+    model = process('Q137673901', confluence, tmp_path / 'river.json', tmp_path / 'river.svg')
+    finding, = [f for f in model.metadata['qa_findings'] if f['code'] == 'standing_water_passage_flowline']
+    assert (finding['severity'], finding['object_type'], finding['osm_id']) == ('warning', 'way', 1561757810)
+    assert 'waterway=flowline' in finding['message']
+    assert finding['details']['way_ids'] == [1054252153]
+
+
+def test_an_existing_flowline_before_the_confluence_does_not_warn(confluence):
+    graph = build_graph(confluence, 'Q137673901')
+    model = build_river_model(confluence, None, 'Q137673901')
+    assert model.passages
+    confluence.ways[1054252153].tags['waterway'] = 'flowline'
+    findings = collect_osm_qa_findings(confluence, graph, model)
+    assert not any(f.code == 'standing_water_passage_flowline' for f in findings)
