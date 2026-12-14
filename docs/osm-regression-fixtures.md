@@ -25,7 +25,9 @@ ohne gemeinsamen Uferknoten. `destination=Holtemme` bestätigt den direkten
 Anschluss. Quelle: OpenStreetMap, © OpenStreetMap-Mitwirkende, ODbL.
 
 Der Test erwartet die Holtemme (Q471338) als Mündungsgewässer im Modell und
-im SVG. Gegenproben prüfen den Vorrang eines benannten Wasserpolygons und
+im SVG. Der Publikationstest erwartet zugleich einen Flowline-Hinweis für den
+letzten Abschnitt innerhalb des Beckens, solange der betroffene Way als
+`waterway=stream` erfasst ist. Mit `waterway=flowline` entfällt der Hinweis. Gegenproben prüfen den Vorrang eines benannten Wasserpolygons und
 das Verhalten bei fehlender Mündungsrolle oder fehlendem `destination`.
 
 ```sh
