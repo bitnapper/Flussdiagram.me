@@ -467,13 +467,13 @@ pub(crate) fn route_leaves_water(
     route: &[i64],
     way_nodes: impl Fn(i64) -> Option<Vec<i64>>,
     coords: impl Fn(i64) -> Option<[f64; 2]>,
-) -> Result<bool, String> {
+) -> Result<Option<bool>, String> {
     let target: Target = serde_json::from_value(target).map_err(|e| e.to_string())?;
     let mut ways = HashMap::new();
     let mut ends = [HashSet::new(), HashSet::new()];
     for member in &target.members {
         if member.object_type.as_deref() != Some("way") {
-            return Ok(false);
+            return Ok(None);
         }
         let group = match member.role.as_deref() {
             None | Some("" | "outer") => 0,
@@ -481,10 +481,10 @@ pub(crate) fn route_leaves_water(
             _ => continue,
         };
         let Some(id) = member.reference else {
-            return Ok(false);
+            return Ok(None);
         };
         let Some(nodes) = way_nodes(id).filter(|nodes| nodes.len() >= 2) else {
-            return Ok(false);
+            return Ok(None);
         };
         for end in [nodes[0], nodes[nodes.len() - 1]] {
             if !ends[group].insert(end) {
@@ -494,21 +494,21 @@ pub(crate) fn route_leaves_water(
         ways.insert(id, Way { id, nodes });
     }
     if ends.iter().any(|group| !group.is_empty()) {
-        return Ok(false);
+        return Ok(None);
     }
     let mut nodes = HashMap::new();
     for &id in target.node_ids.iter().chain(ways.values().flat_map(|way| &way.nodes)).chain(route) {
         let Some([lon, lat]) = coords(id).filter(|p| p.iter().all(|v| v.is_finite())) else {
-            return Ok(false);
+            return Ok(None);
         };
         nodes.insert(id, Node { id, lon, lat });
     }
     let Some(area) = polygon(context, &target, &ways, &nodes)? else {
-        return Ok(false);
+        return Ok(None);
     };
     if area.empty()? || !area.valid()? {
-        return Ok(false);
+        return Ok(None);
     }
     let line = context.line(&coordinates(route, &nodes).ok_or("missing QA route coordinates")?)?;
-    Ok(line.difference(&area)?.length()? > 0.)
+    Ok(Some(line.difference(&area)?.length()? > 0.))
 }
