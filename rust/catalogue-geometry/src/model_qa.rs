@@ -609,7 +609,13 @@ fn build(r: Request) -> Result<Value, String> {
         };
         let boundary_nodes: HashSet<_> = boundary_ways.iter()
             .flat_map(|way| way.nodes.iter().copied()).collect();
-        if (start == 0 && !boundary_nodes.contains(&downstream))
+        let mouth_inside = start == 0 && !boundary_nodes.contains(&downstream);
+        let confluence_overlap = mouth_inside && m.mouth_node_id == Some(downstream)
+            && m.mouth_receiver.as_ref().is_some_and(|receiver| {
+                receiver.object_type == "way" && matches!(receiver.kind.as_deref(),
+                    Some("river" | "stream" | "canal" | "ditch" | "drain"))
+            });
+        if (mouth_inside && !confluence_overlap)
             || (end == m.main_path.len() - 1 && !boundary_nodes.contains(&upstream))
         {
             continue;
@@ -649,7 +655,8 @@ fn build(r: Request) -> Result<Value, String> {
             }
         }
         let has_flowline = flowline_edges.into_iter().all(|covered| covered);
-        if missing.is_empty() {
+        let mut route_outside = None;
+        if missing.is_empty() || confluence_overlap {
             if let Some((library, version)) = &r.geos_runtime {
                 if geos.is_none() {
                     geos = Some(crate::geos::Context::new(library, version)?);
@@ -669,11 +676,12 @@ fn build(r: Request) -> Result<Value, String> {
                         })
                     }
                 };
-                if crate::passage_polygons::route_leaves_water(
+                route_outside = crate::passage_polygons::route_leaves_water(
                     geos.as_ref().unwrap(), target, segment,
                     |id| ways.get(&id).map(|way| way.nodes.clone()),
                     |id| r.node_coordinates.get(&id).copied(),
-                ).unwrap_or(false) {
+                ).ok().flatten();
+                if !confluence_overlap && route_outside == Some(true) {
                     out.push(finding(
                         "standing_water_passage_leaves_water",
                         format!(
@@ -688,6 +696,38 @@ fn build(r: Request) -> Result<Value, String> {
                     ));
                 }
             }
+        }
+        if confluence_overlap {
+            if route_outside == Some(false) {
+                let mut missing_edges: BTreeMap<_, BTreeSet<_>> = segment.windows(2)
+                    .map(|pair| ((pair[0].min(pair[1]), pair[0].max(pair[1])), BTreeSet::new()))
+                    .collect();
+                for id in &main_ids {
+                    if let Some(way) = ways.get(id) {
+                        for pair in way.nodes.windows(2) {
+                            let edge = (pair[0].min(pair[1]), pair[0].max(pair[1]));
+                            if raw::tag(&way.tags, "waterway") == "flowline" {
+                                missing_edges.remove(&edge);
+                            } else if let Some(ways) = missing_edges.get_mut(&edge) {
+                                ways.insert(*id);
+                            }
+                        }
+                    }
+                }
+                let way_ids: BTreeSet<_> = missing_edges.into_values().flatten().collect();
+                if !way_ids.is_empty() {
+                    out.push(finding(
+                        "standing_water_passage_flowline",
+                        format!(
+                            "Der Hauptlauf liegt vor der Mündung in OSM-{} {} und ist dort nicht durchgängig als waterway=flowline erfasst. Wasserflächenumriss und Way-Tags prüfen.",
+                            passage.object_type, passage.osm_id
+                        ),
+                        "warning", qid, Some(&passage.object_type), Some(passage.osm_id),
+                        json!({"endpoint_node_ids":endpoints,"missing_boundary_node_ids":missing,"way_ids":way_ids}),
+                    ));
+                }
+            }
+            continue;
         }
         if !has_flowline {
             let message = if missing.is_empty() {

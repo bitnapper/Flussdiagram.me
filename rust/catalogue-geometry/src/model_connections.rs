@@ -101,12 +101,47 @@ pub(super) fn build(
         )?;
         receiver(result["receiver"].clone())
     };
+    let area = &state["mouth_waterbody"];
     let mouth = if !context.is_null() {
         assign("mouth")?
-    } else if !state["mouth_waterbody"].is_null() {
-        receiver(state["mouth_waterbody"].clone())?
-    } else {
+    } else if area.is_null() {
         select("mouth")?
+    } else {
+        let area_receiver = receiver(area.clone())?;
+        // A polygon that merely covers a declared confluence is weaker evidence
+        // than a downstream waterway matching the explicit destination.
+        let overlap_only = area["object_type"] == "way"
+            && matches!(area["kind"].as_str(), Some("lake" | "pond" | "reservoir" | "basin" | "water"))
+            && area["name"].as_str().is_none_or(str::is_empty)
+            && area["wikidata_id"].as_str().is_none_or(str::is_empty)
+            && area["osm_id"].as_i64().and_then(|id| data.ways.get(&id))
+                .is_some_and(|way| !way.nodes.contains(&path[0]));
+        if overlap_only {
+            let river_id = state["river_id"].as_str().unwrap_or("");
+            let destinations: std::collections::BTreeSet<_> = order.relations.iter()
+                .map(|id| &data.relations[id])
+                .filter(|rel| raw::waterway(rel)
+                    && (rel.tags.get("wikidata").is_some_and(|qid| qid == river_id)
+                        || river_id.strip_prefix('R').and_then(|id| id.parse::<i64>().ok()) == Some(rel.id))
+                    && rel.members.iter().any(|member| member.kind == "node"
+                        && member.role.as_deref() == Some("mouth") && member.r#ref == Some(path[0])))
+                .filter_map(|rel| rel.tags.get("destination").map(|name| name.trim()).filter(|name| !name.is_empty()))
+                .collect();
+            if let Some(destination) = destinations.first().filter(|_| destinations.len() == 1) {
+                let direct = select("mouth")?;
+                if matches!(direct["kind"].as_str(), Some("river" | "stream" | "canal" | "ditch" | "drain"))
+                    && direct["name"].as_str().is_some_and(|name| name.trim() == *destination)
+                {
+                    direct
+                } else {
+                    area_receiver
+                }
+            } else {
+                area_receiver
+            }
+        } else {
+            area_receiver
+        }
     };
     // Branch formation/diversion decisions will determine whether these source
     // candidates are adopted. Do not publish a final source_donor prematurely.
