@@ -12,6 +12,7 @@ PROBLEMS = {'error', 'deferred', 'review_required', 'review', 'conflict', 'unava
 
 WIKIDATA_PROPERTY_LABELS = {
     'P200': 'Zufluss',
+    'P201': 'Abfluss',
     'P248': 'angegeben in',
     'P402': 'OpenStreetMap-Relations-ID',
     'P403': 'Mündung',

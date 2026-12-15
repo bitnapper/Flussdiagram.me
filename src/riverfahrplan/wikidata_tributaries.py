@@ -66,8 +66,9 @@ def _connection_ids(model, branch):
 
 
 def identities(model):
-    return {qid for branch, _ in _direct_connections(model)
-            for qid in _connection_ids(model, branch) if QID.fullmatch(qid)}
+    connections = [branch for branch, _ in _direct_connections(model)]
+    connections.extend(getattr(model, 'outflows', ()))
+    return {qid for branch in connections for qid in _connection_ids(model, branch) if QID.fullmatch(qid)}
 
 
 def _source_coordinates(model, model_path, *, dist=None, protected_paths=()):
@@ -216,6 +217,24 @@ def _statement_url(claim):
     return None
 
 
+def _source_host(url):
+    try:
+        return (urlsplit(url).hostname or '').removeprefix('www.') if isinstance(url, str) else ''
+    except ValueError:
+        return ''
+
+
+def _waterbody_flow_source_present(snaks, expected):
+    hosts = {_source_host(_value(snak)) for snak in snaks.get('P854', [])}
+    if expected.get('stated_in'):
+        return ('openstreetmap.org' in hosts
+                or any(_equal(_value(snak), OPENSTREETMAP) for snak in snaks.get('P248', []))
+                or any(_value(snak) for prop in (OSM_RELATION_ID, OSM_WAY_ID, 'P11693')
+                       for snak in snaks.get(prop, [])))
+    expected_host = _source_host(expected['reference_urls'][0]['value'])
+    return bool(hosts & {expected_host, 'flussdiagram.me'})
+
+
 def _existing(entity, prop, target, qualifiers, references, *, junction_verified=False):
     claims = entity['claims'].get(prop, [])
     if any(_value(c.get('mainsnak', {})) is None for c in claims):
@@ -263,8 +282,11 @@ def _existing(entity, prop, target, qualifiers, references, *, junction_verified
     sources = []
     reference_edits = []
     for reference in references:
-        candidates = (_reference_edits(group.get('snaks', {}), reference)
-                      for group in matching[0].get('references', []))
+        reference_groups = [group.get('snaks', {}) for group in matching[0].get('references', [])]
+        if prop in {'P200', 'P201'} and any(
+                _waterbody_flow_source_present(snaks, reference) for snaks in reference_groups):
+            continue
+        candidates = (_reference_edits(snaks, reference) for snaks in reference_groups)
         edits = min((candidate for candidate in candidates if candidate is not None),
                     key=len, default=None)
         if edits is None:
@@ -347,7 +369,7 @@ def _usable_entity(entities, qid):
 def _connection_review(model, branch, property_id, qids, reason):
     osm = osm_identity(branch)
     name = branch.label or f'OSM {osm["object_type"]}/{osm["osm_id"]}'
-    role = 'Quellgewässer von' if property_id == 'P885' else 'Zufluss zu'
+    role = {'P885': 'Quellgewässer von', 'P201': 'Abfluss von'}.get(property_id, 'Zufluss zu')
     relationship = f'{role} {model.name}'
     return dict(name=f'{name} – {relationship}', qid=', '.join(sorted(qids)),
                 direction=f'{relationship} ({model.wikidata_id}, {property_id})',
@@ -363,6 +385,39 @@ def _missing_connection_identity(model, branch, property_id, qids):
     return _connection_review(model, branch, property_id, qids, reason)
 
 
+def _waterbody_flow_export(name, lake, river, prop, area, entities, origin, diagram_retrieved, osm_retrieved):
+    row = dict(name=name, qid=river, direction=f'{lake} {prop} {river}', property=prop, status='review')
+    if lake == river or not all(_usable_entity(entities, qid) for qid in (lake, river)):
+        row['reason'] = 'Selbstverknüpfung oder Wikidata-Objekt nicht prüfbar'
+        return [], row
+
+    refs = [{'reference_urls': [{'property': 'P854', 'value': f'{origin}#wikidata={river}'}],
+             'retrieved': {'property': 'P813', 'value': diagram_retrieved}}]
+    if area:
+        kind, ident = area
+        refs.append({'stated_in': {'property': 'P248', 'value': OPENSTREETMAP},
+                     f'osm_{kind}_id': {'property': OSM_RELATION_ID if kind == 'relation' else OSM_WAY_ID,
+                                        'value': str(ident)},
+                     'retrieved': {'property': 'P813', 'value': osm_retrieved}})
+    status, reason, _, sources = _existing(entities[lake], prop, river, [], refs)
+    if not area:
+        reason += '. OSM-Kennung der Wasserfläche ist nicht eindeutig.'
+        if status == 'existing':
+            status = 'review'
+    row.update(status=status, reason=reason, references=refs, added_references=sources)
+    return (_quickstatements_source_lines([lake, prop, river], sources) if status == 'ready' else []), row
+
+
+def _waterbody_area(candidates):
+    for kind in ('relation', 'way'):
+        ids = candidates.get(kind, set())
+        if ids:
+            if len(ids) == 1 and type(ident := next(iter(ids))) is int and ident > 0:
+                return kind, ident
+            break
+    return None
+
+
 def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None, site_url=DEFAULT_SITE_URL):
     main = model.wikidata_id
     if not isinstance(main, str) or not QID.fullmatch(main):
@@ -376,15 +431,24 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
     rows.extend(model.import_review_rows)
     body_urls = [f'https://www.openstreetmap.org/{r["object_type"]}/{r["osm_id"]}'
                  for r in model.metadata.get('osm_objects', []) if 'main' in r.get('roles', [])]
-    for branch in model.branches:
+    body_candidates = defaultdict(set)
+    for record in model.metadata.get('osm_objects', []):
+        if 'main' in record.get('roles', []):
+            body_candidates[record['object_type']].add(record['osm_id'])
+    area = _waterbody_area(body_candidates)
+    connections = [(branch, 'P200') for branch in model.branches]
+    connections.extend((branch, 'P201') for branch in getattr(model, 'outflows', ()))
+    for branch, flow_property in connections:
         ids = _existing_wikidata_ids(model, branch)
         if len(ids) != 1 or not all(QID.fullmatch(q) for q in ids):
-            rows.append(_missing_connection_identity(model, branch, 'P200', ids))
+            rows.append(_missing_connection_identity(model, branch, flow_property, ids))
             continue
         qid = next(iter(ids))
-        if qid == main or not all(_usable_entity(entities, q) for q in (main,qid)):
-            rows.append(_connection_review(model, branch, 'P200', {qid},
-                                           'Selbstverknüpfung oder Wikidata-Objekt nicht prüfbar'))
+        flow_lines, flow_row = _waterbody_flow_export(
+            branch.label, main, qid, flow_property, area, entities, origin, diagram_retrieved, osm_retrieved)
+        lines.extend(flow_lines)
+        rows.append(flow_row)
+        if flow_property == 'P201' or qid == main or not all(_usable_entity(entities, q) for q in (main, qid)):
             continue
         refs = [{'reference_urls':[{'property':'P854','value':f'{origin}#wikidata={main}'}],
                  'retrieved':{'property':'P813','value':diagram_retrieved}},
@@ -398,7 +462,7 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
             typ = 'relation' if branch.relation_id else 'way'
             ident = branch.relation_id or branch.way_id
             refs[1]['reference_urls'].append({'property':'P854','value':f'https://www.openstreetmap.org/{typ}/{ident}'})
-        specs = [(main,'P200',qid,[])]
+        specs = []
         if branch.waterbody_terminal:
             coords = {'latitude':branch.junction_lat,'longitude':branch.junction_lon}
             if all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in coords.values()) and -90<=coords['latitude']<=90 and -180<=coords['longitude']<=180:
@@ -503,9 +567,23 @@ def _waterbody_passages(model):
         yield passage, records[key], key in bad_geometry
 
 
+def _waterbody_endpoints(model):
+    if any(f.get('severity') == 'error' or f.get('code') in {'reversed_main_way', 'mixed_main_way_direction'}
+           for f in getattr(model, 'metadata', {}).get('qa_findings', [])):
+        return
+    for field, prop in (('mouth_receiver', 'P200'), ('source_waterbody', 'P201')):
+        area = getattr(model, field, None)
+        if (area and area.kind in {'lake', 'pond', 'reservoir', 'basin', 'water'}
+                and area.object_type in {'way', 'relation'} and type(area.osm_id) is int and area.osm_id > 0
+                and QID.fullmatch(area.wikidata_id or '') and area.wikidata_id != model.wikidata_id):
+            yield area, prop
+
+
 def passage_identities(model):
-    return {qid for _, qids, bad_geometry in _waterbody_passages(model) if not bad_geometry
-            for qid in qids if len(qids) == 1 and QID.fullmatch(qid)}
+    result = {qid for _, qids, bad_geometry in _waterbody_passages(model) if not bad_geometry
+              for qid in qids if len(qids) == 1 and QID.fullmatch(qid)}
+    result.update(area.wikidata_id for area, _ in _waterbody_endpoints(model))
+    return result
 
 
 def build_passage_export(model, entities, *, diagram_retrieved, osm_retrieved,
@@ -551,12 +629,25 @@ def build_passage_export(model, entities, *, diagram_retrieved, osm_retrieved,
             if status == 'ready':
                 lines.extend(_quickstatements_source_lines([main, 'P469', target], sources))
         rows.append(row)
+    origin = _site_url(site_url)
+    connections = {}
     for target, candidates in identities_by_target.items():
         kind = 'relation' if candidates.get('relation') else 'way'
         additions, row = _osm_identity_export(names[target], target, candidates[kind], kind,
                                               entities, osm_retrieved)
         lines.extend(additions)
         rows.append(row)
+        if target in exported:
+            for prop in ('P200', 'P201'):
+                connections[target, prop] = names[target], _waterbody_area(candidates)
+    for endpoint, prop in _waterbody_endpoints(model):
+        connections.setdefault((endpoint.wikidata_id, prop),
+                               (endpoint.name or endpoint.wikidata_id, (endpoint.object_type, endpoint.osm_id)))
+    for (target, prop), (name, area) in connections.items():
+        flow_lines, flow_row = _waterbody_flow_export(
+            name, target, main, prop, area, entities, origin, diagram_retrieved, osm_retrieved)
+        lines.extend(flow_lines)
+        rows.append(flow_row)
     return lines, rows
 
 
@@ -793,11 +884,11 @@ def export_models(models, entities, *, source_coordinates=None, **options):
             source_coordinates=(source_coordinates or {}).get(model.wikidata_id), **options)
         for line in current_lines:
             subject, prop, target = line.split('|')[:3]
-            if (prop == 'P403' and subject in ambiguous) or (prop in {'P974','P885','P200'} and target in ambiguous):
+            if (prop == 'P403' and subject in ambiguous) or (prop in {'P974','P885'} and target in ambiguous):
                 continue
             lines.append(line)
         for row in current_rows:
-            if row['qid'] in ambiguous and row.get('property') not in {OSM_RELATION_ID, OSM_WAY_ID, 'P469'}:
+            if row['qid'] in ambiguous and row.get('property') not in {OSM_RELATION_ID, OSM_WAY_ID, 'P469', 'P200', 'P201'}:
                 row = {**row, 'status': 'review',
                        'reason': 'Mehrere aufnehmende Gewässer in den lokalen Modellen: ' + ', '.join(sorted(receivers[row['qid']]))}
             rows.append({**row, 'checked_model': model.name, 'checked_model_qid': model.wikidata_id})
@@ -813,7 +904,7 @@ def _review_missing_osm_tags(rows):
     for row in rows:
         osm = row.get('osm') or {}
         kind, ident = osm.get('object_type'), osm.get('osm_id')
-        if (row['qid'] or row.get('property') not in {'P974', 'P885', 'P200'}
+        if (row['qid'] or row.get('property') not in {'P974', 'P885', 'P200', 'P201'}
                 or kind not in candidates or type(ident) is not int or ident <= 0):
             continue
         if kind == 'way' and osm['way_ids'] != [ident]:

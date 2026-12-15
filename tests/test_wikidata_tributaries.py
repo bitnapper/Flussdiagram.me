@@ -893,9 +893,14 @@ def test_export_waterbody_passage_with_independent_sources_and_no_duplicates(kin
         f'Q100|P469|Q820|S248|Q936|S{property_id}|"820"|S813|+2026-09-24T00:00:00Z/11',
     ]
     assert [row['status'] for row in rows if row.get('property') == 'P469'] == ['ready']
-    assert [line for line in lines if line.startswith('Q820|')] == [
+    assert [line for line in lines if line.startswith(f'Q820|P{property_id}|')] == [
         f'Q820|P{property_id}|"820"|S248|Q936|S854|"https://www.openstreetmap.org/{kind}/820"|S813|+2026-09-24T00:00:00Z/11',
     ]
+    for prop in ('P200', 'P201'):
+        assert [line for line in lines if line.startswith(f'Q820|{prop}|')] == [
+            f'Q820|{prop}|Q100|S854|"https://flussdiagram.me/#wikidata=Q100"|S813|+2026-09-25T00:00:00Z/11',
+            f'Q820|{prop}|Q100|S248|Q936|S{property_id}|"820"|S813|+2026-09-24T00:00:00Z/11',
+        ]
     statement = claim('Q820')
     statement['references'] = [
         {'snaks': {'P854': [snak('https://flussdiagram.me/#wikidata=Q100')], 'P813': [snak({'time': '+2026-09-01T00:00:00Z'})]}},
@@ -911,6 +916,22 @@ def test_export_waterbody_passage_with_independent_sources_and_no_duplicates(kin
     lines, rows = build_export(model, entities, **options)
     assert not any('|P469|' in line for line in lines)
     assert [row['status'] for row in rows if row.get('property') == 'P469'] == ['review']
+    assert not any(line.startswith(('Q820|P200|', 'Q820|P201|')) for line in lines)
+
+
+def test_river_waterbody_endpoints_only_export_their_respective_flow_direction():
+    from riverfahrplan.model import MouthReceiver
+    from riverfahrplan.wikidata_tributaries import passage_identities
+
+    model, entities = fixture()
+    model.mouth_receiver = MouthReceiver('relation', 820, 'Mündungssee', 'lake', wikidata_id='Q820')
+    model.source_waterbody = MouthReceiver('way', 821, 'Quellteich', 'pond', wikidata_id='Q821')
+    entities.update({qid: {'id': qid, 'claims': {}} for qid in ('Q820', 'Q821')})
+    assert passage_identities(model) == {'Q820', 'Q821'}
+    lines, _ = build_export(model, entities)
+    assert {tuple(line.split('|')[:3]) for line in lines if line.startswith(('Q820|', 'Q821|'))} == {
+        ('Q820', 'P200', 'Q100'), ('Q821', 'P201', 'Q100'),
+    }
 
 
 def test_passage_exports_relation_before_way_and_respects_existing_relation():

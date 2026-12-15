@@ -9,6 +9,28 @@ from riverfahrplan.wikidata_tributaries import build_export, main as export_main
 from riverfahrplan.wikidata_import import build_import_proposal, proposal_to_quickstatements, main as import_main
 
 
+def test_lake_flow_sources_only_add_the_missing_source(tmp_path):
+    _, model, entities = fixture(tmp_path)
+    def snak(value):
+        return {'snaktype': 'value', 'datavalue': {'value': value}}
+
+    def claim(qid, *sources):
+        return {'rank': 'normal', 'mainsnak': snak({'id': qid}),
+                'references': [{'snaks': source} for source in sources]}
+
+    diagram = {'P854': [snak('https://www.flussdiagram.me/rivers/Q400.html')]}
+    osm = {'P854': [snak('https://www.openstreetmap.org/relation/900')]}
+    entities['Q100']['claims'] = {
+        'P200': [claim('Q300', {'P248': [snak({'id': 'Q936'})]}), claim('Q400', diagram, osm)],
+        'P201': [claim('Q400', diagram)],
+    }
+    lines, _ = build_export(model, entities, diagram_retrieved='2026-10-10', osm_retrieved='2026-10-09')
+    assert [line for line in lines if line.startswith(('Q100|P200|', 'Q100|P201|'))] == [
+        'Q100|P200|Q300|S854|"https://flussdiagram.me/#wikidata=Q300"|S813|+2026-10-10T00:00:00Z/11',
+        'Q100|P201|Q400|S248|Q936|S402|"900"|S813|+2026-10-09T00:00:00Z/11',
+    ]
+
+
 def fixture(tmp_path):
     lake={'entity_kind':'waterbody','river_id':'Q100','wikidata_id':'Q100','name':'See',
           'metadata':{'osm_objects':[{'object_type':'relation','osm_id':900,'roles':['main'],'tags':{'natural':'water'}}]},
@@ -37,6 +59,8 @@ def test_lake_exports_inflows_and_relations_without_repointing_through_river(tmp
     lines,rows=build_export(model,entities,osm_retrieved='2026-10-09')
     assert any(l.startswith('Q100|P200|Q300') for l in lines)
     assert any(l.startswith('Q100|P200|Q400') for l in lines)
+    assert any(l.startswith('Q100|P201|Q400|S854|"https://flussdiagram.me/#wikidata=Q400"') for l in lines)
+    assert not any(l.startswith('Q100|P201|Q300') for l in lines)
     assert any(l.startswith('Q300|P403|Q100|P625|@51.1/10.1') for l in lines)
     assert not any(l.startswith('Q400|P403') for l in lines)
     assert any(l.startswith('Q100|P402|"900"') for l in lines)
@@ -116,7 +140,8 @@ def test_lake_cli_and_recursive_models_use_existing_artifacts(tmp_path,monkeypat
     monkeypatch.setattr('riverfahrplan.wikidata_import.fetch_entities',lambda *args,**kwargs:entities)
     monkeypatch.setattr('sys.argv',['riverfahrplan-wikidata-import',str(path),'--output',str(tmp_path/'proposal.json')])
     assert import_main()==0
-    assert json.loads((tmp_path/'proposal.json').read_text())['existing_item_quickstatements']
+    proposal = json.loads((tmp_path/'proposal.json').read_text())
+    assert any(line.startswith('Q100|P201|Q400|') for line in proposal['existing_item_quickstatements'])
 
 
 def test_old_or_ambiguous_lake_inputs_are_reviewed(tmp_path):
