@@ -114,8 +114,15 @@ riverfahrplan-wikidata-tributaries-export Q277889 --dist dist-dach \
   --quickstatements eckertalsperre.qs --review eckertalsperre-review.md
 ```
 
-Der Export schlägt `P200` für Zuflüsse zum stehenden Gewässer vor. Die
-Mündungsaussage `P403` und Neuanlagen erfordern, dass der Zufluss im Modell
+Der Export schlägt `P200` für Zuflüsse und `P201` für Abflüsse am stehenden
+Gewässer vor. Ein nachgewiesener Durchfluss kann beide Aussagen für denselben
+Fluss erzeugen. Das gilt auch beim Export des Flusses. Jede Aussage erhält
+einen Link zum Flussdiagramm mit der QID des Flusses und einen separaten
+OSM-Beleg mit der Relations- oder Wege-ID der Wasserfläche. Beide Belege
+enthalten ein Abrufdatum. Eine auf der jeweiligen Aussage vorhandene Quelle
+von Flussdiagram.me oder OpenStreetMap wird wiederverwendet.
+
+Die Mündungsaussage `P403` und Neuanlagen erfordern, dass der Zufluss im Modell
 nachweislich in der Wasserfläche endet. Koordinaten stehen an der
 Mündungsaussage. Kilometer und Uferseite entfallen für stehende Gewässer.
 Unklare Anschlüsse erscheinen zur manuellen Prüfung.
