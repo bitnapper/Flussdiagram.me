@@ -475,15 +475,9 @@ def _quickstatements_reference(reference):
     stated_in = reference.get("stated_in")
     if stated_in:
         fields.extend(["S" + stated_in["property"][1:], stated_in["value"]])
-    osm_relation_id = reference.get("osm_relation_id")
-    if osm_relation_id:
-        fields.extend(["S" + osm_relation_id["property"][1:], json.dumps(osm_relation_id["value"])])
-    osm_node_id = reference.get("osm_node_id")
-    if osm_node_id:
-        fields.extend([
-            "S" + osm_node_id["property"][1:],
-            json.dumps(osm_node_id["value"]),
-        ])
+    for key in ("osm_relation_id", "osm_way_id", "osm_node_id"):
+        if osm_id := reference.get(key):
+            fields.extend(["S" + osm_id["property"][1:], json.dumps(osm_id["value"])])
     for url in reference.get("reference_urls", []):
         fields.extend(["S" + url["property"][1:], json.dumps(url["value"])])
     retrieved = reference.get("retrieved")
@@ -672,7 +666,12 @@ def write_import_proposal(model, output, retrieved=None, language="de", entities
     output = Path(output)
     proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
     if entities:
-        from .wikidata_tributaries import existing_tributary_countries
+        from .wikidata_tributaries import build_passage_export, existing_tributary_countries
+        passage_lines, passage_rows = build_passage_export(
+            model, entities, diagram_retrieved=date.today().isoformat(),
+            osm_retrieved=proposal["retrieved"])
+        proposal["existing_item_quickstatements"].extend(passage_lines)
+        proposal["passage_review"] = passage_rows
         lines, rows = existing_tributary_countries([model], entities, osm_retrieved=proposal["retrieved"], maxlag=maxlag)
         proposal["existing_item_quickstatements"].extend(lines)
         proposal["country_review"] = rows
@@ -758,8 +757,8 @@ def main():
     if not isinstance(model.wikidata_id,str) or not QID.fullmatch(model.wikidata_id):
         raise ValueError("Aufnehmendes Gewässer benötigt eine gültige Wikidata-ID")
     candidates = {qid for qid in relation_candidates(model) if isinstance(qid,str) and QID.fullmatch(qid)}
-    from .wikidata_tributaries import identities
-    candidates.update(identities(model))
+    from .wikidata_tributaries import identities, passage_identities
+    candidates.update(identities(model) | passage_identities(model))
     candidates.add(model.wikidata_id)
     entities = fetch_entities(candidates, maxlag=args.maxlag)
     output, proposal = write_import_proposal(
