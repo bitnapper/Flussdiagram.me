@@ -60,6 +60,35 @@ def test_existing_and_conflicting_relations_are_not_overwritten(tmp_path):
     assert any(r['property']=='P402' and r['status']=='existing' for r in rows if r.get('property'))
 
 
+def test_standing_water_way_id_requires_one_way_and_no_relation(tmp_path):
+    _, model, entities = fixture(tmp_path)
+    objects = model.metadata['osm_objects']
+    objects.append({'object_type': 'way', 'osm_id': 901, 'roles': ['main'], 'tags': {'natural': 'water'}})
+    lines, _ = build_export(model, entities)
+    assert any(line.startswith('Q100|P402|"900"|') for line in lines)
+    assert not any(line.startswith('Q100|P10689|') for line in lines)
+
+    objects.remove(objects[0])
+    lines, _ = build_export(model, entities, osm_retrieved='2026-10-09')
+    expected = ('Q100|P10689|"901"|S248|Q936|S854|"https://www.openstreetmap.org/way/901"'
+                '|S813|+2026-10-09T00:00:00Z/11')
+    assert expected in lines
+    proposal = build_import_proposal(model, '2026-10-09', entities=entities)
+    assert expected in proposal['existing_item_quickstatements']
+
+    entities['Q100']['claims']['P10689'] = [{'rank': 'normal', 'mainsnak': {
+        'snaktype': 'value', 'datavalue': {'value': '901'}}}]
+    lines, rows = build_export(model, entities)
+    assert not any(line.startswith('Q100|P10689|') for line in lines)
+    assert any(row.get('property') == 'P10689' and row['status'] == 'existing' for row in rows)
+
+    entities['Q100']['claims'].clear()
+    objects.append({'object_type': 'way', 'osm_id': 902, 'roles': ['main'], 'tags': {'natural': 'water'}})
+    lines, rows = build_export(model, entities)
+    assert not any(line.startswith('Q100|P10689|') for line in lines)
+    assert any(row.get('property') == 'P10689' and row['status'] == 'review' for row in rows)
+
+
 def test_new_lake_inflow_import_has_no_fake_kilometres_or_side(tmp_path):
     _,model,entities=fixture(tmp_path)
     proposal=build_import_proposal(model,'2026-10-09',entities=entities)
