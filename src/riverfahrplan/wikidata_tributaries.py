@@ -16,7 +16,8 @@ from .wikidata_export_paths import export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
-from .wikidata_import import (SIDE_ITEMS, orographic_side, osm_identity, _existing_wikidata_ids,
+from .wikidata_import import (OPENSTREETMAP, OSM_RELATION_ID, OSM_WAY_ID, SIDE_ITEMS,
+                              orographic_side, osm_identity, _existing_wikidata_ids,
                               _quickstatements_reference, _quickstatements_value, _quickstatements_source_lines)
 
 
@@ -166,6 +167,19 @@ def _reference_edits(snaks, expected):
             edits.append(f'OSM-Knoten {node_id}: P11693 am vorhandenen Beleg ergänzen')
     elif not same_source:
         return None
+    for kind in ('relation', 'way'):
+        obj = expected.get(f'osm_{kind}_id')
+        if not obj:
+            continue
+        identifiers = [_value(snak) for snak in snaks.get(obj['property'], [])]
+        if obj['value'] in identifiers:
+            continue
+        if identifiers or not any(
+            isinstance(url, str) and urlsplit(url).hostname in {'openstreetmap.org', 'www.openstreetmap.org'}
+            and urlsplit(url).path.strip('/') == f"{kind}/{obj['value']}" for url in urls
+        ):
+            return None
+        edits.append(f"OSM-{kind} {obj['value']}: {obj['property']} am vorhandenen Beleg ergänzen")
     for item in expected.get('reference_urls', []):
         url = item['value']
         if url in urls:
@@ -178,8 +192,9 @@ def _reference_edits(snaks, expected):
             return None
     retrieved = expected.get('retrieved')
     if retrieved and not any(_value(snak) is not None for snak in snaks.get('P813', [])):
-        label = f'OSM-Knoten {node["value"]}' if node else ', '.join(
-            item['value'] for item in expected.get('reference_urls', []))
+        label = next((f"OSM-{kind} {expected[f'osm_{kind}_id']['value']}"
+                      for kind in ('node', 'way', 'relation') if f'osm_{kind}_id' in expected),
+                     ', '.join(item['value'] for item in expected.get('reference_urls', [])))
         edits.append(f'{label}: P813={retrieved["value"]} am vorhandenen Beleg ergänzen')
     return edits
 
@@ -440,6 +455,77 @@ def _endpoint_elevation_export(model, entity, retrieved, unsafe_main):
     return lines, rows
 
 
+def _waterbody_passages(model):
+    """Match complete traversals to the exact OSM area record in the local model."""
+    if getattr(model, 'entity_kind', None) == 'waterbody':
+        return
+    metadata = getattr(model, 'metadata', {})
+    terminals = {(item.object_type, item.osm_id) for item in
+                 (getattr(model, 'source_waterbody', None), getattr(model, 'mouth_receiver', None)) if item}
+    bad_geometry = {(f.get('object_type'), f.get('osm_id')) for f in metadata.get('qa_findings', [])
+                    if f.get('code') == 'standing_water_passage_leaves_water'}
+    records = defaultdict(set)
+    for record in metadata.get('osm_objects', []):
+        tag = record.get('tags', {}).get('wikidata') or ''
+        records[record.get('object_type'), record.get('osm_id')].update(
+            part.strip() for part in tag.split(';') if part.strip())
+    for passage in getattr(model, 'passages', ()):
+        key = passage.object_type, passage.osm_id
+        if (passage.kind not in {'lake', 'pond', 'reservoir', 'basin', 'water'}
+                or passage.object_type not in {'way', 'relation'} or passage.osm_id <= 0
+                or key in terminals or passage.upstream_km <= passage.downstream_km
+                or passage.downstream_node_id == getattr(model, 'mouth_node_id', None)
+                or passage.upstream_node_id == getattr(model, 'source_node_id', None)):
+            continue
+        yield passage, records[key], key in bad_geometry
+
+
+def passage_identities(model):
+    return {qid for _, qids, bad_geometry in _waterbody_passages(model) if not bad_geometry
+            for qid in qids if len(qids) == 1 and QID.fullmatch(qid)}
+
+
+def build_passage_export(model, entities, *, diagram_retrieved, osm_retrieved,
+                         site_url=DEFAULT_SITE_URL):
+    main = model.wikidata_id
+    lines, rows = [], []
+    seen_objects, exported = set(), set()
+    for passage, qids, bad_geometry in sorted(_waterbody_passages(model), key=lambda item: (
+        item[0].object_type != 'relation', item[0].osm_id)):
+        kind, ident = passage.object_type, passage.osm_id
+        if (kind, ident) in seen_objects:
+            continue
+        seen_objects.add((kind, ident))
+        osm = {'object_type': kind, 'osm_id': ident, 'url': f'https://www.openstreetmap.org/{kind}/{ident}'}
+        target = next(iter(qids)) if len(qids) == 1 else ''
+        row = dict(name=passage.label or f'OSM {kind}/{ident}', qid=', '.join(sorted(qids)),
+                   direction=f'{main} P469 {target}'.rstrip(), property='P469', osm=osm, status='review')
+        if bad_geometry:
+            row['reason'] = 'Der erkannte Durchfluss verlässt die Wasserfläche. Geometrie prüfen.'
+        elif not QID.fullmatch(target) or target == main:
+            row['reason'] = 'Keine eindeutige Wikidata-ID für die durchflossene Wasserfläche.'
+        elif not _usable_entity(entities, main) or not _usable_entity(entities, target):
+            row['reason'] = 'Fluss oder Wasserfläche in Wikidata nicht eindeutig verfügbar.'
+        elif target in exported:
+            continue
+        else:
+            exported.add(target)
+            references = [
+                {'reference_urls': [{'property': 'P854', 'value': f'{_site_url(site_url)}#wikidata={main}'}],
+                 'retrieved': {'property': 'P813', 'value': diagram_retrieved}},
+                {'stated_in': {'property': 'P248', 'value': OPENSTREETMAP},
+                 f'osm_{kind}_id': {'property': OSM_RELATION_ID if kind == 'relation' else OSM_WAY_ID,
+                                    'value': str(ident)},
+                 'retrieved': {'property': 'P813', 'value': osm_retrieved}},
+            ]
+            status, reason, _, sources = _existing(entities[main], 'P469', target, [], references)
+            row.update(status=status, reason=reason, references=references, added_references=sources)
+            if status == 'ready':
+                lines.extend(_quickstatements_source_lines([main, 'P469', target], sources))
+        rows.append(row)
+    return lines, rows
+
+
 def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                  site_url=DEFAULT_SITE_URL, source_coordinates=None, _include_basins=True):
     """Return QS lines and review entries; never mutate claims or the model."""
@@ -577,6 +663,10 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                     fields.extend([qualifier, _quickstatements_value(value, unit, qualifier)])
                 lines.extend(_quickstatements_source_lines(fields, sources))
     relation_lines, relation_rows = build_relation_export(model, entities, osm_retrieved)
+    passage_lines, passage_rows = build_passage_export(
+        model, entities, diagram_retrieved=diagram_retrieved, osm_retrieved=osm_retrieved, site_url=origin)
+    lines.extend(passage_lines)
+    rows.extend(passage_rows)
     if _include_basins:
         from .wikidata_basins import basin_export
         basin_lines, basin_rows = basin_export([model], entities, diagram_retrieved)
@@ -673,7 +763,7 @@ def export_models(models, entities, *, source_coordinates=None, **options):
                 continue
             lines.append(line)
         for row in current_rows:
-            if row['qid'] in ambiguous and row.get('property') != 'P402':
+            if row['qid'] in ambiguous and row.get('property') not in {'P402', 'P469'}:
                 row = {**row, 'status': 'review',
                        'reason': 'Mehrere aufnehmende Gewässer in den lokalen Modellen: ' + ', '.join(sorted(receivers[row['qid']]))}
             rows.append({**row, 'checked_model': model.name, 'checked_model_qid': model.wikidata_id})
@@ -741,7 +831,7 @@ def review_markdown(rows):
             label = 'Anschluss' if row.get('property') == 'P885' else 'Mündung'
             detail += f'; {label}: {confluence_url}'
         for ref in row.get('added_references', []):
-            for key in ('stated_in', 'osm_node_id'):
+            for key in ('stated_in', 'osm_node_id', 'osm_way_id', 'osm_relation_id'):
                 if ref.get(key):
                     detail += f"; {ref[key]['property']}={ref[key]['value']}"
             for url in ref.get('reference_urls', []):
@@ -912,7 +1002,7 @@ def main(argv=None):
         else:
             coordinates[model.wikidata_id] = _source_coordinates(
                 model, args.river_json, dist=args.dist, protected_paths=paths[1:])
-        qids = {qid for item in models for qid in identities(item)}
+        qids = {qid for item in models for qid in identities(item) | passage_identities(item)}
         qids.update(item.wikidata_id for item in models
                     if isinstance(item.wikidata_id, str) and QID.fullmatch(item.wikidata_id))
         qids.update(qid for item in models for qid in relation_candidates(item) if isinstance(qid,str) and QID.fullmatch(qid))
