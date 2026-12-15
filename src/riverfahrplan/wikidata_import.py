@@ -666,12 +666,18 @@ def write_import_proposal(model, output, retrieved=None, language="de", entities
     output = Path(output)
     proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
     if entities:
-        from .wikidata_tributaries import build_passage_export, existing_tributary_countries
+        from .wikidata_tributaries import build_passage_export, build_waterbody_export, existing_tributary_countries
         passage_lines, passage_rows = build_passage_export(
             model, entities, diagram_retrieved=date.today().isoformat(),
             osm_retrieved=proposal["retrieved"])
         proposal["existing_item_quickstatements"].extend(passage_lines)
         proposal["passage_review"] = passage_rows
+        if getattr(model, "entity_kind", None) == "waterbody":
+            flow_lines, flow_rows = build_waterbody_export(model, entities, osm_retrieved=proposal["retrieved"])
+            proposal["existing_item_quickstatements"].extend(
+                line for line in flow_lines if line.split("|", 2)[1] in {"P200", "P201"})
+            proposal["waterbody_flow_review"] = [
+                row for row in flow_rows if row.get("property") in {"P200", "P201"}]
         lines, rows = existing_tributary_countries([model], entities, osm_retrieved=proposal["retrieved"], maxlag=maxlag)
         proposal["existing_item_quickstatements"].extend(lines)
         proposal["country_review"] = rows
