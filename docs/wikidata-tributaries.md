@@ -92,6 +92,18 @@ Für eine gezielte Auswahl ist `--confirm-missing relation/ID` oder
 Auch bei `--recursive` gilt die Freigabe für direkte Zuflüsse des
 ausgewählten Gewässers.
 
+## Durchflossene Gewässer
+
+Der Export ergänzt **durchflossenes Gewässer (P469)** für im Hauptlauf
+erkannte Durchflüsse mit eindeutiger Wikidata-ID der Wasserfläche. Reine
+Quell- und Mündungsgewässer bleiben bei ihren jeweiligen Eigenschaften.
+Fehlende Kennungen und geometrische Widersprüche landen in der Prüfliste.
+
+Der Fluss erhält zwei getrennte Belege. Flussdiagram.me wird mit der QID des
+Flusses im Link und dem Abrufdatum angegeben. Der OSM-Beleg nennt OpenStreetMap,
+die Wege-ID (P10689) oder Relations-ID (P402) der Wasserfläche und das
+Abrufdatum. Bei erneuten Exporten werden passende Belege wiedererkannt.
+
 ## Stehende Gewässer und OSM-Relationen
 
 Für stehende Gewässer funktioniert derselbe Export über die QID oder über
