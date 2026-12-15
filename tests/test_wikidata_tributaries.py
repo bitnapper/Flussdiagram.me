@@ -893,6 +893,9 @@ def test_export_waterbody_passage_with_independent_sources_and_no_duplicates(kin
         f'Q100|P469|Q820|S248|Q936|S{property_id}|"820"|S813|+2026-09-24T00:00:00Z/11',
     ]
     assert [row['status'] for row in rows if row.get('property') == 'P469'] == ['ready']
+    assert [line for line in lines if line.startswith('Q820|')] == [
+        f'Q820|P{property_id}|"820"|S248|Q936|S854|"https://www.openstreetmap.org/{kind}/820"|S813|+2026-09-24T00:00:00Z/11',
+    ]
     statement = claim('Q820')
     statement['references'] = [
         {'snaks': {'P854': [snak('https://flussdiagram.me/#wikidata=Q100')], 'P813': [snak({'time': '+2026-09-01T00:00:00Z'})]}},
@@ -908,3 +911,27 @@ def test_export_waterbody_passage_with_independent_sources_and_no_duplicates(kin
     lines, rows = build_export(model, entities, **options)
     assert not any('|P469|' in line for line in lines)
     assert [row['status'] for row in rows if row.get('property') == 'P469'] == ['review']
+
+
+def test_passage_exports_relation_before_way_and_respects_existing_relation():
+    from riverfahrplan.model import RiverPassage
+
+    model, entities = fixture()
+    model.passages = [
+        RiverPassage('way', 820, 'pond', 'Teich', 5, 6, 1., 2.),
+        RiverPassage('relation', 821, 'pond', 'Teich', 5, 6, 1., 2.),
+    ]
+    model.metadata['osm_objects'] = [
+        {'object_type': obj.object_type, 'osm_id': obj.osm_id, 'tags': {'wikidata': 'Q820'}}
+        for obj in model.passages
+    ]
+    entities['Q820'] = {'id': 'Q820', 'claims': {}}
+    lines, _ = build_export(model, entities)
+    assert any(line.startswith('Q820|P402|"821"|') for line in lines)
+    assert not any(line.startswith('Q820|P10689|') for line in lines)
+
+    model.passages.pop()
+    entities['Q820']['claims']['P402'] = [claim('821')]
+    lines, rows = build_export(model, entities)
+    assert not any(line.startswith('Q820|P10689|') for line in lines)
+    assert any(row.get('property') == 'P10689' and row['status'] == 'review' for row in rows)
