@@ -23,7 +23,7 @@ def load_import_model(path, dist=None, protected_paths=()):
         identity = entry.get('river_id') or entry.get('wikidata_id')
         lookup.setdefault(identity, []).append(entry)
     model = SimpleNamespace(entity_kind='waterbody', wikidata_id=data.get('wikidata_id') or data['river_id'],
-                            name=data['name'], metadata=deepcopy(data.get('metadata', {})), branches=[],
+                            name=data['name'], metadata=deepcopy(data.get('metadata', {})), branches=[], outflows=[],
                             main_path=[], main_length_km=None, import_review_rows=[], import_input_paths={path})
     body_objects = {(r['object_type'], r['osm_id']) for r in model.metadata.get('osm_objects', [])}
     connected = {c['river_id'] for c in data.get('connections', [])}
@@ -31,12 +31,16 @@ def load_import_model(path, dist=None, protected_paths=()):
     seen = set()
     for port in data['diagram']['ports']:
         identity = port['river_id']
-        if port.get('direction') == 'outflow':
-            continue
-        if port.get('direction') != 'inflow' or port.get('evidence') not in {'directed_boundary_crossing', 'mouth_receiver'}:
-            model.import_review_rows.append(dict(name=port.get('name') or identity, qid=identity, direction='Zufluss',
+        direction = port.get('direction')
+        accepted = {'inflow': {'directed_boundary_crossing', 'mouth_receiver'},
+                    'outflow': {'directed_boundary_crossing', 'source_waterbody'}}
+        label = 'Abfluss' if direction == 'outflow' else 'Zufluss'
+        if port.get('evidence') not in accepted.get(direction, ()):
+            model.import_review_rows.append(dict(name=port.get('name') or identity, qid=identity, direction=label,
                                                  status='review', reason='Fließrichtung des Wasserflächen-Anschlusses nicht belegt'))
             continue
+        branches = model.outflows if direction == 'outflow' else model.branches
+        key = direction, identity
         matches = lookup.get(identity, [])
         if len(matches) > 1:
             raise ValueError(f'Mehrdeutiger Katalogeintrag: {identity}')
@@ -52,7 +56,7 @@ def load_import_model(path, dist=None, protected_paths=()):
                    for f in child.metadata.get('qa_findings', [])):
                 raise ValueError('Hauptlauf-/Richtungs-QA des Zuflusses')
         except (OSError, ValueError, TypeError, KeyError) as error:
-            model.import_review_rows.append(dict(name=port.get('name') or identity, qid=identity, direction='Zufluss',
+            model.import_review_rows.append(dict(name=port.get('name') or identity, qid=identity, direction=label,
                                                  status='review', reason=f'Zuflussmodell nicht prüfbar: {error}'))
             continue
         model.import_input_paths.add(child_path)
@@ -61,16 +65,15 @@ def load_import_model(path, dist=None, protected_paths=()):
         primary_objects = [r for r in child.metadata.get('osm_objects', []) if 'main' in r.get('roles', [])]
         ways = sorted({r['osm_id'] for r in primary_objects if r['object_type'] == 'way'})
         relations = sorted({r['osm_id'] for r in primary_objects if r['object_type'] == 'relation'})
-        if not ways or len(relations) > 1 or identity in seen:
-            model.import_review_rows.append(dict(name=port.get('name') or identity, qid=identity, direction='Zufluss',
+        if not ways or len(relations) > 1 or key in seen:
+            model.import_review_rows.append(dict(name=port.get('name') or identity, qid=identity, direction=label,
                                                  status='review', reason='Mehrere Anschlüsse/Relationen oder fehlende OSM-Way-Identität; manuell prüfen'))
-            # All ports of a multiply connected inflow need review, including the first.
-            if identity in seen:
-                model.branches = [b for b in model.branches if b.river_id != identity]
+            if key in seen:
+                branches[:] = [b for b in branches if b.river_id != identity]
             continue
-        seen.add(identity)
+        seen.add(key)
         receiver = child.mouth_receiver
-        terminal = receiver and (receiver.object_type, receiver.osm_id) in body_objects
+        terminal = direction == 'inflow' and receiver and (receiver.object_type, receiver.osm_id) in body_objects
         node, lon, lat = None, port.get('lon'), port.get('lat')
         if terminal:
             geo_relative = matches[0].get('artifacts', {}).get('geojson') if matches else None
@@ -95,7 +98,7 @@ def load_import_model(path, dist=None, protected_paths=()):
                              waterway_type=next((r.get('tags', {}).get('waterway') for r in primary_objects
                                                 if r.get('tags', {}).get('waterway')), None))
         branch.waterbody_terminal = bool(terminal)
-        model.branches.append(branch)
+        branches.append(branch)
         model.metadata.setdefault('osm_objects', []).extend({**deepcopy(r), 'roles':['branch']} for r in primary_objects)
     return model
 
