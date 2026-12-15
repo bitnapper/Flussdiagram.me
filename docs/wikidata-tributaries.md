@@ -121,9 +121,12 @@ Mündungsaussage. Kilometer und Uferseite entfallen für stehende Gewässer.
 Unklare Anschlüsse erscheinen zur manuellen Prüfung.
 
 Der Export prüft außerdem `P402` für das ausgewählte Gewässer und direkte
-Zuflüsse. Eindeutige fehlende Werte erhalten OSM-Quelle und Abrufdatum.
-Abweichende, unbekannte oder verworfene Werte und mehrere mögliche Relationen
-erscheinen in der Prüfliste.
+Zuflüsse. Bei ausgewählten und durchflossenen Wasserflächen ergänzt er die
+Kennung direkt am Wikidata-Item der Wasserfläche. Eine OSM-Relation (`P402`)
+hat Vorrang. Besteht die Wasserfläche laut Modell aus einem einzigen OSM-Weg
+und ist keine Relation bekannt, schlägt der Export `P10689` vor. Eindeutige
+fehlende Werte erhalten OSM-Quelle und Abrufdatum. Widersprüche und mehrere
+mögliche Kennungen erscheinen in der Prüfliste.
 
 ## Ausführlicher JSON-Vorschlag und Kompatibilität
 
