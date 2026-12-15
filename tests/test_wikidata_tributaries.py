@@ -868,3 +868,43 @@ def test_reverse_lookup_batches_exact_relations_and_single_ways(monkeypatch):
     assert 'Mehrere Wikidata-Treffer' in rows[0]['reason']
     assert 'wikidata=Q400' in rows[1]['reason']
     assert rows[2]['qid'] == ''
+
+@pytest.mark.parametrize('kind,property_id', [('way', '10689'), ('relation', '402')])
+def test_export_waterbody_passage_with_independent_sources_and_no_duplicates(kind, property_id):
+    from riverfahrplan.model import RiverPassage
+    from riverfahrplan.wikidata_tributaries import passage_identities
+
+    model, entities = fixture()
+    model.passages = [
+        RiverPassage(kind, 820, 'reservoir', 'Stausee', 5, 6, 1., 2.),
+        RiverPassage(kind, 820, 'reservoir', 'Stausee', 6, 7, 2., 3.),
+        RiverPassage('way', 821, 'reservoir', 'Mündungssee', model.mouth_node_id, 5, 0., 1.),
+    ]
+    model.metadata['osm_objects'] = [
+        {'object_type': kind, 'osm_id': 820, 'roles': ['passage'], 'tags': {'wikidata': 'Q820'}},
+        {'object_type': 'way', 'osm_id': 821, 'roles': ['passage'], 'tags': {'wikidata': 'Q821'}},
+    ]
+    entities.update({qid: {'id': qid, 'claims': {}} for qid in ('Q820', 'Q821')})
+    assert passage_identities(model) == {'Q820'}
+    options = dict(diagram_retrieved='2026-09-25', osm_retrieved='2026-09-24')
+    lines, rows = build_export(model, entities, **options)
+    assert [line for line in lines if '|P469|' in line] == [
+        'Q100|P469|Q820|S854|"https://flussdiagram.me/#wikidata=Q100"|S813|+2026-09-25T00:00:00Z/11',
+        f'Q100|P469|Q820|S248|Q936|S{property_id}|"820"|S813|+2026-09-24T00:00:00Z/11',
+    ]
+    assert [row['status'] for row in rows if row.get('property') == 'P469'] == ['ready']
+    statement = claim('Q820')
+    statement['references'] = [
+        {'snaks': {'P854': [snak('https://flussdiagram.me/#wikidata=Q100')], 'P813': [snak({'time': '+2026-09-01T00:00:00Z'})]}},
+        {'snaks': {'P248': [snak({'id': 'Q936'})], f'P{property_id}': [snak('820')], 'P813': [snak({'time': '+2026-09-01T00:00:00Z'})]}},
+    ]
+    entities['Q100']['claims']['P469'] = [statement]
+    lines, rows = build_export(model, entities, **options)
+    assert not any('|P469|' in line for line in lines)
+    assert [row['status'] for row in rows if row.get('property') == 'P469'] == ['existing']
+    model.metadata['qa_findings'] = [{'code': 'standing_water_passage_leaves_water',
+                                      'object_type': kind, 'osm_id': 820, 'severity': 'warning'}]
+    assert passage_identities(model) == set()
+    lines, rows = build_export(model, entities, **options)
+    assert not any('|P469|' in line for line in lines)
+    assert [row['status'] for row in rows if row.get('property') == 'P469'] == ['review']
