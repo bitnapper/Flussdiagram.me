@@ -285,33 +285,56 @@ def _existing(entity, prop, target, qualifiers, references, *, junction_verified
     return 'existing', 'Aussage, Qualifikatoren und Quellen vorhanden', [], []
 
 
+def _osm_identity_export(name, qid, ids, kind, entities, retrieved):
+    prop = OSM_RELATION_ID if kind == 'relation' else OSM_WAY_ID
+    label = 'OSM-Relation' if kind == 'relation' else 'OSM-Weg'
+    status, reason = 'ready', f'{label} fehlt'
+    if len(ids) != 1 or any(type(ident) is not int or ident <= 0 for ident in ids):
+        status, reason = 'review', f'Keine eindeutige gültige Kennung für {label}'
+    elif not _usable_entity(entities, qid):
+        status, reason = 'review', 'Wikidata-Objekt für OSM-Abgleich nicht prüfbar'
+    else:
+        target = str(next(iter(ids)))
+        claims = entities[qid]['claims']
+        statements = claims.get(prop, [])
+        if kind == 'way' and claims.get(OSM_RELATION_ID):
+            status, reason = 'review', 'Wikidata enthält eine Relationsangabe (P402). OSM-Relation prüfen.'
+        elif statements:
+            if all(_value(claim.get('mainsnak', {})) == target
+                   and claim.get('rank') in {'normal', 'preferred'} for claim in statements):
+                status, reason = 'existing', f'{label} bereits vorhanden'
+            else:
+                status, reason = 'review', f'Abweichende, unbekannte oder zurückgewiesene {prop}-Angabe'
+    row = dict(name=name, qid=qid, direction=f'{qid} {prop} ← OSM {sorted(ids)}',
+               property=prop, status=status, reason=reason)
+    if status != 'ready':
+        return [], row
+
+    url = f'https://www.openstreetmap.org/{kind}/{target}'
+    reference = {'stated_in': {'property': 'P248', 'value': OPENSTREETMAP},
+                 'reference_urls': [{'property': 'P854', 'value': url}],
+                 'retrieved': {'property': 'P813', 'value': retrieved}}
+    row.update(osm={'object_type': kind, 'osm_id': int(target), 'url': url},
+               added_references=[reference])
+    return _quickstatements_source_lines([qid, prop, _quickstatements_value(target)], [reference]), row
+
+
 def build_relation_export(model, entities, retrieved=None):
-    """Suggest absent P402 only; never replace conflicting/deprecated claims."""
+    """Export known OSM identities, with a single-way fallback for standing waters."""
     retrieved = source_date(retrieved) or date.today().isoformat()
+    candidates = {qid: ('relation', ids) for qid, ids in relation_candidates(model).items()}
+    qid = model.wikidata_id
+    if getattr(model, 'entity_kind', None) == 'waterbody' and qid not in candidates:
+        ways = {record['osm_id'] for record in model.metadata.get('osm_objects', [])
+                if record['object_type'] == 'way' and 'main' in record.get('roles', [])}
+        if ways:
+            candidates[qid] = ('way', ways)
     lines, rows = [], []
-    for qid, ids in relation_candidates(model).items():
-        if not isinstance(qid, str) or not QID.fullmatch(qid):
-            continue
-        entity = entities.get(qid)
-        reason, status = 'OSM-Relation fehlt', 'ready'
-        if len(ids) != 1 or any(isinstance(i, bool) or not isinstance(i, int) or i <= 0 for i in ids):
-            status, reason = 'review', 'Keine eindeutige gültige OSM-Relation'
-        elif not isinstance(entity, dict) or entity.get('id') != qid or not isinstance(entity.get('claims'), dict) or 'missing' in entity or 'redirect' in entity:
-            status, reason = 'review', 'Wikidata-Objekt für Relationsabgleich nicht prüfbar'
-        else:
-            target = str(next(iter(ids)))
-            claims = entity['claims'].get('P402', [])
-            if claims:
-                if all(_value(c.get('mainsnak', {})) == target and c.get('rank') in {'normal','preferred'} for c in claims):
-                    status, reason = 'existing', 'OSM-Relation bereits vorhanden'
-                else:
-                    status, reason = 'review', 'Abweichende, unbekannte oder zurückgewiesene P402-Angabe; nicht überschrieben'
-            if status == 'ready':
-                reference = {'stated_in':{'property':'P248','value':'Q936'},
-                             'reference_urls':[{'property':'P854','value':f'https://www.openstreetmap.org/relation/{target}'}],
-                             'retrieved':{'property':'P813','value':retrieved}}
-                lines.append('|'.join([qid, 'P402', _quickstatements_value(target), *_quickstatements_reference(reference)]))
-        rows.append(dict(name=model.name, qid=qid, direction=f'{qid} P402 ← OSM {sorted(ids)}', property='P402', status=status, reason=reason))
+    for qid, (kind, ids) in candidates.items():
+        if isinstance(qid, str) and QID.fullmatch(qid):
+            additions, row = _osm_identity_export(model.name, qid, ids, kind, entities, retrieved)
+            lines.extend(additions)
+            rows.append(row)
     return lines, rows
 
 
@@ -490,6 +513,8 @@ def build_passage_export(model, entities, *, diagram_retrieved, osm_retrieved,
     main = model.wikidata_id
     lines, rows = [], []
     seen_objects, exported = set(), set()
+    identities_by_target = defaultdict(lambda: defaultdict(set))
+    names = {}
     for passage, qids, bad_geometry in sorted(_waterbody_passages(model), key=lambda item: (
         item[0].object_type != 'relation', item[0].osm_id)):
         kind, ident = passage.object_type, passage.osm_id
@@ -500,6 +525,9 @@ def build_passage_export(model, entities, *, diagram_retrieved, osm_retrieved,
         target = next(iter(qids)) if len(qids) == 1 else ''
         row = dict(name=passage.label or f'OSM {kind}/{ident}', qid=', '.join(sorted(qids)),
                    direction=f'{main} P469 {target}'.rstrip(), property='P469', osm=osm, status='review')
+        if not bad_geometry and QID.fullmatch(target) and target != main:
+            identities_by_target[target][kind].add(ident)
+            names.setdefault(target, row['name'])
         if bad_geometry:
             row['reason'] = 'Der erkannte Durchfluss verlässt die Wasserfläche. Geometrie prüfen.'
         elif not QID.fullmatch(target) or target == main:
@@ -522,6 +550,12 @@ def build_passage_export(model, entities, *, diagram_retrieved, osm_retrieved,
             row.update(status=status, reason=reason, references=references, added_references=sources)
             if status == 'ready':
                 lines.extend(_quickstatements_source_lines([main, 'P469', target], sources))
+        rows.append(row)
+    for target, candidates in identities_by_target.items():
+        kind = 'relation' if candidates.get('relation') else 'way'
+        additions, row = _osm_identity_export(names[target], target, candidates[kind], kind,
+                                              entities, osm_retrieved)
+        lines.extend(additions)
         rows.append(row)
     return lines, rows
 
@@ -763,7 +797,7 @@ def export_models(models, entities, *, source_coordinates=None, **options):
                 continue
             lines.append(line)
         for row in current_rows:
-            if row['qid'] in ambiguous and row.get('property') not in {'P402', 'P469'}:
+            if row['qid'] in ambiguous and row.get('property') not in {OSM_RELATION_ID, OSM_WAY_ID, 'P469'}:
                 row = {**row, 'status': 'review',
                        'reason': 'Mehrere aufnehmende Gewässer in den lokalen Modellen: ' + ', '.join(sorted(receivers[row['qid']]))}
             rows.append({**row, 'checked_model': model.name, 'checked_model_qid': model.wikidata_id})
