@@ -2,7 +2,9 @@ import hashlib
 from http.client import HTTPConnection
 import io
 import json
+import os
 from pathlib import Path
+import signal
 import sys
 import threading
 import time
@@ -54,6 +56,38 @@ def manager(project):
     result = JobManager(project)
     yield result
     result.close()
+
+
+def test_ctrl_c_closes_server_and_jobs_even_if_pressed_again(project, tmp_path, monkeypatch, capsys):
+    from riverfahrplan import admin_console
+
+    original_close = JobManager.close
+    shutdown = []
+
+    class InterruptedServer(AdminServer):
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+        def server_close(self):
+            super().server_close()
+            shutdown.append('server')
+
+    def close_with_second_interrupt(self):
+        os.kill(os.getpid(), signal.SIGINT)
+        original_close(self)
+        shutdown.append('jobs')
+
+    original_handler = signal.getsignal(signal.SIGINT)
+    monkeypatch.setattr(admin_console, 'AdminServer', InterruptedServer)
+    monkeypatch.setattr(JobManager, 'close', close_with_second_interrupt)
+    admin_console.main(['--output', str(project.root), '--project-root', str(tmp_path),
+                        '--port', '0', '--no-browser'])
+
+    assert shutdown == ['server', 'jobs']
+    assert signal.getsignal(signal.SIGINT) == original_handler
+    captured = capsys.readouterr()
+    assert 'Verwaltung beendet.' in captured.out
+    assert not captured.err
 
 
 def test_report_identity_and_missing_geometry(project, tmp_path):
