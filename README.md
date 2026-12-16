@@ -76,11 +76,13 @@ enthalten und wird für den Betrieb nicht installiert.
 git clone git@github.com:bitnapper/Flussdiagram.me.git
 cd Flussdiagram.me
 
-make setup
-.venv/bin/python -m pip install -e '.[dev]'
+make setup && . .venv/bin/activate
+python -m pip install -e '.[dev]'
 ```
 
 `make setup` richtet die lokale Python-Umgebung ein und baut den Rust-Worker.
+Der zweite Teil der Befehlszeile aktiviert die Umgebung im aktuellen Terminal
+und macht die installierten CLI-Befehle direkt verfügbar.
 
 ## Regionalen Build einrichten
 

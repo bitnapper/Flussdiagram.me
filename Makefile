@@ -14,6 +14,7 @@ setup:
 	.venv/bin/python -m pip install --upgrade pip
 	.venv/bin/python -m pip install -e .
 	sh scripts/build-worker.sh
+	@printf '\n%s\n' 'Python-Umgebung in der aktuellen Shell aktivieren:' '  . .venv/bin/activate'
 
 build incremental website catchments benchmark: export PATH := $(CURDIR)/.venv/bin:$(PATH)
 
