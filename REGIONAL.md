@@ -17,7 +17,7 @@ Wikidata, GKZ und Höhenwerkzeuge.
 ```sh
 git clone git@github.com:bitnapper/Flussdiagram.me.git
 cd Flussdiagram.me
-make setup
+make setup && . .venv/bin/activate
 test -e config/build.local.conf || cp config/build.conf.example config/build.local.conf
 ```
 
