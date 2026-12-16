@@ -21,7 +21,7 @@ from .wikidata_redirects import canonical, osm_replacements
 
 PROPERTY = 'P3866'
 API = 'https://www.wikidata.org/w/api.php'
-QUERY = 'https://query.wikidata.org/sparql'
+QUERY = 'https://query-next.wikidata.org/sparql'
 NLWKN = 'https://www.umweltkarten-niedersachsen.de/arcgis/rest/services/Hydro_wms/MapServer/13'
 QID = re.compile(r'Q[1-9][0-9]*')
 GKZ = re.compile(r'[1-9][0-9]{0,12}')

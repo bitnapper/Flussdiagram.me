@@ -9,6 +9,8 @@ import mimetypes
 import os
 from pathlib import Path
 import secrets
+import signal
+import sys
 import threading
 import re
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -45,6 +47,10 @@ class AdminServer(ThreadingHTTPServer):
         self.token = secrets.token_urlsafe(32)
         self.origin = f'http://127.0.0.1:{self.server_port}'
         self.hosts = {f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}'}
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -247,6 +253,7 @@ def main(argv=None):
     if not 0 <= args.port <= 65535:
         parser.error('Ungültiger Port')
     jobs = server = None
+    interrupted = False
     try:
         from .admin_rebuild import build_lock, journal_path, recover
         from .project_paths import default_config_path
@@ -283,14 +290,26 @@ def main(argv=None):
             webbrowser.open(server.origin + '/')
         server.serve_forever()
     except KeyboardInterrupt:
-        pass
+        interrupted = True
     except (OSError, ValueError) as exc:
         parser.exit(1, f'Fehler: {exc}\n')
     finally:
-        if server:
-            server.server_close()
-        if jobs:
-            jobs.close()
+        # A second Ctrl+C must not interrupt job cancellation or release of the state lock.
+        previous_handler = None
+        if threading.current_thread() is threading.main_thread():
+            previous_handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            if server:
+                server.server_close()
+        finally:
+            try:
+                if jobs:
+                    jobs.close()
+            finally:
+                if previous_handler is not None:
+                    signal.signal(signal.SIGINT, previous_handler)
+    if interrupted:
+        print('\nVerwaltung beendet.', flush=True)
 
 
 if __name__ == '__main__':
