@@ -2783,12 +2783,35 @@
           if (index) {
             objects.append(", ");
           }
-          objects.append(osmObjectReference(identity, true));
+          objects.append(osmObjectReference(identity));
         });
-        const josmLink = externalLink(osmEditor.josmRemoteUrl(identities), "In JOSM öffnen");
-        josmLink.className = "osm-edit-link";
-        josmLink.title = "Betroffene OSM-Objekte in JOSM öffnen";
-        objects.append(" · ", josmLink);
+        const josmButton = document.createElement("button");
+        josmButton.type = "button";
+        josmButton.className = "osm-edit-link josm-open";
+        josmButton.textContent = "In JOSM öffnen";
+        const status = document.createElement("span");
+        status.setAttribute("role", "status");
+        josmButton.addEventListener("click", async () => {
+          josmButton.disabled = true;
+          status.textContent = " Verbindung zu JOSM …";
+          try {
+            const response = await fetch(osmEditor.josmRemoteUrl(identities), {
+              cache: "no-store",
+              credentials: "omit",
+              redirect: "error"
+            });
+            if (!response.ok) {
+              status.textContent = " JOSM hat den Aufruf abgelehnt.";
+            } else {
+              status.textContent = " An JOSM gesendet.";
+            }
+          } catch {
+            status.textContent = " JOSM nicht erreichbar. Fernsteuerung und Browserfreigabe prüfen.";
+          } finally {
+            josmButton.disabled = false;
+          }
+        });
+        objects.append(" · ", josmButton, status);
         item.append(objects);
       }
       list.append(item);
