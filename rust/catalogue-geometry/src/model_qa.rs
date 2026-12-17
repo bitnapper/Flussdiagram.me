@@ -990,7 +990,32 @@ fn build_dataset(
             object(&model[field], "name").map(Some)
         }
     };
-    build(Request {
+    let repairs: Vec<crate::graph::repair::Repair> = match graph.get("main_course_repairs") {
+        Some(value) => serde_json::from_value(value.clone()).map_err(|e| e.to_string())?,
+        None => Vec::new(),
+    };
+    let path: Vec<i64> = serde_json::from_value(model["main_path"].clone()).map_err(|e| e.to_string())?;
+    let mut repaired_findings = Vec::new();
+    if !repairs.is_empty() {
+        let path_edges: HashSet<_> = path.windows(2).map(|p| (p[0].min(p[1]), p[0].max(p[1]))).collect();
+        let repairs: HashMap<_, _> = repairs.into_iter().map(|repair| (repair.way_id, repair)).collect();
+        for way in &dataset.ways {
+            let Some(repair) = repairs.get(&way.key) else { continue };
+            if !way.nodes.windows(2).any(|p| path_edges.contains(&(p[0].min(p[1]), p[0].max(p[1])))) {
+                continue;
+            }
+            let (code, message) = if repair.unnamed {
+                ("unnamed_waterway_gap", format!("Unbenannter OSM-Way {} verbindet gleichnamige Abschnitte des Hauptlaufs.", way.key))
+            } else if let Some(relation_id) = repair.relation_id {
+                ("incomplete_waterway_relation", format!("Gleichnamige Fortsetzung OSM-Way {} fehlt in Wasserweg-Relation {relation_id}.", way.key))
+            } else {
+                continue;
+            };
+            repaired_findings.push(finding(code, message, "error", river_id, Some("way"), Some(way.key),
+                json!({"relation_ids":repair.relation_id.into_iter().collect::<Vec<_>>()})));
+        }
+    }
+    let mut result = build(Request {
         schema_version: 46,
         node_ids: dataset.node_ids,
         spring_node_ids: dataset.spring_node_ids,
@@ -1006,8 +1031,7 @@ fn build_dataset(
             wikidata_id: river_id.into(),
             mouth_node_id: serde_json::from_value(model["mouth_node_id"].clone())
                 .map_err(|e| e.to_string())?,
-            main_path: serde_json::from_value(model["main_path"].clone())
-                .map_err(|e| e.to_string())?,
+            main_path: path,
             branches: branches(model, "branches", "label")?,
             source_branches: branches(model, "source_branches", "name")?,
             passages: model["passages"]
@@ -1038,7 +1062,9 @@ fn build_dataset(
                 .collect(),
             ),
         },
-    })
+    })?;
+    result["findings"].as_array_mut().ok_or("invalid model QA findings")?.extend(repaired_findings);
+    Ok(result)
 }
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;

@@ -163,6 +163,12 @@ def test_osm_editor_links_validate_objects_and_only_build_click_targets():
           webRelation: editor.webEditUrl({{ object_type: "relation", osm_id: "456" }}),
           josmWay: editor.josmRemoteUrl({{ object_type: "way", osm_id: 123 }}),
           josmRelation: editor.josmRemoteUrl({{ object_type: "relation", osm_id: 456 }}),
+          josmFinding: editor.josmRemoteUrl([
+            {{ object_type: "way", osm_id: 123 }},
+            {{ object_type: "relation", osm_id: 456 }},
+            {{ object_type: "way", osm_id: 123 }},
+            {{ object_type: "area", osm_id: 789 }}
+          ]),
           invalidType: editor.webEditUrl({{ object_type: "area", osm_id: 1 }}),
           invalidId: editor.josmRemoteUrl({{ object_type: "node", osm_id: "bad" }})
         }}));
@@ -175,6 +181,7 @@ def test_osm_editor_links_validate_objects_and_only_build_click_targets():
         "josmRelation": (
             "http://127.0.0.1:8111/load_object?objects=r456&relation_members=false"
         ),
+        "josmFinding": "http://127.0.0.1:8111/load_object?objects=w123%2Cr456&relation_members=false",
         "invalidType": None,
         "invalidId": None,
     }

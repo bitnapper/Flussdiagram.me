@@ -10,7 +10,7 @@
   function validObject(record) {
     const objectType = record?.object_type;
     const objectId = Number(record?.osm_id);
-    if (!(objectType in objectPrefixes) ||
+    if (!Object.hasOwn(objectPrefixes, objectType) ||
         !Number.isSafeInteger(objectId) || objectId <= 0) {
       return null;
     }
@@ -38,13 +38,15 @@
     return `https://www.openstreetmap.org/edit?${params}`;
   }
 
-  function josmRemoteUrl(record) {
-    const object = validObject(record);
-    if (!object) return null;
-    const params = new URLSearchParams({
-      objects: `${objectPrefixes[object.objectType]}${object.objectId}`
-    });
-    if (object.objectType === "relation") {
+  function josmRemoteUrl(records) {
+    const objects = (Array.isArray(records) ? records : [records])
+      .map(validObject)
+      .filter(Boolean);
+    if (!objects.length) return null;
+    const ids = new Set(objects.map(({ objectType, objectId }) =>
+      `${objectPrefixes[objectType]}${objectId}`));
+    const params = new URLSearchParams({ objects: [...ids].join(",") });
+    if (objects.some(({ objectType }) => objectType === "relation")) {
       params.set("relation_members", "false");
     }
     return `http://127.0.0.1:8111/load_object?${params}`;

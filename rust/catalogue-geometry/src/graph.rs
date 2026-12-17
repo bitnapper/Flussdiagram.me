@@ -4,6 +4,9 @@ use crate::proj_geod::Runtime;
 use geographiclib_rs::{Geodesic, InverseGeodesic};
 use raw::{tag, RawWay, Relation};
 
+#[path = "main_course_repair.rs"]
+pub(super) mod repair;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GraphRequest {
@@ -61,6 +64,8 @@ pub(super) struct GraphResponse {
     pub(super) main_edge_keys: BTreeSet<[i64; 2]>,
     pub(super) main_edge_order: Vec<[i64; 2]>,
     main_way_parts: Option<MainWayParts>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    main_course_repairs: Vec<repair::Repair>,
 }
 fn key(a: i64, b: i64) -> [i64; 2] {
     if a < b {
@@ -76,7 +81,7 @@ fn way_identity(id: &str) -> bool {
         && matches!(b[1], b'1'..=b'9')
         && b[2..].iter().all(u8::is_ascii_digit)
 }
-fn matches_relation(r: &Relation, id: &str) -> bool {
+pub(super) fn matches_relation(r: &Relation, id: &str) -> bool {
     let wd = tag(&r.tags, "wikidata");
     if wd.is_empty() {
         id == format!("R{}", r.id)
@@ -192,7 +197,30 @@ pub(super) fn build(
         return Err("river_id must not be empty".into());
     }
     let order = data.order.as_ref().ok_or("missing way insertion order")?;
-    let (main_way_ids, main_way_parts) = main_ids(data, id, order);
+    let (mut main_way_ids, mut main_way_parts) = main_ids(data, id, order);
+    let relation_ids: Vec<_> = data.relations.values()
+        .filter(|r| raw::waterway(r) && matches_relation(r, id))
+        .map(|r| r.id).collect();
+    let repair_relation = match relation_ids.as_slice() {
+        [relation] => Some(*relation),
+        _ => None,
+    };
+    let mut adjacent = HashMap::<i64, Vec<i64>>::new();
+    for way in data.ways.values().filter(|w| repair::usable(w)) {
+        for node in [way.nodes.first(), way.nodes.last()].into_iter().flatten() {
+            adjacent.entry(*node).or_default().push(way.id);
+        }
+    }
+    let members: HashSet<_> = data.relations.values().filter(|r| raw::waterway(r))
+        .flat_map(|r| &r.members).filter(|m| m.kind == "way").filter_map(|m| m.r#ref).collect();
+    let main_course_repairs = repair::extend(data, id, &main_way_ids, repair_relation,
+        |node| adjacent.get(&node).cloned().unwrap_or_default(), |wid| members.contains(&wid));
+    for repaired in &main_course_repairs {
+        main_way_ids.insert(repaired.way_id);
+        if let Some(parts) = main_way_parts.as_mut() {
+            parts.included.push(repaired.way_id);
+        }
+    }
     let mut inferred = HashSet::new();
     for r in data.relations.values().filter(|r| {
         raw::waterway(r) && matches_relation(r, id) && raw::flowing(tag(&r.tags, "waterway"))
@@ -216,6 +244,7 @@ pub(super) fn build(
         main_edge_keys: BTreeSet::new(),
         main_edge_order: Vec::new(),
         main_way_parts,
+        main_course_repairs,
     };
     let (mut edge_indices, mut vote_indices) = (
         HashMap::<[i64; 2], usize>::new(),

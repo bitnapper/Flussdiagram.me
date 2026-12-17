@@ -2785,6 +2785,10 @@
           }
           objects.append(osmObjectReference(identity, true));
         });
+        const josmLink = externalLink(osmEditor.josmRemoteUrl(identities), "In JOSM öffnen");
+        josmLink.className = "osm-edit-link";
+        josmLink.title = "Betroffene OSM-Objekte in JOSM öffnen";
+        objects.append(" · ", josmLink);
         item.append(objects);
       }
       list.append(item);
