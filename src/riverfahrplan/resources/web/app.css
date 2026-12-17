@@ -1211,6 +1211,20 @@ h3 {
   font-weight: 700;
 }
 
+.josm-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.josm-open:disabled {
+  cursor: wait;
+}
+
 .error-view {
   color: #812d22;
   background: #fff4f1;
