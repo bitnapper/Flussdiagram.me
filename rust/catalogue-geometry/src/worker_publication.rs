@@ -114,8 +114,10 @@ impl Store {
             return Err("retained model belongs to a different river".into());
         }
         let graph = &object["graph"];
+        let repairs = graph.get("main_course_repairs");
         if graph.get("schema_version") != Some(&json!(1))
-            || graph.as_object().map_or(0, |g| g.len()) != 8
+            || graph.as_object().map_or(0, |g| g.len()) != 8 + usize::from(repairs.is_some())
+            || repairs.is_some_and(|value| !value.is_array())
         {
             return Err("invalid publication graph schema".into());
         }
@@ -249,6 +251,23 @@ mod tests {
         assert!(store.model_publication("model", "QOTHER", 87).is_err());
         assert!(store.model_publication("model", "QTEST", 86).is_err());
         assert!(store.model_publication("missing", "QTEST", 87).is_err());
+    }
+    #[test]
+    fn repaired_graph_remains_publishable_without_changing_the_projection() {
+        let mut store = Store::empty(100000);
+        let original = example();
+        let mut repaired = original.clone();
+        repaired["graph"]["main_course_repairs"] =
+            json!([{"way_id":100,"relation_id":null,"unnamed":true}]);
+        store.put("original".into(), original).unwrap();
+        store.put("repaired".into(), repaired.clone()).unwrap();
+        assert_eq!(
+            store.model_publication("repaired", "QTEST", 87).unwrap(),
+            store.model_publication("original", "QTEST", 87).unwrap()
+        );
+        repaired["graph"]["main_course_repairs"] = json!({});
+        store.put("invalid".into(), repaired).unwrap();
+        assert!(store.model_publication("invalid", "QTEST", 87).is_err());
     }
     fn retain_source(store: &mut Store) {
         store
