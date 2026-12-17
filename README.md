@@ -451,6 +451,13 @@ Beide Einstellungen sind absichtlich getrennt: Beispielsweise erzeugt `--embedde
 
 ### Konsolen-QA für OSM
 
+Eine eindeutige gleichnamige Fortsetzung außerhalb der Wasserweg-Relation wird
+in den Hauptlauf aufgenommen. `incomplete_waterway_relation` zeigt den fehlenden
+Weg und die Relation an. Eine kurze Kette unbenannter Wege zwischen gleichnamigen
+Abschnitten wird in Fließrichtung verbunden und als `unnamed_waterway_gap`
+gemeldet. Die Gesamtlänge der unbenannten Verbindung darf höchstens 300 m
+betragen. Bei mehreren passenden Verbindungen bleibt der Hauptlauf unverändert.
+
 Unabhängig vom Debug-SVG prüft die Pipeline einige eindeutige Topologieauffälligkeiten und gibt sie ausschließlich als `QA-Hinweis [code]: …` auf der Konsole aus. Erkannt werden derzeit fehlende oder doppelte Way-Mitglieder der Hauptflussrelation, fehlende Nodes in Hauptlauf-Ways, mehrere unverbundene Komponenten der Hauptrelation, einzelne gegenüber dem insgesamt erkannten Hauptlauf umgekehrt gerichtete Ways sowie ein Neben-Way, der den Hauptlauf nur an einem inneren statt an einem Endnode berührt. Der letzte Fall macht die automatische Unterscheidung zwischen Zu- und Abfluss uneindeutig. `unsupported_main_waterway_type` meldet ein als Hauptlauf identifiziertes Way, dessen `waterway=*`-Wert nicht als hydrologische Linie unterstützt wird und den Hauptpfad deshalb vorzeitig abschneiden kann.
 
 Zusätzlich meldet `named_waterway_without_wikidata` benannte, im Modell tatsächlich erkannte Gewässer ohne `wikidata=*` als mögliche Wikidata-Kandidaten. Bei Wasserweg-Relationen werden Relation und sämtliche geladenen Way-Mitglieder gemeinsam geprüft; eine ID auf einer dieser Ebenen genügt. Ist ein Relationsmitglied nicht geladen, wird vorsichtshalber kein Hinweis erzeugt. Fischpässe sind von dieser Kandidatenprüfung ausgenommen. Beispiel: `Schmidtstalbach` wird als `OSM-Relation 19145558` ausgegeben, solange weder die Relation noch eines ihrer Way-Mitglieder eine Wikidata-ID trägt.

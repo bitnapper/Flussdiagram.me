@@ -1,0 +1,32 @@
+{
+  "data_format": 1,
+  "data_url": "https://flussdiagram.me/taginfo.json",
+  "project": {
+    "name": "Flussdiagram.me",
+    "description": "Schematic river diagrams and a catalogue of waterways and standing waters based on OpenStreetMap.",
+    "project_url": "https://flussdiagram.me/",
+    "doc_url": "https://github.com/bitnapper/Flussdiagram.me#readme",
+    "contact_name": "Flussdiagram.me (bitnapper)",
+    "contact_email": "info@flussdiagram.me"
+  },
+  "tags": [
+    {"key": "type", "value": "waterway", "object_types": ["relation"], "description": "Combines sections of a mapped watercourse."},
+    {"key": "type", "value": "multipolygon", "object_types": ["relation"], "description": "Builds water areas from their outer and inner boundaries."},
+    {"key": "waterway", "value": "river", "object_types": ["way", "relation"], "description": "Rivers and their courses."},
+    {"key": "waterway", "value": "stream", "object_types": ["way", "relation"], "description": "Streams and their courses."},
+    {"key": "waterway", "value": "canal", "object_types": ["way", "relation"], "description": "Canals and artificial water connections."},
+    {"key": "waterway", "value": "flowline", "object_types": ["way"], "description": "Flow paths through water areas."},
+    {"key": "waterway", "value": "dam", "object_types": ["node", "way", "relation"], "description": "Marks dams in diagrams."},
+    {"key": "waterway", "value": "weir", "object_types": ["node", "way", "relation"], "description": "Marks weirs in diagrams."},
+    {"key": "waterway", "value": "fish_pass", "object_types": ["way", "area"], "description": "Marks fish passes in diagrams."},
+    {"key": "natural", "value": "water", "object_types": ["area"], "description": "Water areas used for the catalogue and river connections."},
+    {"key": "natural", "value": "spring", "object_types": ["node"], "description": "Identifies spring nodes at river sources."},
+    {"key": "water", "object_types": ["area"], "description": "Distinguishes standing waters, channels and riverbeds."},
+    {"key": "name", "object_types": ["node", "way", "relation"], "description": "Labels objects and helps identify continuous watercourses."},
+    {"key": "alt_name", "object_types": ["way", "relation"], "description": "Provides alternative names when checking the mapped destination."},
+    {"key": "destination", "object_types": ["relation"], "description": "Compared with the detected receiving watercourse."},
+    {"key": "ele", "object_types": ["node"], "description": "Provides elevations at mapped sources and mouths."},
+    {"key": "wikidata", "object_types": ["node", "way", "relation"], "description": "Links OSM objects to their Wikidata items."},
+    {"key": "ref:fgkz", "object_types": ["way", "relation"], "description": "Matches watercourses with official German watercourse identifiers."}
+  ]
+}

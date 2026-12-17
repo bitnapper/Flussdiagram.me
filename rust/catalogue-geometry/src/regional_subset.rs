@@ -1,7 +1,7 @@
 //! Python-compatible regional selection over one retained native dataset.
 use crate::{geos::BoundsIndex, id_order::IdSet, pbf, raw, Node};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 type Ids = IdSet<i64>;
 type Bounds = [f64; 4];
 const MISSING_NODE_LIMIT: usize = 65_536;
@@ -599,14 +599,27 @@ impl Index {
             return Err("empty regional river identity".into());
         }
         let empty = Ids::default();
-        let main = self
+        let mut main = self
             .direct
             .get(identity)
             .unwrap_or(&empty)
             .difference(&hashset(self.excluded.get(identity).unwrap_or(&empty)))
             .union(self.included.get(identity).unwrap_or(&empty));
-        let mut ways = main.copied();
         let mut rels = self.relations.get(identity).unwrap_or(&empty).copied();
+        let mapped_relations: Vec<_> = rels.iter().filter(|id|
+            data.relations.get(id).is_some_and(|relation| raw::waterway(relation)
+                && crate::graph::matches_relation(relation, identity))).collect();
+        let relation_id = match mapped_relations.as_slice() {
+            [relation] => Some(*relation),
+            _ => None,
+        };
+        let seeds: BTreeSet<_> = main.iter().collect();
+        let repairs = crate::graph::repair::extend(data, identity, &seeds, relation_id,
+            |node| adjacent(&self.node_ways, node).collect(),
+            |wid| adjacent(&self.way_relations, wid).any(|id| raw::waterway(&data.relations[&id])),
+        );
+        merge_iter(&mut main, repairs.into_iter().map(|repair| repair.way_id));
+        let mut ways = main.copied();
         let main_nodes = Ids::from_iter(
             main.iter()
                 .filter_map(|id| data.ways.get(&id))
