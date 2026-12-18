@@ -402,3 +402,54 @@ def test_existing_tributary_country_uses_only_the_missing_osm_reference(monkeypa
     else:
         assert lines == []
         assert rows[0]["status"] == ("review" if existing == "different" else "existing")
+
+
+def test_confirmed_tributary_exports_metadata_from_its_own_model_and_official_audit(tmp_path, monkeypatch):
+    from riverfahrplan import wikidata_gkz, wikidata_new_metadata, wikidata_relations
+    from riverfahrplan.wikidata_tributaries import _new_tributary_export
+
+    model = model_with_tributaries()
+    branch = model.branches[1]
+    branch.junction_areas = []
+    main_record = {'object_type': 'way', 'osm_id': 301, 'roles': ['main'],
+                   'tags': {'name': 'Neuer Bach', 'ref:fgkz': '4822'}}
+    model.metadata['osm_objects'][0]['tags'].update(main_record['tags'])
+    child = RiverModel(wikidata_id='W301', name='Neuer Bach', source_node_id=21,
+                       mouth_node_id=6, main_path=[6, 21], main_length_km=2.345,
+                       metadata={'osm_objects': [
+                           main_record,
+                           {'object_type': 'node', 'osm_id': 21, 'tags': {'natural': 'spring', 'ele': '422.5'}},
+                           {'object_type': 'node', 'osm_id': 6, 'tags': {'ele': '347'}},
+                       ]})
+    directory = tmp_path / 'rivers/W301'
+    directory.mkdir(parents=True)
+    (directory / 'river.json').write_text(json.dumps(child.as_dict()))
+    (directory / 'W301.geojson').write_text(json.dumps({'features': [{
+        'properties': {'feature_type': 'main_stem', 'river_id': 'W301', 'source_node_id': 21,
+                       'mouth_node_id': 6, 'coordinate_order': 'source_to_mouth'},
+        'geometry': {'type': 'LineString', 'coordinates': [[10.0, 51.0], [10.25, 51.5]]},
+    }]}))
+    official = {'source': {'name': 'NLWKN', 'url': wikidata_gkz.NLWKN,
+                           'license': 'dl-de/by-2-0', 'retrieved': '2026-09-10'},
+                'features': [{'properties': {'objectid': 42, 'gkz': '4822', 'gwz': '4822',
+                                             'gew_name': 'Neuer Bach'}}]}
+    candidate = wikidata_gkz.build_candidates(official, {**child.as_dict(), 'wikidata_id': None}, '4822')[0]
+    (tmp_path / 'catchments-report.json').write_text(json.dumps(
+        {'schema_version': 1, 'gkz_candidates': [{**candidate, 'river_id': 'W301'}]}))
+    monkeypatch.setattr(wikidata_relations, 'fetch_owners', lambda *args, **kwargs: {})
+    monkeypatch.setattr(wikidata_new_metadata, 'fetch_code_owners', lambda codes: {})
+    options = dict(osm_retrieved='2026-09-14', diagram_retrieved='2026-09-15',
+                   site_url='https://flussdiagram.me/', dist=tmp_path)
+    lines, _ = _new_tributary_export(model, [None], **options)
+    assert 'LAST|P625|@51.0/10.0|P518|Q7376362|S248|Q936|S11693|"21"|S813|+2026-09-14T00:00:00Z/11' in lines
+    assert 'LAST|P2044|+422.5U11573|P518|Q7376362|S248|Q936|S11693|"21"|S813|+2026-09-14T00:00:00Z/11' in lines
+    assert any(line.startswith('LAST|P403|Q100|') and '|P2044|+347.0U11573|' in line for line in lines)
+    assert 'LAST|P2043|+2.35U828224|S854|"https://flussdiagram.me/#osm=way%2F301"|S813|+2026-09-15T00:00:00Z/11' in lines
+    assert any(line.startswith('LAST|P3866|"4822"|S854|') and '2026-09-10' in line for line in lines)
+
+    child.metadata['qa_findings'] = [{'severity': 'error', 'code': 'missing_mouth_receiver'}]
+    (directory / 'river.json').write_text(json.dumps(child.as_dict()))
+    monkeypatch.setattr(wikidata_new_metadata, 'fetch_code_owners', lambda codes: {'4822': {'Q999'}})
+    lines, _ = _new_tributary_export(model, [None], **options)
+    assert not any(line.startswith(('LAST|P2043|', 'LAST|P2044|', 'LAST|P3866|')) or
+                   '|P518|Q7376362|' in line or '|P2044|' in line for line in lines)
