@@ -41,6 +41,7 @@ struct Object {
     object_type: String,
     osm_id: i64,
     kind: Option<String>,
+    connection_kind: Option<String>,
     downstream_node_id: Option<i64>,
     upstream_node_id: Option<i64>,
     downstream_km: Option<f64>,
@@ -269,6 +270,42 @@ fn build(r: Request) -> Result<Value, String> {
         }),
         _ => None,
     };
+    let main_ids: BTreeSet<_> = r.main_way_ids.iter().copied().collect();
+    if let Some((receiver, kind)) = m.mouth_receiver.as_ref().and_then(|receiver| {
+        let kind = receiver.kind.as_deref()?;
+        (receiver.connection_kind.as_deref() != Some("continuation")
+            && (raw::catalogue(kind) || matches!(kind, "lake" | "pond" | "reservoir" | "basin" | "water")))
+        .then_some((receiver, kind))
+    }) {
+        let receiver_tags = match receiver.object_type.as_str() {
+            "way" => ways.get(&receiver.osm_id).map(|object| &object.tags),
+            "relation" => relations.get(&receiver.osm_id).map(|object| &object.tags),
+            _ => None,
+        };
+        let tidal_receiver = kind == "tidal_channel" || receiver_tags.is_some_and(|tags| {
+            raw::tag(tags, "tidal") == "yes" || raw::tag(tags, "estuary") == "yes"
+                || raw::marine(raw::tag(tags, "natural"), raw::tag(tags, "water"))
+        });
+        if !tidal_receiver {
+            let tagged_ways = main_ids.iter().copied().filter_map(|id| {
+                    let way = ways.get(&id)?;
+                    raw::catalogue(raw::tag(&way.tags, "waterway"))
+                        .then(|| ("way", id, &way.tags))
+                });
+            let tagged_relation = role_relation.into_iter().map(|rel| ("relation", rel.id, &rel.tags));
+            for (object_type, osm_id, tags) in tagged_relation.chain(tagged_ways) {
+                if let Some(tidal) = tags.get("tidal") {
+                    out.push(finding(
+                        "tidal_tag_at_inland_mouth",
+                        format!("Gezeitenangabe tidal=„{tidal}“ prüfen. Der Hauptlauf mündet in ein Binnengewässer. Gezeiteneinfluss flussaufwärts ist möglich."),
+                        "warning", qid, Some(object_type), Some(osm_id),
+                        json!({"tidal":tidal,"receiver_object_type":receiver.object_type,
+                            "receiver_osm_id":receiver.osm_id,"receiver_kind":kind}),
+                    ));
+                }
+            }
+        }
+    }
     if let Some(rel) = role_relation {
         if let Some(receiver) = &m.mouth_receiver {
             let tags = match receiver.object_type.as_str() {
@@ -381,7 +418,6 @@ fn build(r: Request) -> Result<Value, String> {
             ));
         }
     }
-    let main_ids: BTreeSet<_> = r.main_way_ids.iter().copied().collect();
     for id in &main_ids {
         let Some(way) = ways.get(id) else { continue };
         if !raw::flowing(raw::tag(&way.tags, "waterway")) {
@@ -979,7 +1015,7 @@ fn build_dataset(
             .collect()
     }
     fn object(value: &Value, name: &str) -> Result<Object, String> {
-        let mut p = project(value, &["object_type", "osm_id", "kind"]);
+        let mut p = project(value, &["object_type", "osm_id", "kind", "connection_kind"]);
         p["name"] = value[name].clone();
         serde_json::from_value(p).map_err(|e| e.to_string())
     }
@@ -1074,6 +1110,46 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tidal_tags_warn_for_main_ways_and_relations_at_an_inland_mouth() {
+        let mut input = json!({
+            "schema_version":46, "node_ids":[10,11,12],
+            "ways":[{"key":20,"nodes":[11,10],"tags":{"waterway":"stream","tidal":"no"}},
+                    {"key":22,"nodes":[12,11],"tags":{"waterway":"stream","tidal":"yes"}},
+                    {"key":30,"nodes":[10,12],"tags":{"waterway":"river"}}],
+            "relations":[{"key":21,"id":21,"tags":{"type":"waterway","waterway":"stream","tidal":"yes"},
+                          "members":[{"kind":"way","reference":20,"role":"main_stream"}]}],
+            "main_way_ids":[20], "main_edges":[[10,11]],
+            "model":{"wikidata_id":"R21","main_path":[10,11],"mouth_node_id":10,
+                "mouth_receiver":{"object_type":"way","osm_id":30,"name":"Main","kind":"river"},
+                "branches":[],"source_branches":[],"passages":[],"metadata":{}}
+        });
+        let findings = |input: &Value| {
+            build(serde_json::from_value(input.clone()).unwrap()).unwrap()["findings"]
+                .as_array().unwrap().iter()
+                .filter(|f| f["code"] == "tidal_tag_at_inland_mouth")
+                .cloned().collect::<Vec<_>>()
+        };
+        let warnings = findings(&input);
+        assert_eq!(warnings.len(), 2);
+        assert_eq!(warnings[0]["osm_id"], 21);
+        assert_eq!(warnings[1]["osm_id"], 20);
+        assert_eq!(warnings[1]["details"]["tidal"], "no");
+        assert!(warnings.iter().all(|f| f["severity"] == "warning"));
+        input["ways"][0]["tags"]["tidal"] = json!("intermittent");
+        assert_eq!(findings(&input)[1]["details"]["tidal"], "intermittent");
+        input["ways"][2]["tags"]["tidal"] = json!("yes");
+        assert!(findings(&input).is_empty());
+        input["ways"][2]["tags"].as_object_mut().unwrap().remove("tidal");
+        input["model"]["mouth_receiver"]["connection_kind"] = json!("continuation");
+        assert!(findings(&input).is_empty());
+        input["model"]["mouth_receiver"]["connection_kind"] = Value::Null;
+        input["model"]["mouth_receiver"]["kind"] = json!("sea");
+        assert!(findings(&input).is_empty());
+        input["model"]["mouth_receiver"] = Value::Null;
+        assert!(findings(&input).is_empty());
+    }
 
     #[test]
     fn relation_destination_checks_the_receivers_primary_and_alternate_names() {
