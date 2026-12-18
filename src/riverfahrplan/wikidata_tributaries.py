@@ -16,6 +16,7 @@ from .wikidata_export_paths import _site_from_model_path, export_model_path, exp
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
+from .wikidata_descriptions import missing_descriptions, tributary_descriptions
 from .wikidata_import import (OPENSTREETMAP, OSM_RELATION_ID, OSM_WAY_ID, SIDE_ITEMS,
                               orographic_side, osm_identity, _existing_wikidata_ids,
                               _quickstatements_reference, _quickstatements_value, _quickstatements_source_lines)
@@ -792,6 +793,22 @@ def build_export(model, entities, *, diagram_retrieved=None, osm_retrieved=None,
                 for qualifier, value, unit in additions:
                     fields.extend([qualifier, _quickstatements_value(value, unit, qualifier)])
                 lines.extend(_quickstatements_source_lines(fields, sources))
+            if (prop == 'P403' and not source and status in {'ready', 'existing'}
+                    and not unsafe_main and not branch.qa_flags
+                    and branch.waterway_type in {None, 'river', 'stream'}):
+                # If an existing P974 conflicts with our side, don't describe a
+                # particular bank, even if the mouth itself is unambiguous.
+                desc_bank = bank
+                if bank and _existing(entities[main], 'P974', qid,
+                                      [('P3871', SIDE_ITEMS[bank], None)], [])[0] == 'review':
+                    desc_bank = None
+                proposed = tributary_descriptions(model.name, entities[main], desc_bank)
+                for lang, description in missing_descriptions(entities[qid], proposed).items():
+                    field = f'D{lang}'
+                    lines.append(f'{qid}|{field}|{json.dumps(description, ensure_ascii=False)}')
+                    rows.append(dict(name=branch.label, qid=qid,
+                                     direction=f'{qid} {field}', property=field,
+                                     status='ready', reason=description))
     relation_lines, relation_rows = build_relation_export(model, entities, osm_retrieved)
     passage_lines, passage_rows = build_passage_export(
         model, entities, diagram_retrieved=diagram_retrieved, osm_retrieved=osm_retrieved, site_url=origin)
@@ -889,7 +906,7 @@ def export_models(models, entities, *, source_coordinates=None, **options):
             source_coordinates=(source_coordinates or {}).get(model.wikidata_id), **options)
         for line in current_lines:
             subject, prop, target = line.split('|')[:3]
-            if (prop == 'P403' and subject in ambiguous) or (prop in {'P974','P885'} and target in ambiguous):
+            if (prop in {'P403', 'Dde', 'Den'} and subject in ambiguous) or (prop in {'P974','P885'} and target in ambiguous):
                 continue
             lines.append(line)
         for row in current_rows:

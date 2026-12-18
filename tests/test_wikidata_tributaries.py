@@ -964,3 +964,47 @@ def test_passage_exports_relation_before_way_and_respects_existing_relation():
     lines, rows = build_export(model, entities)
     assert not any(line.startswith('Q820|P10689|') for line in lines)
     assert any(row.get('property') == 'P10689' and row['status'] == 'review' for row in rows)
+
+
+@pytest.mark.parametrize('stored,bank', [('left', 'right'), ('right', 'left')])
+def test_add_missing_bilingual_descriptions_using_downstream_side(stored, bank):
+    model, entities = fixture()
+    model.main_path.reverse()
+    model.name = 'Rhein'
+    model.branches[0].side = stored
+    model.branches[0].waterway_type = 'stream'
+    entities['Q100']['labels'] = {'en': {'language': 'en', 'value': 'Rhine'}}
+    entities['Q300']['descriptions'] = {}
+    before = deepcopy(entities)
+    lines, rows = build_export(model, entities)
+    de = {'left': 'linker', 'right': 'rechter'}[bank]
+    assert f'Q300|Dde|"{de} Nebenfluss des Rheins"' in lines
+    assert f'Q300|Den|"{bank} tributary of the Rhine"' in lines
+    assert entities == before
+    assert any(r.get('property') == 'Dde' and r['status'] == 'ready' for r in rows)
+
+
+@pytest.mark.parametrize('existing,expected', [
+    ({'de': {'language': 'de', 'value': 'Schon vorhanden'}}, {'Den'}),
+    ({'en': {'language': 'en', 'value': 'Existing description'}}, {'Dde'}),
+    ({'de': {'value': 'alt'}, 'en': {'value': 'old'}}, set()),
+])
+def test_existing_descriptions_are_preserved_per_language(existing, expected):
+    model, entities = fixture()
+    model.name = 'Oder'
+    entities['Q300']['descriptions'] = existing
+    lines, _ = build_export(model, entities)
+    assert {line.split('|')[1] for line in lines if line.startswith(('Q300|Dde|', 'Q300|Den|'))} == expected
+    assert not any(line.startswith(('Q300|Lde|', 'Q300|Len|')) for line in lines)
+
+
+def test_no_description_for_conflicting_mouth_or_unsafe_direction():
+    model, entities = fixture()
+    entities['Q300']['descriptions'] = {}
+    entities['Q300']['claims']['P403'] = [claim('Q999')]
+    lines, _ = build_export(model, entities)
+    assert not any(line.startswith(('Q300|Dde|', 'Q300|Den|')) for line in lines)
+    entities['Q300']['claims'].clear()
+    model.branches[0].qa_flags = ['uncertain_direction']
+    lines, _ = build_export(model, entities)
+    assert not any(line.startswith(('Q300|Dde|', 'Q300|Den|')) for line in lines)

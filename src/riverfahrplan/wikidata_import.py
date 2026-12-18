@@ -8,6 +8,7 @@ from .model_io import load_river_model_file
 from .wikidata_export_paths import _site_from_model_path, export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .wikidata_gkz import fetch_entities, QID, _write
+from .wikidata_descriptions import tributary_descriptions
 
 
 SIDE_ITEMS = {
@@ -272,12 +273,19 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
         if is_waterbody and osm["confluence_node_id"] is None:
             base_reference["reference_urls"].extend({"property":"P854", "value":f'https://www.openstreetmap.org/{r["object_type"]}/{r["osm_id"]}'}
                 for r in model.metadata.get("osm_objects", []) if "main" in r.get("roles", []))
+        descriptions = (
+            {'de': f'Zufluss von {model.name}', 'en': f'watercourse flowing into {model.name}'}
+            if is_waterbody else
+            tributary_descriptions(model.name, (entities or {}).get(model.wikidata_id),
+                                  orographic_side(model, branch) if side_item else None)
+        )
         operations = [{
             "action": "create_item",
             "temporary_id": subject,
             "label": label,
             "language": language,
-            "description": f"Zufluss von {model.name}" if is_waterbody else f"Nebenfluss von {model.name}",
+            "description": descriptions.get(language, f"Nebenfluss von {model.name}"),
+            "descriptions": descriptions,
             "aliases": aliases,
             "status": "blocked" if blocked_reasons else "ready",
             "blocked_reasons": blocked_reasons,
@@ -517,8 +525,12 @@ def proposal_to_quickstatements(proposal, allow_unverified=False):
         lines.extend([
             "CREATE",
             f"LAST|L{language}|{json.dumps(create['label'], ensure_ascii=False)}",
-            f"LAST|D{language}|{json.dumps(create['description'], ensure_ascii=False)}",
         ])
+        descriptions = {language: create['description'], **create.get('descriptions', {})}
+        lines.extend(
+            f"LAST|D{lang}|{json.dumps(value, ensure_ascii=False)}"
+            for lang, value in descriptions.items()
+        )
         lines.extend(
             f"LAST|A{language}|{json.dumps(alias, ensure_ascii=False)}"
             for alias in create.get("aliases", [])

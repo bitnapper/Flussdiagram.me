@@ -453,3 +453,17 @@ def test_confirmed_tributary_exports_metadata_from_its_own_model_and_official_au
     lines, _ = _new_tributary_export(model, [None], **options)
     assert not any(line.startswith(('LAST|P2043|', 'LAST|P2044|', 'LAST|P3866|')) or
                    '|P518|Q7376362|' in line or '|P2044|' in line for line in lines)
+
+
+def test_new_item_exports_both_descriptions_without_changing_label():
+    model = model_with_tributaries()
+    model.name = 'Rhein'
+    entities = {'Q100': {'id': 'Q100', 'claims': {},
+                         'labels': {'en': {'language': 'en', 'value': 'Rhine'}}}}
+    proposal = build_import_proposal(model, '2026-09-29', entities=entities,
+                                     include_existing=False)
+    lines = proposal_to_quickstatements(proposal, allow_unverified=True).splitlines()
+    assert 'LAST|Lde|"Neuer Bach"' in lines
+    assert 'LAST|Dde|"linker Nebenfluss des Rheins"' in lines
+    assert 'LAST|Den|"left tributary of the Rhine"' in lines
+    assert 'LAST|Len|"Neuer Bach"' not in lines

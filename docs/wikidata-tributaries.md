@@ -57,6 +57,25 @@ mit QID, OSM-Link und dem Vorschlag, nach Prüfung `wikidata=Q…` in OSM zu
 ergänzen. Mehrere Treffer bleiben zur manuellen Zuordnung offen. Für die
 Rückwärtssuche ist `--confirm-missing` nicht nötig.
 
+## Fehlende Beschreibungen (Deutsch und Englisch)
+
+Bei eindeutigen direkten Nebenflüssen ergänzt der Export die fehlenden
+Wikidata-Beschreibungen (`Dde` und `Den`) unabhängig voneinander. Vorhandene
+Beschreibungen und Labels bleiben unverändert. Bestätigte Neuanlagen erhalten
+beide Beschreibungen direkt im CREATE-Block.
+
+Die Seite entspricht der orografischen Seite in Fließrichtung, nicht der
+Seite in der SVG-Darstellung. Beispiele: `linker Nebenfluss des Rheins`,
+`rechter Nebenfluss der Oder`, `left tributary of the Rhine`. Ist die Seite
+nicht eindeutig, entfällt sie; bei widersprüchlicher Mündung oder Richtungs-QA
+werden keine Beschreibungen für vorhandene Items ergänzt.
+Für das deutsche Genus werden explizit deutschsprachige P5185-Aussagen,
+eine kleine Namensliste und eindeutige Grundwörter (z. B. Bach, Graben, Wasser)
+verwendet. Bei unbekanntem Genus oder unsicherer Flexion wird `Nebenfluss von NAME`
+verwendet, anstatt einen Artikel zu raten. Englisch nutzt das englische Label
+des aufnehmenden Gewässers, falls vorhanden, andernfalls den lokalen Namen.
+Es werden keine Genus-Aussagen nach Wikidata exportiert.
+
 ## Fehlende Zuflüsse für die Anlage auswählen
 
 ```sh
