@@ -295,12 +295,13 @@ pub(crate) fn shortest(
     }
     Ok(None)
 }
-fn reachable(g: &Graph, start: i64, allowed: &HashSet<i64>, reverse: bool) -> HashSet<i64> {
+fn reachable(g: &Graph, starts: impl IntoIterator<Item = i64>, allowed: &HashSet<i64>, reverse: bool) -> HashSet<i64> {
     let mut found = HashSet::new();
     let mut queue = VecDeque::new();
-    if allowed.contains(&start) {
-        found.insert(start);
-        queue.push_back(start);
+    for start in starts {
+        if allowed.contains(&start) && found.insert(start) {
+            queue.push_back(start);
+        }
     }
     while let Some(n) = queue.pop_front() {
         let adj = if reverse { &g.pred[&n] } else { &g.succ[&n] };
@@ -386,7 +387,7 @@ fn alternatives(
         }
         let next = g.succ[&node][*index];
         *index += 1;
-        if !inner.contains(&next) || path.contains(&next) || path.len() > 80 {
+        if !inner.contains(&next) {
             continue;
         }
         if next == end {
@@ -399,7 +400,7 @@ fn alternatives(
                 }
                 found.push(candidate(g, nodes));
             }
-        } else if path.len() < 80 {
+        } else {
             path.push(next);
             stack.push(0);
         }
@@ -448,17 +449,17 @@ fn paths(r: Request) -> Result<Value, String> {
     if audit.len() != g.order.len() {
         return Err("missing adjacency".into());
     }
-    find_paths(&g, r.main_nodes.into_iter().collect())
+    find_paths(&g, r.main_nodes.into_iter().collect(), &HashSet::new())
 }
-pub(crate) fn retained_paths(graph: &Graph, main_nodes: &[i64]) -> Result<Value, String> {
+pub(crate) fn retained_paths(graph: &Graph, main_nodes: &[i64], receiver_nodes: &HashSet<i64>) -> Result<Value, String> {
     validate_edges(&graph.edges)?;
-    find_paths(graph, main_nodes.iter().copied().collect())
+    find_paths(graph, main_nodes.iter().copied().collect(), receiver_nodes)
 }
-fn find_paths(g: &Graph, main: HashSet<i64>) -> Result<Value, String> {
+fn find_paths(g: &Graph, main: HashSet<i64>, receiver_nodes: &HashSet<i64>) -> Result<Value, String> {
     let interior: HashSet<_> = g
         .order
         .iter()
-        .filter(|n| !main.contains(n))
+        .filter(|n| !main.contains(n) && !receiver_nodes.contains(n))
         .copied()
         .collect();
     let mut outlets = vec![];
@@ -468,14 +469,19 @@ fn find_paths(g: &Graph, main: HashSet<i64>) -> Result<Value, String> {
         for &b in &g.succ[&a] {
             match (main.contains(&a), main.contains(&b)) {
                 (true, true) => candidates.push(candidate(g, vec![a, b])),
-                (true, false) => outlets.push((a, b)),
-                (false, true) => inlets.push((a, b)),
+                (true, false) if interior.contains(&b) => outlets.push((a, b)),
+                (false, true) if interior.contains(&a) => inlets.push((a, b)),
                 _ => (),
             }
         }
     }
+    let returning = reachable(g, inlets.iter().map(|(node, _)| *node), &interior, true);
     for &(outlet, start) in &outlets {
+        let reachable_ends = reachable(g, [start], &returning, false);
         for &(end, inlet) in &inlets {
+            if !reachable_ends.contains(&end) {
+                continue;
+            }
             let middle = if start == end {
                 Some(vec![start])
             } else {
@@ -515,15 +521,8 @@ fn find_paths(g: &Graph, main: HashSet<i64>) -> Result<Value, String> {
             .filter(|(_, b)| *b == c.inlet)
             .map(|(a, _)| *a)
             .collect();
-        let relevant: HashSet<_> = starts
-            .iter()
-            .flat_map(|s| reachable(g, *s, &interior, false))
-            .collect();
-        let backwards: HashSet<_> = ends
-            .iter()
-            .flat_map(|s| reachable(g, *s, &interior, true))
-            .collect();
-        let inner: HashSet<_> = relevant.intersection(&backwards).copied().collect();
+        let relevant = reachable(g, starts.iter().copied(), &returning, false);
+        let inner = reachable(g, ends.iter().copied(), &relevant, true);
         let mut nodes: Vec<_> = inner.iter().copied().chain([c.outlet, c.inlet]).collect();
         nodes.sort_unstable();
         nodes.dedup();
@@ -537,27 +536,38 @@ fn find_paths(g: &Graph, main: HashSet<i64>) -> Result<Value, String> {
         ways.sort_unstable();
         ways.dedup();
         let mut diagnostic = json!({"outlet_node_id":c.outlet,"inlet_node_id":c.inlet,"node_count":inner.len(),"node_ids":nodes,"way_ids":ways});
-        if inner.len() > 80 {
-            diagnostic["reason"] = json!("too_large");
-            diagnostic["limit"] = json!(80);
-            diagnostics.push(diagnostic);
-            continue;
-        }
         if !acyclic(g, &inner) {
             diagnostic["reason"] = json!("cycle");
             diagnostics.push(diagnostic);
             continue;
         }
+        let starts_set: HashSet<_> = starts.iter().copied().collect();
+        let ends_set: HashSet<_> = ends.iter().copied().collect();
+        let branch_nodes = inner.iter().copied().filter(|n| {
+            g.pred[n].iter().filter(|p| inner.contains(p)).take(2).count()
+                + usize::from(starts_set.contains(n)) > 1
+                || g.succ[n].iter().filter(|p| inner.contains(p)).take(2).count()
+                    + usize::from(ends_set.contains(n)) > 1
+        }).count();
+        if branch_nodes > 80 {
+            diagnostic["branch_node_count"] = json!(branch_nodes);
+            diagnostic["reason"] = json!("too_large");
+            diagnostic["limit"] = json!(80);
+            diagnostics.push(diagnostic);
+            continue;
+        }
+        let routes_to_end: HashMap<_, _> = ends.iter().copied().filter(|n| inner.contains(n))
+            .map(|end| (end, reachable(g, [end], &inner, true))).collect();
         let mut found = vec![];
         let mut truncated = false;
         'search: for &start in &starts {
             for &end in &ends {
-                if !inner.contains(&start) || !inner.contains(&end) {
+                let Some(route) = routes_to_end.get(&end).filter(|route| route.contains(&start)) else {
                     continue;
-                }
+                };
                 if alternatives(
                     g,
-                    &inner,
+                    route,
                     start,
                     end,
                     (c.outlet, c.inlet),
@@ -596,6 +606,56 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn graph(edges: impl IntoIterator<Item = (i64, i64)>) -> Graph {
+        let mut graph = Graph::default();
+        for (a, b) in edges {
+            graph.add(Edge { a, b, length_m: 1.0, way_ids: vec![a] });
+        }
+        graph
+    }
+
+    #[test]
+    fn shared_receiver_stops_search_but_a_separate_branch_can_return_to_main() {
+        // A: 1..4. B enters C at 12. C passes another node of A.
+        // Another route from the same outlet returns to A without entering C.
+        let graph = graph([(1, 10), (10, 12), (12, 13), (13, 4), (10, 20), (20, 3),
+                           (2, 30), (30, 31)]);
+        let output = retained_paths(&graph, &[1, 2, 3, 4], &HashSet::from([12, 13])).unwrap();
+        assert_eq!(output["candidates"].as_array().unwrap().len(), 1);
+        assert_eq!(output["candidates"][0]["nodes"], json!([1, 10, 20, 3]));
+        assert_eq!(output["diagnostics"], json!([]));
+    }
+
+    #[test]
+    fn dense_geometry_at_only_two_junctions_keeps_the_alternative() {
+        let graph = graph([(1, 10), (10, 11), (11, 12), (12, 2), (10, 100), (299, 12)]
+            .into_iter().chain((100..299).map(|id| (id, id + 1))));
+        let output = retained_paths(&graph, &[1, 2], &HashSet::new()).unwrap();
+        assert_eq!(output["diagnostics"], json!([]));
+        assert_eq!(output["candidates"][0]["nodes"], json!([1, 10, 11, 12, 2]));
+        assert_eq!(output["candidates"][0]["alternatives"][0]["nodes"].as_array().unwrap().len(), 204);
+    }
+
+    #[test]
+    fn returning_cycles_keep_the_primary_path_and_report_the_cycle() {
+        let graph = graph([(1, 10), (10, 11), (11, 12), (12, 10), (12, 2)]);
+        let output = retained_paths(&graph, &[1, 2], &HashSet::new()).unwrap();
+        assert_eq!(output["candidates"][0]["nodes"], json!([1, 10, 11, 12, 2]));
+        assert_eq!(output["diagnostics"][0]["reason"], "cycle");
+    }
+
+    #[test]
+    fn many_actual_junctions_still_limit_alternative_paths() {
+        let graph = graph([(1, 100), (181, 2)].into_iter().chain((100..181).flat_map(|id| {
+            [(id, id + 1000), (id, id + 2000), (id + 1000, id + 1), (id + 2000, id + 1)]
+        })));
+        let output = retained_paths(&graph, &[1, 2], &HashSet::new()).unwrap();
+        assert_eq!(output["candidates"].as_array().unwrap().len(), 1);
+        assert_eq!(output["diagnostics"][0]["reason"], "too_large");
+        assert_eq!(output["diagnostics"][0]["branch_node_count"], 82);
+    }
+
     #[test]
     fn shortest_tie_and_cycle() {
         let mut g = Graph::default();
