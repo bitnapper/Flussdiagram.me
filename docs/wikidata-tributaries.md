@@ -76,8 +76,9 @@ OSM-Verknüpfung anhand von Name, Lage und Mündungsgewässer.
 
 Der Export kann **Staat (P17)** bei bestätigten Neuanlagen und bei bereits
 über eine QID verknüpften Zuflüssen ergänzen. Dafür muss der nachgewiesene
-Mündungspunkt im Inneren eines OSM-Verwaltungsgebiets liegen und der Staat aus
-den aktuellen Wikidata-Aussagen der zutreffenden Gebiete eindeutig hervorgehen.
+Mündungspunkt im Inneren eines OSM-Verwaltungsgebiets liegen. Der Staat ergibt
+sich aus der OSM-Staatsgrenze mit Wikidata-Kennung oder aus den aktuellen
+Wikidata-Aussagen der zutreffenden Verwaltungsgebiete.
 Die Aussage belegt das Land an der Mündung. Weitere Länder am Oberlauf können
 bei grenzüberschreitenden Flüssen hinzukommen.
 
@@ -86,6 +87,11 @@ Der Beleg enthält OpenStreetMap (P248), die Relations-ID des Verwaltungsgebiets
 der Export nur einen fehlenden Beleg. Derselbe Beleg wird auch nach einem
 erneuten Export mit neuerem Abrufdatum nicht wieder vorgeschlagen. Abweichende
 oder mehrdeutige Aussagen erscheinen zur Prüfung.
+
+Für einen natürlichen, eindeutig belegten Zufluss kann die Neuanlage das
+**Einzugsgebiet (P4614)** des aufnehmenden Gewässers übernehmen. Die einzige
+Quelle dafür ist **abgeleitet von (P3452)** mit der QID des aufnehmenden
+Gewässers. Voraussetzung ist dessen eindeutige Wikidata-Aussage zum Einzugsgebiet.
 
 Für eine gezielte Auswahl ist `--confirm-missing relation/ID` oder
 `--confirm-missing way/ID` weiterhin möglich und wiederholbar.
