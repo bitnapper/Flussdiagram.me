@@ -53,3 +53,10 @@ def export_model_path(site, qid):
     if not path.is_file():
         raise ValueError(f"River-JSON für {qid} fehlt: {path}")
     return path
+
+
+def _site_from_model_path(path):
+    path = Path(path).resolve()
+    if path.parent.parent.name in {'rivers', 'waterbodies'}:
+        return path.parents[2]
+    return None
