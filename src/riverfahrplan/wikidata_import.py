@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from .model_io import load_river_model_file
-from .wikidata_export_paths import export_model_path, export_site
+from .wikidata_export_paths import _site_from_model_path, export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .wikidata_gkz import fetch_entities, QID, _write
 
@@ -406,6 +406,7 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
 
         entries.append({
             "name": label,
+            "river_id": branch.river_id or f'{osm["object_type"][0].upper()}{osm["osm_id"]}',
             "wikidata_id": None,
             "distance_from_mouth_km": None if is_waterbody else round(branch.junction_km, 2),
             "side": branch.side,
@@ -666,7 +667,7 @@ def _add_confirmed_tributary_countries(proposal, *, maxlag=None):
         })
 
 
-def write_import_proposal(model, output, retrieved=None, language="de", entities=None, *, confirmed=(), maxlag=None):
+def write_import_proposal(model, output, retrieved=None, language="de", entities=None, *, confirmed=(), maxlag=None, dist=None, protected_paths=()):
     output = Path(output)
     proposal = build_import_proposal(model, retrieved or date.today(), language, entities=entities)
     if entities:
@@ -688,6 +689,9 @@ def write_import_proposal(model, output, retrieved=None, language="de", entities
     if confirmed:
         _confirm_missing_tributaries(proposal, set(confirmed))
         _add_confirmed_tributary_countries(proposal, maxlag=maxlag)
+        from .web_assets import DEFAULT_SITE_URL
+        from .wikidata_new_metadata import enrich_new_tributaries
+        enrich_new_tributaries(proposal, dist, (output, *protected_paths), DEFAULT_SITE_URL, date.today().isoformat())
     _write(output, json.dumps(proposal, ensure_ascii=False, indent=2) + "\n")
     return output, proposal
 
@@ -778,6 +782,8 @@ def main():
         args.language,
         entities=entities,
         confirmed=args.confirm_missing,
+        dist=args.dist or _site_from_model_path(args.river_json),
+        protected_paths=protected,
         maxlag=args.maxlag,
     )
     print(f"Wikidata-Importvorschlag: {output.resolve()}", flush=True)
