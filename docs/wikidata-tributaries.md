@@ -97,7 +97,9 @@ Der Export kann **Staat (P17)** bei bestätigten Neuanlagen und bei bereits
 über eine QID verknüpften Zuflüssen ergänzen. Dafür muss der nachgewiesene
 Mündungspunkt im Inneren eines OSM-Verwaltungsgebiets liegen. Der Staat ergibt
 sich aus der OSM-Staatsgrenze mit Wikidata-Kennung oder aus den aktuellen
-Wikidata-Aussagen der zutreffenden Verwaltungsgebiete.
+Wikidata-Aussagen der zutreffenden Verwaltungsgebiete. Fehlt dort die
+Staatsangabe, kann die Prüfung einer eindeutigen Folge übergeordneter
+Verwaltungsgebiete (P131) folgen.
 Die Aussage belegt das Land an der Mündung. Weitere Länder am Oberlauf können
 bei grenzüberschreitenden Flüssen hinzukommen.
 
@@ -111,6 +113,9 @@ Für einen natürlichen, eindeutig belegten Zufluss kann die Neuanlage das
 **Einzugsgebiet (P4614)** des aufnehmenden Gewässers übernehmen. Die einzige
 Quelle dafür ist **abgeleitet von (P3452)** mit der QID des aufnehmenden
 Gewässers. Voraussetzung ist dessen eindeutige Wikidata-Aussage zum Einzugsgebiet.
+Ein kartierter Durchlass oder ein im Hauptlauf eindeutig überbrückter
+OSM-Abschnitt kann dabei Teil der natürlichen Verbindung sein. Die Prüfliste
+nennt bei Neuanlagen den Grund, falls Staat oder Einzugsgebiet fehlt.
 
 Wenn für einen neuen Zufluss ein eigenes River-JSON im Build vorliegt und
 dessen Mündung mit dem Anschluss übereinstimmt, kann der Export weitere
