@@ -17,6 +17,13 @@ Publikationsveto, alternative Routen und vollständige Seitennetz-Zweige. Python
 Die importierten Daten und vorbereiteten Graphen werden nicht an Python
 zurückgegeben.
 
+Die Rücklaufpfadsuche endet an belegten gemeinsamen Knoten mit dem
+Mündungsgewässer. Ein anderer Ast derselben Ausleitung kann zum Hauptlauf
+zurückkehren. Die gerichtete Erreichbarkeit filtert Anschlusskombinationen,
+bevor die Kürzestwegsuche startet. Für Alternativen zählen nur Verzweigungen
+und Zusammenläufe gegen das Limit von 80 Knoten. Die Pfade behalten sämtliche
+Geometrieknoten. Bis zu 16 zusätzliche Pfade werden dargestellt.
+
 Die Korrektur rückwärts erfasster zurückkehrender Kanäle komponiert native
 Identitätsauswahl, Hauptkomponente, Endpunktprüfung, erzwungene Pfade,
 Elternnachweis und den Vorrang stehender Endpunktgewässer. Der Elternnachweis

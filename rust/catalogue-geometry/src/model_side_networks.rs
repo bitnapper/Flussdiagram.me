@@ -49,6 +49,57 @@ pub(crate) enum ModelInput {
     BuildBatch,
 }
 
+fn receiver_nodes(data: &pbf::Imported, receiver: &Value) -> HashSet<i64> {
+    if receiver["connection_kind"] == "continuation" {
+        return HashSet::new();
+    }
+    let Some(id) = receiver["osm_id"].as_i64() else {
+        return HashSet::new();
+    };
+    let mut ways = HashSet::new();
+    let mut pending = Vec::new();
+    match receiver["object_type"].as_str() {
+        Some("relation") => pending.push(id),
+        Some("way") => {
+            ways.insert(id);
+            if let Some(identity) = receiver["river_id"].as_str() {
+                let mut relations = data.relations.values().filter(|rel| {
+                    raw::waterway(rel) && crate::graph::matches_relation(rel, identity)
+                        && rel.members.iter().any(|m| m.kind == "way" && m.r#ref == Some(id))
+                });
+                if let Some(relation) = relations.next() {
+                    if relations.next().is_none() {
+                        pending.push(relation.id);
+                    }
+                }
+            }
+        }
+        _ => return HashSet::new(),
+    }
+    let mut seen = HashSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(rel) = data.relations.get(&id) else { continue };
+        for member in &rel.members {
+            let role = member.role.as_deref().unwrap_or("");
+            if !matches!(role, "" | "main_stream" | "outer" | "inner") {
+                continue;
+            }
+            if let Some(id) = member.r#ref {
+                match member.kind.as_str() {
+                    "relation" => pending.push(id),
+                    "way" => { ways.insert(id); }
+                    _ => {}
+                }
+            }
+        }
+    }
+    ways.into_iter().filter_map(|id| data.ways.get(&id))
+        .flat_map(|way| way.nodes.iter().copied()).collect()
+}
+
 pub(super) fn build(
     data: &pbf::Imported,
     state: &Value,
@@ -119,7 +170,8 @@ pub(super) fn build(
     } else {
         Vec::new()
     };
-    let plans = side_paths::retained_paths(&graph, &path)?;
+    let receiving = receiver_nodes(data, &state["mouth_receiver"]);
+    let plans = side_paths::retained_paths(&graph, &path, &receiving)?;
     let candidates = array(&plans["candidates"])?;
     let edges = if caller_supplied || !candidates.is_empty() {
         graph.ordered_edges()
@@ -361,4 +413,35 @@ pub(super) fn build(
             "connections":route["connections"],"name_source":metadata["name_source"]}));
     }
     finish(branches, consumed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn receiving_relation_uses_its_main_ways_but_not_its_tributaries() {
+        let ways = [(10, [2, 3]), (11, [3, 4]), (12, [3, 5])]
+            .into_iter().map(|(id, nodes)| (id, raw::RawWay {
+                id, nodes: nodes.to_vec(), tags: Default::default(), name_key: String::new(),
+            })).collect();
+        let receiver = serde_json::from_value(json!({
+            "id": 20,
+            "tags": {"type":"waterway", "waterway":"river"},
+            "members": [
+                {"type":"way", "ref":10, "role":"main_stream"},
+                {"type":"way", "ref":11},
+                {"type":"way", "ref":12, "role":"tributary"}
+            ]
+        })).unwrap();
+        let data = pbf::Imported {
+            nodes: HashMap::new(), node_tags: HashMap::new(), ways,
+            relations: HashMap::from([(20, receiver)]), tag_orders: None, order: None,
+        };
+        let mouth = json!({"object_type":"way","osm_id":10,"river_id":"R20"});
+        assert_eq!(receiver_nodes(&data, &mouth), HashSet::from([2, 3, 4]));
+        let mouth = json!({"object_type":"relation","osm_id":20,"connection_kind":"continuation"});
+        assert!(receiver_nodes(&data, &mouth).is_empty());
+    }
 }

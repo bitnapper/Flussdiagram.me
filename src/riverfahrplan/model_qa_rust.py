@@ -48,7 +48,7 @@ def collect(dataset, result, model, *, backend='rust', rust_command, reference=N
                     raise ValueError('invalid diagnostic provenance')
                 f['details'] = originals.pop(position)
             elif f['code'].startswith('side_network_'):
-                order = ('node_ids', 'way_ids', 'node_count', 'limit', 'canal_id', 'parent_relation_id')
+                order = ('node_ids', 'way_ids', 'node_count', 'branch_node_count', 'limit', 'canal_id', 'parent_relation_id')
                 f['details'] = {key: f['details'][key] for key in order if key in f['details']}
             findings.append(QaFinding(**f))
         return findings
