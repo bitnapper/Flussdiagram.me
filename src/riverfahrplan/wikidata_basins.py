@@ -22,22 +22,35 @@ def own_basin(entity):
     return next(iter(values)) if len(values) == 1 else None
 
 
+def verified_confluence(model, branch):
+    if getattr(model, 'entity_kind', None) == 'waterbody':
+        return bool(branch.waterbody_terminal)
+    return type(branch.junction_node_id) is int and branch.junction_node_id > 0 and branch.junction_node_id in model.main_path
+
+
 def natural_connection(model, branch):
     from .wikidata_import import _source_objects, osm_identity
     if branch.kind != 'tributary' or branch.waterway_type not in {'river', 'stream'}:
         return False
-    if branch.underground or branch.qa_flags:
+    if branch.qa_flags or getattr(branch, 'transfer_role', None) or getattr(branch, 'transfer_connections', ()):
         return False
-    records = _source_objects(model, osm_identity(branch)) + [
+    branch_records = _source_objects(model, osm_identity(branch))
+    if branch.underground and not any(r.get('tags', {}).get('tunnel') == 'culvert' for r in branch_records):
+        return False
+    records = branch_records + [
         r for r in model.metadata.get('osm_objects', []) if 'main' in r.get('roles', [])]
     for record in records:
         tags = record.get('tags', {})
-        if tags.get('waterway') in {'canal', 'ditch', 'drain'} or tags.get('tunnel', 'no') != 'no' or tags.get('man_made') in {'adit', 'pipeline'}:
+        if (tags.get('waterway') in {'canal', 'ditch', 'drain', 'pressurised'}
+                or tags.get('tunnel', 'no') not in {'no', 'culvert'}
+                or tags.get('man_made') in {'adit', 'pipeline'}):
             return False
-    if any(f.get('severity') == 'error' or f.get('code') in {'reversed_main_way', 'mixed_main_way_direction'} for f in model.metadata.get('qa_findings', [])):
+    mapping_gaps = {'incomplete_waterway_relation', 'unnamed_waterway_gap'}
+    if any(f.get('code') in {'reversed_main_way', 'mixed_main_way_direction'}
+           or (f.get('severity') == 'error' and f.get('code') not in mapping_gaps)
+           for f in model.metadata.get('qa_findings', [])):
         return False
-    return (bool(branch.waterbody_terminal) if getattr(model, 'entity_kind', None) == 'waterbody'
-            else branch.junction_node_id in model.main_path)
+    return verified_confluence(model, branch)
 
 
 def basin_export(models, entities, retrieved):
