@@ -343,6 +343,7 @@ def test_new_tributary_country_is_evidenced_at_the_confluence(
     model = model_with_tributaries()
     if verified:
         model.main_path = [9, 6, 1]
+    model.branches[1].qa_flags = ["missing_side"]
     for area in model.branches[1].junction_areas:
         if area["category"] == "administrative":
             area["match"] = match
