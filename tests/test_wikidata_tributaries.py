@@ -769,7 +769,12 @@ def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeyp
     model.branches.append(RiverBranch(
         way_id=301, kind='tributary', label='Neuer Bach', junction_node_id=5,
         junction_km=3.45, side='right', junction_lon=10.25, junction_lat=51.5,
+        waterway_type='stream', junction_areas=[
+            {'category': 'administrative', 'match': 'interior', 'object_type': 'relation',
+             'osm_id': 51477, 'wikidata_id': 'Q183', 'admin_level': '2'},
+        ],
     ))
+    entities['Q100']['claims']['P4614'] = [claim('Q800')]
     model.metadata['osm_objects'] = [
         {'object_type': 'way', 'osm_id': 301, 'tags': {'name': 'Neuer Bach'}},
     ]
@@ -790,8 +795,11 @@ def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeyp
     assert lines.count('CREATE') == (0 if owners else 1)
     if owners:
         assert 'Q999' in review.read_text()
+        assert not any(line.startswith('LAST|') for line in lines)
     else:
         assert any(line.startswith('LAST|P403|Q100|') for line in lines)
+        assert [line for line in lines if line.startswith('LAST|P4614|')] == ['LAST|P4614|Q800|S3452|Q100']
+        assert any(line.startswith('LAST|P17|Q183|S248|Q936|S402|"51477"|S813|') for line in lines)
 
 
 def test_cli_confirms_all_direct_tributaries_without_object_ids(tmp_path, monkeypatch):
