@@ -1005,13 +1005,13 @@ def _existing_country_source(claim, relation_ids):
 
 
 def existing_tributary_countries(models, entities, *, osm_retrieved=None, maxlag=None):
-    from .wikidata_basins import natural_connection
-    from .wikidata_import import _countries_at_confluences, _country_areas, _country_reference
+    from .wikidata_basins import verified_confluence
+    from .wikidata_import import _countries_at_confluences, _country_areas, _country_reference, _country_review_reason
 
     connections = defaultdict(dict)
     for model in models:
         for branch in model.branches:
-            if branch.kind != 'tributary' or not natural_connection(model, branch):
+            if branch.kind != 'tributary' or not verified_confluence(model, branch):
                 continue
             ids = _connection_ids(model, branch)
             if len(ids) != 1:
@@ -1021,13 +1021,19 @@ def existing_tributary_countries(models, entities, *, osm_retrieved=None, maxlag
                 connections[qid][(model.wikidata_id, branch.junction_node_id)] = branch
 
     branches = {qid: next(iter(matches.values())) for qid, matches in connections.items() if len(matches) == 1}
-    countries = _countries_at_confluences(
-        {qid: _country_areas(branch.junction_areas) for qid, branch in branches.items()}, maxlag=maxlag)
+    areas = {qid: _country_areas(branch.junction_areas) for qid, branch in branches.items()}
+    countries = _countries_at_confluences(areas, maxlag=maxlag)
     retrieved = source_date(osm_retrieved) or date.today().isoformat()
     lines, rows = [], []
-    for qid, (country, relation_ids) in countries.items():
-        branch = branches[qid]
+    for qid, branch in branches.items():
         claims = entities[qid]['claims'].get('P17', [])
+        osm = osm_identity(branch)
+        if qid not in countries:
+            if not claims:
+                rows.append(dict(name=branch.label or osm['url'], qid=qid, property='P17', status='review',
+                                 direction=f'{qid} P17', reason=_country_review_reason(areas[qid]), osm=osm))
+            continue
+        country, relation_ids = countries[qid]
         status, reason = 'ready', 'Staat (P17) fehlt'
         if claims:
             claim = claims[0]
@@ -1089,9 +1095,13 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
             country = next((op["value"] for op in entry["operations"] if op.get("property") == "P17"), None)
             if country:
                 reason += f' · Land an der Mündung (P17): {country}'
+            elif entry.get('country_review_reason'):
+                reason += ' · P17: ' + entry['country_review_reason']
             basin = next((op["value"] for op in entry["operations"] if op.get("property") == "P4614"), None)
             if basin:
                 reason += f' · Einzugsgebiet (P4614): {basin}'
+            elif entry.get('basin_review_reason'):
+                reason += ' · P4614: ' + entry['basin_review_reason']
             metadata = {'P2043': 'Flusslänge', 'P2044': 'Quellhöhe', 'P3866': 'amtliche Gewässerkennzahl'}
             fields = []
             for added in entry['operations']:
