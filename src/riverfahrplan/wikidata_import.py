@@ -180,7 +180,8 @@ def _area_reference(retrieved, osm, area):
 
 
 def build_import_proposal(model, retrieved, language="de", entities=None, *,
-                          site_url="https://flussdiagram.me/", diagram_retrieved=None):
+                          site_url="https://flussdiagram.me/", diagram_retrieved=None,
+                          include_existing=True):
     """Build a review-only proposal for direct tributaries without a QID."""
     retrieved = date.fromisoformat(str(retrieved)).isoformat()
     is_waterbody = getattr(model, "entity_kind", None) == "waterbody"
@@ -316,8 +317,7 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
         from .wikidata_basins import own_basin, natural_connection
         parent_entity = (entities or {}).get(model.wikidata_id, {})
         basin = own_basin(parent_entity) if isinstance(parent_entity, dict) and parent_entity.get('id') == model.wikidata_id and 'missing' not in parent_entity and 'redirect' not in parent_entity else None
-        proven_connection = natural_connection(model, branch)
-        if basin and proven_connection:
+        if basin and natural_connection(model, branch):
             operations.append({"action": "add_statement", **statement(subject, "P4614", basin, [], {
                 "derived_from": {"property": "P3452", "value": model.wikidata_id},
             })})
@@ -412,7 +412,10 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
             "waterway_type": branch.waterway_type,
             "coordinate": coordinate,
             "junction_areas": areas,
-            "confluence_verified": proven_connection,
+            "confluence_verified": (
+                bool(branch.waterbody_terminal) if is_waterbody else
+                branch.junction_node_id is not None and branch.junction_node_id in model.main_path
+            ),
             "source_tags": tags,
             "source_objects": source_objects,
             "osm": osm,
@@ -443,7 +446,7 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
         "skipped_existing_tributaries": skipped_existing,
         "warnings": warnings,
     }
-    if entities is not None:
+    if include_existing and entities is not None:
         from .wikidata_tributaries import build_relation_export
         relation_lines, relation_rows = build_relation_export(model, entities, retrieved)
         proposal["existing_item_quickstatements"] = relation_lines
@@ -621,16 +624,17 @@ def _country_areas(areas):
 
 
 def _countries_at_confluences(areas_by_subject, *, maxlag=None):
-    area_qids = {area["wikidata_id"] for areas in areas_by_subject.values() for area in areas}
-    if not area_qids:
-        return {}
-    entities = fetch_entities(area_qids, maxlag=maxlag)
+    area_qids = {area["wikidata_id"] for areas in areas_by_subject.values() for area in areas
+                 if str(area.get("admin_level")) != "2"}
+    entities = fetch_entities(area_qids, maxlag=maxlag) if area_qids else {}
     result = {}
     for subject, areas in areas_by_subject.items():
         relation_ids = {}
         for area in areas:
             area_qid = area["wikidata_id"]
-            for country in _country_values(entities.get(area_qid, {}), area_qid):
+            countries = ({area_qid} if str(area.get("admin_level")) == "2"
+                         else _country_values(entities.get(area_qid, {}), area_qid))
+            for country in countries:
                 relation_ids.setdefault(country, set()).add(area["osm_id"])
         if len(relation_ids) == 1:
             result[subject] = next(iter(relation_ids.items()))
