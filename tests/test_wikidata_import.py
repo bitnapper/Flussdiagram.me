@@ -467,3 +467,36 @@ def test_new_item_exports_both_descriptions_without_changing_label():
     assert 'LAST|Dde|"linker Nebenfluss des Rheins"' in lines
     assert 'LAST|Den|"left tributary of the Rhine"' in lines
     assert 'LAST|Len|"Neuer Bach"' not in lines
+
+
+def test_existing_country_follows_unambiguous_administrative_parent_even_for_canal(monkeypatch):
+    from riverfahrplan import wikidata_import
+    from riverfahrplan.wikidata_tributaries import existing_tributary_countries
+
+    model = model_with_tributaries()
+    model.main_path = [9, 6, 1]
+    branch = model.branches[1]
+    branch.wikidata_id = 'Q301'
+    branch.waterway_type = 'canal'
+    branch.qa_flags = ['unknown_side']
+    branch.junction_areas = [branch.junction_areas[0]]
+
+    def claim(qid):
+        return {'rank': 'normal', 'mainsnak': {
+            'snaktype': 'value', 'datavalue': {'value': {'id': qid}}}}
+
+    areas = {
+        'Q501': {'id': 'Q501', 'claims': {'P131': [claim('Q503')]}},
+        'Q503': {'id': 'Q503', 'claims': {'P17': [claim('Q183')]}},
+    }
+    monkeypatch.setattr(wikidata_import, 'fetch_entities', lambda ids, **kwargs: {qid: areas[qid] for qid in ids})
+    entities = {'Q301': {'id': 'Q301', 'claims': {}}}
+    lines, rows = existing_tributary_countries([model], entities, osm_retrieved='2026-09-14')
+    assert lines == ['Q301|P17|Q183|S248|Q936|S402|"501"|S813|+2026-09-14T00:00:00Z/11']
+    assert rows[0]['status'] == 'ready'
+
+    areas['Q501']['claims']['P131'].append(claim('Q504'))
+    lines, rows = existing_tributary_countries([model], entities, osm_retrieved='2026-09-14')
+    assert not lines
+    assert rows[0]['status'] == 'review'
+    assert 'Kein eindeutig ableitbarer Staat' in rows[0]['reason']

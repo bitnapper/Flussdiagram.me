@@ -322,13 +322,18 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
                     base_reference,
                 ),
             })
-        from .wikidata_basins import own_basin, natural_connection
+        from .wikidata_basins import own_basin, natural_connection, verified_confluence
         parent_entity = (entities or {}).get(model.wikidata_id, {})
         basin = own_basin(parent_entity) if isinstance(parent_entity, dict) and parent_entity.get('id') == model.wikidata_id and 'missing' not in parent_entity and 'redirect' not in parent_entity else None
+        basin_reason = None
         if basin and natural_connection(model, branch):
             operations.append({"action": "add_statement", **statement(subject, "P4614", basin, [], {
                 "derived_from": {"property": "P3452", "value": model.wikidata_id},
             })})
+        elif basin:
+            basin_reason = "Keine eindeutige natürliche Zuflussverbindung"
+        else:
+            basin_reason = "Kein eindeutiges Einzugsgebiet (P4614) am aufnehmenden Gewässer"
         operations.append({
             "action": "add_statement",
             **statement(
@@ -421,10 +426,8 @@ def build_import_proposal(model, retrieved, language="de", entities=None, *,
             "waterway_type": branch.waterway_type,
             "coordinate": coordinate,
             "junction_areas": areas,
-            "confluence_verified": (
-                bool(branch.waterbody_terminal) if is_waterbody else
-                branch.junction_node_id is not None and branch.junction_node_id in model.main_path
-            ),
+            "confluence_verified": verified_confluence(model, branch),
+            "basin_review_reason": basin_reason,
             "source_tags": tags,
             "source_objects": source_objects,
             "osm": osm,
@@ -608,10 +611,10 @@ def _confirm_missing_tributaries(proposal, confirmed):
         )
 
 
-def _country_values(entity, area_qid):
+def _area_claim_values(entity, area_qid, property_id):
     if entity.get("id") != area_qid or "missing" in entity or "redirect" in entity:
         return set()
-    claims = entity.get("claims", {}).get("P17", [])
+    claims = entity.get("claims", {}).get(property_id, [])
     active = [claim for claim in claims if claim.get("rank") in {"normal", "preferred"}]
     best = [claim for claim in active if claim["rank"] == "preferred"] or active
     values = set()
@@ -640,18 +643,48 @@ def _countries_at_confluences(areas_by_subject, *, maxlag=None):
     area_qids = {area["wikidata_id"] for areas in areas_by_subject.values() for area in areas
                  if str(area.get("admin_level")) != "2"}
     entities = fetch_entities(area_qids, maxlag=maxlag) if area_qids else {}
+    countries_by_area = {qid: _area_claim_values(entities.get(qid, {}), qid, "P17") for qid in area_qids}
+    # Some municipalities only state the higher administrative unit.
+    # Follow a single unqualified P131 chain and keep the original OSM polygon as evidence.
+    pending = {qid: qid for qid in area_qids if not countries_by_area[qid]}
+    for _ in range(3):
+        parents = {}
+        for area, qid in pending.items():
+            entity = entities.get(qid, {})
+            if entity.get("claims", {}).get("P17"):
+                continue
+            values = _area_claim_values(entity, qid, "P131")
+            if len(values) == 1:
+                parents[area] = next(iter(values))
+        if not parents:
+            break
+        missing = set(parents.values()) - entities.keys()
+        if missing:
+            entities.update(fetch_entities(missing, maxlag=maxlag))
+        pending = {}
+        for area, qid in parents.items():
+            countries = _area_claim_values(entities.get(qid, {}), qid, "P17")
+            if countries:
+                countries_by_area[area] = countries
+            else:
+                pending[area] = qid
     result = {}
     for subject, areas in areas_by_subject.items():
         relation_ids = {}
         for area in areas:
             area_qid = area["wikidata_id"]
             countries = ({area_qid} if str(area.get("admin_level")) == "2"
-                         else _country_values(entities.get(area_qid, {}), area_qid))
+                         else countries_by_area[area_qid])
             for country in countries:
                 relation_ids.setdefault(country, set()).add(area["osm_id"])
         if len(relation_ids) == 1:
             result[subject] = next(iter(relation_ids.items()))
     return result
+
+
+def _country_review_reason(areas):
+    return ("Kein eindeutig ableitbarer Staat in den Verwaltungsgebieten am Mündungspunkt" if areas
+            else "Kein auswertbares OSM-Verwaltungsgebiet am Mündungspunkt")
 
 
 def _country_reference(retrieved, relation_id):
@@ -667,8 +700,12 @@ def _add_confirmed_tributary_countries(proposal, *, maxlag=None):
         index: entry for index, entry in enumerate(proposal["tributaries"])
         if entry["duplicate_check"]["status"] == "confirmed_missing" and entry["confluence_verified"]
     }
-    countries = _countries_at_confluences(
-        {index: _country_areas(entry["junction_areas"]) for index, entry in entries.items()}, maxlag=maxlag)
+    areas = {index: _country_areas(entry["junction_areas"]) for index, entry in entries.items()}
+    countries = _countries_at_confluences(areas, maxlag=maxlag)
+    for index, entry in enumerate(proposal["tributaries"]):
+        if entry["duplicate_check"]["status"] == "confirmed_missing" and index not in countries:
+            entry["country_review_reason"] = (_country_review_reason(areas[index]) if index in areas
+                                              else "Mündungspunkt nicht eindeutig belegt")
     for index, (country, relation_ids) in countries.items():
         entry = entries[index]
         create = next(op for op in entry["operations"] if op["action"] == "create_item")
