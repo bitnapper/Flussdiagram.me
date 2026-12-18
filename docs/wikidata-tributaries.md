@@ -93,6 +93,19 @@ Für einen natürlichen, eindeutig belegten Zufluss kann die Neuanlage das
 Quelle dafür ist **abgeleitet von (P3452)** mit der QID des aufnehmenden
 Gewässers. Voraussetzung ist dessen eindeutige Wikidata-Aussage zum Einzugsgebiet.
 
+Wenn für einen neuen Zufluss ein eigenes River-JSON im Build vorliegt und
+dessen Mündung mit dem Anschluss übereinstimmt, kann der Export weitere
+Angaben übernehmen. Ein eindeutig gespeicherter `natural=spring`-Knoten
+liefert Quellkoordinaten aus dem zugehörigen GeoJSON und die Quellhöhe aus
+`ele=*`. Die Mündungshöhe aus `ele=*` steht als Qualifikator am
+Mündungsgewässer. Die Länge eines vollständigen Hauptlaufs erhält einen
+Beleg auf Flussdiagram.me.
+
+Eine amtliche Gewässerkennzahl (P3866) kann aus dem örtlichen
+Einzugsgebietsbericht oder dem Einzugsgebietsindex ergänzt werden, wenn die
+vorhandene GKZ-Prüfung genau den betroffenen OSM-Eintrag bestätigt und
+Wikidata die Kennzahl keinem anderen Item zuordnet.
+
 Für eine gezielte Auswahl ist `--confirm-missing relation/ID` oder
 `--confirm-missing way/ID` weiterhin möglich und wiederholbar.
 Auch bei `--recursive` gilt die Freigabe für direkte Zuflüsse des
