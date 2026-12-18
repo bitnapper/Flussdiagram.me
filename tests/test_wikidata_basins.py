@@ -147,3 +147,17 @@ def test_nonrecursive_cli_exports_basin(tmp_path, monkeypatch):
     output, review = tmp_path/'out.qs', tmp_path/'review.md'
     assert module.main(['--river-json', str(tmp_path/'river.json'), '--quickstatements', str(output), '--review', str(review)]) == 0
     assert 'Q300|P4614|Q900|' in output.read_text()
+
+
+def test_culvert_and_resolved_name_gap_preserve_basin_but_transfer_does_not():
+    model, entities = case()
+    branch = model.branches[0]
+    branch.underground = True
+    model.metadata['qa_findings'] = [{'code': 'unnamed_waterway_gap', 'severity': 'error'}]
+    model.metadata['osm_objects'] = [
+        {'object_type': 'way', 'osm_id': branch.way_id, 'tags': {'tunnel': 'culvert'}},
+        {'object_type': 'way', 'osm_id': 123, 'roles': ['main'], 'tags': {'tunnel': 'culvert'}},
+    ]
+    assert basin_lines([model], entities) == ['Q300|P4614|Q900|S3452|Q100']
+    branch.transfer_role = 'transfer'
+    assert not basin_lines([model], entities)
