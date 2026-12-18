@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from .model import RiverBranch
 from .model_io import load_river_model_file
-from .wikidata_export_paths import export_model_path, export_site
+from .wikidata_export_paths import _site_from_model_path, export_model_path, export_site
 from .wikidata_waterbodies import load_import_model, relation_candidates
 from .web_assets import DEFAULT_SITE_URL, _site_url
 from .wikidata_gkz import QID, _write, fetch_entities
@@ -71,9 +71,9 @@ def identities(model):
     return {qid for branch in connections for qid in _connection_ids(model, branch) if QID.fullmatch(qid)}
 
 
-def _source_coordinates(model, model_path, *, dist=None, protected_paths=()):
+def _source_coordinates(model, model_path, *, dist=None, protected_paths=(), require_source_branches=True):
     """Read a locally published source point, tied to this model by both ends."""
-    if not getattr(model, 'source_branches', ()):
+    if require_source_branches and not getattr(model, 'source_branches', ()):
         return None
     for name in (f'{model.wikidata_id}.geojson', 'river.geojson'):
         path = Path(model_path).with_name(name).resolve()
@@ -483,6 +483,22 @@ def build_waterbody_export(model, entities, *, diagram_retrieved=None, osm_retri
     return list(dict.fromkeys(lines)), rows
 
 
+def _endpoint_elevations(model, node, *, spring=False):
+    elevations = set()
+    for record in model.metadata.get('osm_objects', []):
+        if record.get('object_type') != 'node' or record.get('osm_id') != node:
+            continue
+        tags = record.get('tags', {})
+        if spring and tags.get('natural') != 'spring':
+            continue
+        value = tags.get('ele', '')
+        if isinstance(value, str) and re.fullmatch(r'[+-]?[0-9]+(?:[.,][0-9]+)?', value.strip()):
+            amount = float(value.strip().replace(',', '.'))
+            if math.isfinite(amount):
+                elevations.add(amount)
+    return elevations
+
+
 def _endpoint_elevation_export(model, entity, retrieved, unsafe_main):
     lines, rows = [], []
     for prop, node, label in (
@@ -491,18 +507,7 @@ def _endpoint_elevation_export(model, entity, retrieved, unsafe_main):
     ):
         if type(node) is not int or node <= 0:
             continue
-        elevations = set()
-        for record in model.metadata.get('osm_objects', []):
-            if record.get('object_type') != 'node' or record.get('osm_id') != node:
-                continue
-            tags = record.get('tags', {})
-            if prop == 'P885' and tags.get('natural') != 'spring':
-                continue
-            value = tags.get('ele', '')
-            if isinstance(value, str) and re.fullmatch(r'[+-]?[0-9]+(?:[.,][0-9]+)?', value.strip()):
-                amount = float(value.strip().replace(',', '.'))
-                if math.isfinite(amount):
-                    elevations.add(amount)
+        elevations = _endpoint_elevations(model, node, spring=prop == 'P885')
         if not elevations:
             continue
 
@@ -1026,11 +1031,12 @@ def existing_tributary_countries(models, entities, *, osm_retrieved=None, maxlag
 
 
 def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved, site_url,
-                          entities=None, maxlag=None):
+                          entities=None, dist=None, protected_paths=(), maxlag=None):
     from .wikidata_import import (
         _add_confirmed_tributary_countries, _confirm_missing_tributaries, build_import_proposal,
         proposal_to_quickstatements,
     )
+    from .wikidata_new_metadata import RIVER_SOURCE, enrich_new_tributaries
 
     proposal = build_import_proposal(
         model, source_date(osm_retrieved) or date.today(),
@@ -1042,6 +1048,8 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
     if confirmed:
         _confirm_missing_tributaries(proposal, set(confirmed))
         _add_confirmed_tributary_countries(proposal, maxlag=maxlag)
+        enrich_new_tributaries(proposal, dist, protected_paths, _site_url(site_url),
+                              source_date(diagram_retrieved) or date.today().isoformat())
     rows = []
     for entry in proposal['tributaries']:
         osm = entry['osm']
@@ -1067,6 +1075,19 @@ def _new_tributary_export(model, confirmed, *, osm_retrieved, diagram_retrieved,
             basin = next((op["value"] for op in entry["operations"] if op.get("property") == "P4614"), None)
             if basin:
                 reason += f' · Einzugsgebiet (P4614): {basin}'
+            metadata = {'P2043': 'Flusslänge', 'P2044': 'Quellhöhe', 'P3866': 'amtliche Gewässerkennzahl'}
+            fields = []
+            for added in entry['operations']:
+                prop = added.get('property')
+                qualifiers = {q['property']: q['value'] for q in added.get('qualifiers', [])}
+                if prop in metadata:
+                    fields.append(metadata[prop])
+                elif prop == 'P625' and qualifiers.get('P518') == RIVER_SOURCE:
+                    fields.append('Quellkoordinaten')
+                elif prop == 'P403' and 'P2044' in qualifiers:
+                    fields.append('Mündungshöhe')
+            if fields:
+                reason += ' · ' + ', '.join(fields)
         else:
             reason = f'Mit --confirm-missing vorschlagen oder einzeln mit --confirm-missing {key} auswählen'
         rows.append(dict(name=entry['name'] or key, qid=', '.join(check.get('wikidata_candidates', [])),
@@ -1153,7 +1174,8 @@ def main(argv=None):
         if args.confirm_missing and not _usable_entity(entities, model.wikidata_id):
             raise ValueError('Aufnehmendes Wikidata-Item für die Neuanlage nicht eindeutig verfügbar')
         new_lines, new_rows = _new_tributary_export(
-            model, args.confirm_missing, entities=entities, maxlag=args.maxlag, **options)
+            model, args.confirm_missing, entities=entities, dist=args.dist or _site_from_model_path(args.river_json),
+            protected_paths=paths[1:], maxlag=args.maxlag, **options)
         lines.extend(new_lines)
         rows.extend(row for row in new_rows
                     if (row['osm']['object_type'], row['osm']['osm_id']) not in matched_osm
