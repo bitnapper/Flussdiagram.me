@@ -451,6 +451,11 @@ Beide Einstellungen sind absichtlich getrennt: Beispielsweise erzeugt `--embedde
 
 ### Konsolen-QA für OSM
 
+`tidal_tag_at_inland_mouth` markiert `tidal=*` am Hauptlauf oder an seiner
+Wasserweg-Relation, wenn der erkannte Empfänger ein Binnengewässer ohne
+bekannten Gezeiteneinfluss ist. Der Hinweis betrifft auch `tidal=no` und
+lädt zur Prüfung des konkreten OSM-Objekts ein.
+
 Eine eindeutige gleichnamige Fortsetzung außerhalb der Wasserweg-Relation wird
 in den Hauptlauf aufgenommen. `incomplete_waterway_relation` zeigt den fehlenden
 Weg und die Relation an. Eine kurze Kette unbenannter Wege zwischen gleichnamigen
