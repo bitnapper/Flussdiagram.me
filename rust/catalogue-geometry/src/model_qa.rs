@@ -478,6 +478,7 @@ fn build(r: Request) -> Result<Value, String> {
         let message=match reason {
             "reversed_canal_way"=>format!("OSM-Way {} des rückmündenden Kanals {} widerspricht der durch das Anschlussgewässer belegten Fließrichtung; beide Kanalanschlüsse werden dargestellt, OSM-Richtung prüfen.",field(d,"way_id")?,field(d,"canal_id")?),
             "cycle"=>format!("Das innere Seitennetz zwischen den Nodes {} und {} enthält einen gerichteten Zyklus; zusätzliche Pfade werden nicht dargestellt",field(d,"outlet_node_id")?,field(d,"inlet_node_id")?),
+            "too_large" if d.get("branch_node_count").is_some()=>format!("Das innere Seitennetz zwischen den Nodes {} und {} hat {} Verzweigungsknoten und überschreitet das Prüflimit von {}; zusätzliche Pfade werden nicht dargestellt",field(d,"outlet_node_id")?,field(d,"inlet_node_id")?,field(d,"branch_node_count")?,field(d,"limit")?),
             "too_large"=>format!("Das innere Seitennetz zwischen den Nodes {} und {} umfasst {} Knoten und überschreitet das Prüflimit von {}; zusätzliche Pfade werden nicht dargestellt",field(d,"outlet_node_id")?,field(d,"inlet_node_id")?,field(d,"node_count")?,field(d,"limit")?),
             "path_limit"=>format!("Das innere Seitennetz zwischen den Nodes {} und {} besitzt mehr als {} alternative Pfade; weitere Pfade werden nicht dargestellt",field(d,"outlet_node_id")?,field(d,"inlet_node_id")?,field(d,"limit")?),
             _=>continue
@@ -487,6 +488,7 @@ fn build(r: Request) -> Result<Value, String> {
             "node_ids",
             "way_ids",
             "node_count",
+            "branch_node_count",
             "limit",
             "canal_id",
             "parent_relation_id",
