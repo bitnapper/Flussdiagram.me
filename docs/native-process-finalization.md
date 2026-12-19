@@ -77,7 +77,7 @@ After rebuilding the release binary, run from zsh in the repository root:
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 setopt PIPE_FAIL
-env RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=0 \
+env FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=0 \
   make incremental ARGS="--native-cache-mib auto --jobs auto" \
   2>&1 | tee build-dach-processes.log
 printf 'Build exit status: %s\n' "$?"

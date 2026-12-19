@@ -76,7 +76,7 @@ wird `/proc/self/exe` gehasht, also das laufende Binary auch dann, wenn sein
 Dateipfad inzwischen ersetzt wurde. Die Paketversion allein identifiziert
 keinen Commit; der SHA-256 lässt sich mit dem gebauten Binary vergleichen.
 
-Mit `RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=1` erscheinen zusätzlich
+Mit `FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=1` erscheinen zusätzlich
 `features_step_begin` und `features_step_end` mit Fluss-ID und `details.step`:
 `passage_input`, `passage_nodes`, `polygon_route`, `passage_polygons`,
 `network_projection`, `structure_input`, `structure_events`, `crossing_input`,
@@ -165,7 +165,7 @@ large JSON trees instead of retaining an extra serialized copy.
 
 A bounded number of `Rust: finalization <phase> started/completed` lines now
 reports elapsed time, current RSS, peak RSS and swap even with
-`RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=0`. Phases cover the waterbody plan/artifacts,
+`FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=0`. Phases cover the waterbody plan/artifacts,
 manifest, catalogue/tiles, website object index/HTML/sitemaps, installation,
 dataset release and report writing. An interrupted phase has a start but no
 completion line. These are checkpoints, not continuous memory sampling or an

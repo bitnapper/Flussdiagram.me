@@ -9,15 +9,15 @@ import threading
 
 import pytest
 
-from riverfahrplan.admin_config import ConfigEditor, ConfigConflict, effective, literal, parse, validate
-from riverfahrplan.admin_console import AdminServer
+from flussdiagramme.admin_config import ConfigEditor, ConfigConflict, effective, literal, parse, validate
+from flussdiagramme.admin_console import AdminServer
 
 
 @pytest.mark.parametrize('selection', ['default', 'explicit', 'environment', 'existing'])
 def test_console_initializes_selected_config_before_serving(tmp_path, monkeypatch, selection):
-    from riverfahrplan import admin_console
+    from flussdiagramme import admin_console
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
+    monkeypatch.delenv('FLUSSDIAGRAMME_CONFIG', raising=False)
     output = tmp_path / 'dist-dach'
     path = tmp_path / 'config/build.local.conf'
     extra = []
@@ -26,7 +26,7 @@ def test_console_initializes_selected_config_before_serving(tmp_path, monkeypatc
         extra = ['--config', str(path)]
     elif selection == 'environment':
         path = tmp_path / 'private/environment.conf'
-        monkeypatch.setenv('RIVERFAHRPLAN_CONFIG', str(path))
+        monkeypatch.setenv('FLUSSDIAGRAMME_CONFIG', str(path))
     elif selection == 'existing':
         path.parent.mkdir()
         path.write_text('# Bestehende Konfiguration bleibt erhalten\nBUILD_OUTPUT=dist-custom\n')
@@ -169,7 +169,7 @@ def test_dynamic_fields_are_preserved_and_overrides_replace_one_managed_block(tm
     assert path.read_text().startswith(original) and not marker.exists()
     assert Path(saved['backup']).read_text()==original
     saved=editor.save(saved['revision'],{'BUILD_JOBS':'3'})
-    assert path.read_text().count('# BEGIN RIVERFAHRPLAN ADMIN SETTINGS')==1
+    assert path.read_text().count('# BEGIN FLUSSDIAGRAMME ADMIN SETTINGS')==1
     assert 'BUILD_JOBS=2\n' not in path.read_text()
     assert not marker.exists()
     fields={f['key']:f for f in saved['fields']}
@@ -183,7 +183,7 @@ def test_dynamic_fields_are_preserved_and_overrides_replace_one_managed_block(tm
 
 
 def test_marker_text_in_a_heredoc_is_not_replaced(tmp_path):
-    source="cat <<'# END RIVERFAHRPLAN ADMIN SETTINGS'\n# BEGIN RIVERFAHRPLAN ADMIN SETTINGS\nBUILD_JOBS=99\n# END RIVERFAHRPLAN ADMIN SETTINGS\n"
+    source="cat <<'# END FLUSSDIAGRAMME ADMIN SETTINGS'\n# BEGIN FLUSSDIAGRAMME ADMIN SETTINGS\nBUILD_JOBS=99\n# END FLUSSDIAGRAMME ADMIN SETTINGS\n"
     path=tmp_path/'local.conf'; path.write_text(source)
     editor=ConfigEditor(path,tmp_path/'dist')
     editor.save(editor.snapshot()['revision'],{'BUILD_JOBS':'2'})
@@ -394,9 +394,9 @@ def test_backup_cleanup_failure_reports_saved_file_with_warning(config, monkeypa
 
 @pytest.mark.parametrize('selection', ['default', 'explicit', 'environment'])
 def test_console_uses_configured_output_when_flag_omitted(tmp_path, monkeypatch, selection):
-    from riverfahrplan import admin_console
+    from flussdiagramme import admin_console
 
-    monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
+    monkeypatch.delenv('FLUSSDIAGRAMME_CONFIG', raising=False)
     root = tmp_path / 'checkout'
     config_path = root / 'config/build.local.conf'
     args = ['--project-root', str(root), '--no-browser']
@@ -405,7 +405,7 @@ def test_console_uses_configured_output_when_flag_omitted(tmp_path, monkeypatch,
         args += ['--config', str(config_path)]
     elif selection == 'environment':
         config_path = tmp_path / 'environment.conf'
-        monkeypatch.setenv('RIVERFAHRPLAN_CONFIG', str(config_path))
+        monkeypatch.setenv('FLUSSDIAGRAMME_CONFIG', str(config_path))
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text("BUILD_OUTPUT='dist configured'\n", encoding='utf-8')
 
@@ -420,10 +420,10 @@ def test_console_uses_configured_output_when_flag_omitted(tmp_path, monkeypatch,
 
 
 def test_console_requests_explicit_output_for_dynamic_config(tmp_path, monkeypatch, capsys):
-    from riverfahrplan import admin_console
+    from flussdiagramme import admin_console
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
+    monkeypatch.delenv('FLUSSDIAGRAMME_CONFIG', raising=False)
     Path('config').mkdir()
     Path('config/build.local.conf').write_text('BUILD_OUTPUT="$(touch executed; echo dist-dach)"\n')
     with pytest.raises(SystemExit) as exc:

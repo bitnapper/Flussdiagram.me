@@ -1,5 +1,5 @@
 import json
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.osm import OsmDataset
 
 def way_only_dataset():
     dataset = OsmDataset()

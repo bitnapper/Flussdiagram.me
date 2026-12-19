@@ -1,9 +1,9 @@
 """Compact publication transfer keeps model, topology facts and owner handles."""
 from copy import deepcopy
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.native_model import read_retained_native_publication
-from riverfahrplan.publication_graph import decode, PublicationGraph
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.native_model import read_retained_native_publication
+from flussdiagramme.publication_graph import decode, PublicationGraph
 import native_test_api as qa
 from test_graph_rust import worker, reference
 from test_native_regional_batch import prepare, job

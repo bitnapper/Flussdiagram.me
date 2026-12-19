@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-WEB = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+WEB = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
 
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node unavailable')
@@ -35,7 +35,7 @@ function run(overrides) {
       scale(){return {addTo(){}};}
     }
   };
-  vm.runInNewContext(setup, {L,window:{RIVERFAHRPLAN_CONFIG:overrides}});
+  vm.runInNewContext(setup, {L,window:{FLUSSDIAGRAMME_CONFIG:overrides}});
   return {created,loaded,controls,map};
 }
 let result = run({});

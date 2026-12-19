@@ -7,8 +7,8 @@ from pathlib import Path
 import statistics
 import time
 
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay
-from riverfahrplan.worker_session import RustWorkerSession, model_configuration
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay
+from flussdiagramme.worker_session import RustWorkerSession, model_configuration
 
 
 def dataset(groups, inner_nodes=6):

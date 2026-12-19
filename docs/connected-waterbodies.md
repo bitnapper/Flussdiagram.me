@@ -45,14 +45,14 @@ Nach Übernahme der Änderung und Aktualisierung der Installation:
 ```sh
 git pull
 python3 -m pip install -e '.[dev]'
-riverfahrplan-web-assets dist-germany --waterbody-diagrams
+flussdiagramme-web-assets dist-germany --waterbody-diagrams
 ```
 
 Der Aufruf verwendet den Rust-Worker aus `BUILD_RUST_COMMAND` (Umgebungsvariable)
-oder standardmäßig `rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry`.
+oder standardmäßig `rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry`.
 `--rust-command` überschreibt den Pfad.
 
-Dieser Aufruf liest vorhandene Wasserflächen-, Fluss-JSONs und GeoJSONs, erzeugt nur die Kreis-SVGs und aktualisiert Wasserflächendaten, Manifest, Katalog, Web-Index und Website. Es werden keine PBFs geladen und keine Fluss-SVGs neu gerendert. Die Katalogkacheln werden beim Aktualisieren des Webkatalogs ebenfalls abgeglichen. Anschließend den Output wie gewohnt hochladen. `riverfahrplan-web-assets dist-germany` ohne die Option bleibt ein Website-Update ohne Diagrammerzeugung.
+Dieser Aufruf liest vorhandene Wasserflächen-, Fluss-JSONs und GeoJSONs, erzeugt nur die Kreis-SVGs und aktualisiert Wasserflächendaten, Manifest, Katalog, Web-Index und Website. Es werden keine PBFs geladen und keine Fluss-SVGs neu gerendert. Die Katalogkacheln werden beim Aktualisieren des Webkatalogs ebenfalls abgeglichen. Anschließend den Output wie gewohnt hochladen. `flussdiagramme-web-assets dist-germany` ohne die Option bleibt ein Website-Update ohne Diagrammerzeugung.
 
 ## Faktenabgleich stehender Gewässer
 
@@ -64,6 +64,6 @@ Die Website lädt beim Öffnen zusätzlich Inbetriebnahme (`P729`), Entstehung/E
 - Betreiber werden über `operator:wikidata` verglichen; bloße Namensähnlichkeit von `operator` bestätigt keine Identität.
 - `heritage`, `heritage:operator`, `heritage:ref`, `protection_title` und `protect_class` stehen neben P1435. Die verschiedenen Schutzsysteme und die Zugehörigkeit zu einem Schutzgebiet werden nicht automatisch gleichgesetzt.
 
-Diese Erweiterung benötigt keinen neuen Datenbuild. Nach Aktualisierung des Codes reicht `riverfahrplan-web-assets dist-germany` und der gewohnte Upload. Die OSM-Tags stammen weiterhin aus dem bestehenden Build; Änderungen am Mapping benötigen aktualisierte PBF-/Build-Daten.
+Diese Erweiterung benötigt keinen neuen Datenbuild. Nach Aktualisierung des Codes reicht `flussdiagramme-web-assets dist-germany` und der gewohnte Upload. Die OSM-Tags stammen weiterhin aus dem bestehenden Build; Änderungen am Mapping benötigen aktualisierte PBF-/Build-Daten.
 
 Tag-Semantik: [start_date](https://wiki.openstreetmap.org/wiki/Key:start_date), [opening_date](https://wiki.openstreetmap.org/wiki/Key:opening_date), [OSM-Einheiten](https://wiki.openstreetmap.org/wiki/Map_Features/Units). Die Wikidata-Empfehlung zur bevorzugten Relation steht bei [P10689](https://www.wikidata.org/wiki/Property:P10689).

@@ -1,6 +1,6 @@
 # Explicit model backend selection
 
-`riverfahrplan` and `riverfahrplan-regional-build` now accept
+`flussdiagramme` and `flussdiagramme-regional-build` now accept
 `--model-backend python|rust|compare` and `--rust-command PATH`.
 Python remains the default. Rust and compare select all 26 verified hydrology
 boundaries, graph construction, model QA, OSM metadata and river GeoJSON.
@@ -10,9 +10,9 @@ required before any native calculation; errors do not trigger silent fallback.
 Example with the offline reference input:
 
 ```sh
-riverfahrplan QTEST --osm-input tests/fixtures/simple_river.json \
+flussdiagramme QTEST --osm-input tests/fixtures/simple_river.json \
   --model-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Serial and process-pool regional workers receive the same explicit selection.

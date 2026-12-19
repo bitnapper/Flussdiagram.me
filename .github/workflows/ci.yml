@@ -26,10 +26,10 @@ jobs:
         if: matrix.python-version == '3.12'
         run: bash scripts/smoke-test-wheel.sh
         env:
-          RIVERFAHRPLAN_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+          FLUSSDIAGRAMME_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
       - run: python -m pytest -q
         env:
-          RIVERFAHRPLAN_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+          FLUSSDIAGRAMME_TEST_RUST_COMMAND: ${{ github.workspace }}/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -43,10 +43,10 @@ jobs:
           cache: pip
       - run: python -m pip install -e '.[dev]'
       - run: |
-          riverfahrplan --help
-          riverfahrplan-manifest --help
-          riverfahrplan-catalogue --help
-          riverfahrplan-regional-build --help
+          flussdiagramme --help
+          flussdiagramme-manifest --help
+          flussdiagramme-catalogue --help
+          flussdiagramme-regional-build --help
       # Functional tests run above with Rust on every supported Python version.
       # This job checks packaging and CLI help without a Rust installation.
       - run: bash scripts/smoke-test-wheel.sh

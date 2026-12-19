@@ -6,9 +6,9 @@ from pathlib import Path
 import random
 import subprocess
 import pytest
-from riverfahrplan import structure_relations
-from riverfahrplan.model import RiverEvent, RiverPassage
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme import structure_relations
+from flussdiagramme.model import RiverEvent, RiverPassage
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 spec = importlib.util.spec_from_file_location('structure_fixtures', Path(__file__).with_name('test_graph_rust.py'))
 fixtures = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixtures)

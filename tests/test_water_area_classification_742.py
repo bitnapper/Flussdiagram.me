@@ -2,10 +2,10 @@
 import json
 import os
 import pytest
-from riverfahrplan.connected_waterbodies_rust import prepare
+from flussdiagramme.connected_waterbodies_rust import prepare
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_fish_pass_areas import dataset
 
 def area_dataset(kind, relation=False, location='middle'):
@@ -25,7 +25,7 @@ def test_canal_surface_never_becomes_a_standing_water_model(location, relation):
     assert not any(event.kind in {'waterbody', 'fish_pass'} for event in model.events)
     assert not any(event.kind in {'waterbody', 'fish_pass'}
                    for branch in model.branches for event in branch.side_events)
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if worker:
         with RustWorkerSession(worker) as session:
             session.import_dataset('data', data)

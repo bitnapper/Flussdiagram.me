@@ -214,7 +214,7 @@ beim Build das externe OSS-Werkzeug `osmium-tool`, streamt dessen OSM-XML-Ausgab
 und lässt Hydrologie und Renderer unverändert. Im Browser und auf dem Webserver
 wird `osmium` nicht benötigt.
 
-`riverfahrplan-regional-build` uses a broader PBF filter than the Catalogue-only
+`flussdiagramme-regional-build` uses a broader PBF filter than the Catalogue-only
 command. A `RegionalDatasetIndex` is constructed once and creates a bounded
 per-waterway dataset resembling the current Overpass acquisition: main ways, three
 connected-waterway hops, relation identity, complete side-channel relations,

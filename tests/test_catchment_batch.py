@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import pytest
 from shapely.geometry import box, mapping
-from riverfahrplan import catchment_batch as batch, catchments, wikidata_gkz as g
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme import catchment_batch as batch, catchments, wikidata_gkz as g
+from flussdiagramme.resources import default_web_dir
 
 def dataset():
     source={**catchments.SOURCE,'retrieved':date.today().isoformat()}
@@ -185,7 +185,7 @@ def test_wikidata_cli_consumes_audit_without_imported_polygons(tmp_path,monkeypa
     monkeypatch.setattr('sys.argv',['export','--output',str(output),'--audit',str(output/'catchments-report.json'),'--review',str(review),'--quickstatements',str(qs)])
     monkeypatch.setattr(g,'fetch_entities',lambda ids:{'Q1':{'id':'Q1','claims':{}}})
     monkeypatch.setattr(g,'fetch_code_owners',lambda codes:{})
-    monkeypatch.setattr('riverfahrplan.wikidata_relations.fetch_owners',lambda ids:{})
+    monkeypatch.setattr('flussdiagramme.wikidata_relations.fetch_owners',lambda ids:{})
     def unexpected_network(*args, **kwargs):
         pytest.fail('unexpected real network call in offline audit export test')
     monkeypatch.setattr('requests.sessions.Session.request', unexpected_network)
@@ -293,7 +293,7 @@ def test_spatial_review_reports_candidates_without_publishing(tmp_path, monkeypa
     assert not (output / 'catchments-index.json').exists()
     assert not (output / 'catchments').exists()
 
-    from riverfahrplan.admin_reports import AdminProject
+    from flussdiagramme.admin_reports import AdminProject
     project = AdminProject(output)
     records = {row['identity']: row for row in project.filtered({'status': 'problems'})}
     assert records['Q1']['source'] == 'Einzugsgebiete · Räumlicher Prüfvorschlag (amtlicher Name fehlt)'

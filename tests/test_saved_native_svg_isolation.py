@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import pytest
-from riverfahrplan.model import RiverModel
+from flussdiagramme.model import RiverModel
 from native_test_api import render_svg
 from test_graph_rust import worker
 
@@ -23,12 +23,12 @@ import importlib.abc
 import sys
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        forbidden = ('networkx', 'riverfahrplan.svg_renderer', 'riverfahrplan.pipeline',
-                     'riverfahrplan.graph', 'riverfahrplan.hydrology')
+        forbidden = ('networkx', 'flussdiagramme.svg_renderer', 'flussdiagramme.pipeline',
+                     'flussdiagramme.graph', 'flussdiagramme.hydrology')
         if any(fullname == n or fullname.startswith(n + '.') for n in forbidden):
             raise AssertionError('reference import: ' + fullname)
 sys.meta_path.insert(0, Guard())
-from riverfahrplan.cli import main
+from flussdiagramme.cli import main
 raise SystemExit(main())
 '''
     env = os.environ.copy()

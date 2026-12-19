@@ -188,7 +188,7 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
         if entry
             .file_name()
             .to_string_lossy()
-            .starts_with(".riverfahrplan-build-")
+            .starts_with(".flussdiagramme-build-")
         {
             directory(&entry.path())?;
             fs::remove_dir_all(entry.path()).map_err(|e| e.to_string())?;

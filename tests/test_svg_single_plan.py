@@ -1,10 +1,10 @@
 """A complete native SVG uses one plan, with both validation boundaries intact."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_document_rust as native
+from flussdiagramme import river_document_rust as native
 import native_test_api as svg
-from riverfahrplan import river_render_plan_rust as planning
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import river_render_plan_rust as planning
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker
 from test_river_document_rust import complete_model
 

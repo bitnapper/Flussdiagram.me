@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def test_search_matches_compact_index_names_qids_and_lawa():
-    module = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web/river-ids.js'
+    module = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web/river-ids.js'
     subprocess.run(['node', '-e', r'''
 const assert=require('node:assert/strict');
 const ids=require(process.argv[1]);
@@ -45,7 +45,7 @@ assert.equal(entries[0].wikidata_id,'Q701512'); // indexing does not mutate entr
 
 
 def test_overview_search_is_global_bounded_and_clears_to_map_list():
-    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    web = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
     subprocess.run(['node', '-e', r'''
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const ids=require(process.argv[1]);
@@ -97,7 +97,7 @@ assert.match(hint.textContent,/0 Treffer/);
 
 
 def test_return_to_overview_focuses_original_result_or_search():
-    app = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web/app.js'
+    app = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web/app.js'
     subprocess.run(['node', '-e', r'''
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -2,11 +2,11 @@ import json
 import subprocess
 from pathlib import Path
 
-from riverfahrplan.web_assets import build_object_index
+from flussdiagramme.web_assets import build_object_index
 
 
 def test_map_and_object_permalink_contract():
-    module = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web/river-ids.js'
+    module = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web/river-ids.js'
     subprocess.run(['node', '-e', '''
 const assert = require('node:assert/strict');
 const ids = require(process.argv[1]);

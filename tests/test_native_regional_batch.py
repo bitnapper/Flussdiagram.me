@@ -2,9 +2,9 @@
 from copy import deepcopy
 import json
 import pytest
-from riverfahrplan.native_model import _restore, native_model_result
-from riverfahrplan.worker_session import RustWorkerSession, model_configuration
-from riverfahrplan.native_batch import main
+from flussdiagramme.native_model import _restore, native_model_result
+from flussdiagramme.worker_session import RustWorkerSession, model_configuration
+from flussdiagramme.native_batch import main
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_native_regional_driver import data
 STAGES = ('start','features','connections','transfers','side_networks','branches','finalize')

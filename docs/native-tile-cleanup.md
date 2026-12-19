@@ -37,7 +37,7 @@ Im Projektverzeichnis, nach Installation der Python-Abhängigkeiten:
 python scripts/check-native-tile-cleanup.py run \
   --catalogue dist-harz/catalogue.geojson \
   --manifest dist-harz/manifest.json \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --output-root . \
   --output-root /tmp \
   --report tile-cleanup.json

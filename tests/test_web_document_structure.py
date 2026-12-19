@@ -26,7 +26,7 @@ class Document(HTMLParser):
 
 
 def test_initial_document_has_one_nonempty_top_heading_and_named_diagram_region():
-    source=Path(__file__).parents[1]/'src/riverfahrplan/resources/web/index.html'
+    source=Path(__file__).parents[1]/'src/flussdiagramme/resources/web/index.html'
     document=Document(source.read_text())
     assert sum(level==1 for level,_ in document.headings)==1
     assert all(label.strip() for _,label in document.headings)
@@ -39,7 +39,7 @@ def test_initial_document_has_one_nonempty_top_heading_and_named_diagram_region(
 
 
 def test_river_jumps_use_existing_targets_and_scroll_only_the_active_container():
-    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    web = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
     document = Document((web / 'index.html').read_text())
     assert [a['data-jump'] for tag, a, _ in document.elements if tag == 'button' and 'data-jump' in a] == [
         'source', 'mouth', 'data',
@@ -125,7 +125,7 @@ assert.deepEqual(calls.pop(), ["page", 4460]);
 
 
 def test_river_legend_uses_only_symbols_present_in_the_loaded_diagram():
-    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    web = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
     document = Document((web / 'index.html').read_text())
     button = next(attrs for _, attrs, _ in document.elements if attrs.get('id') == 'legend-button')
     assert button['aria-controls'] == 'river-legend' and button['aria-expanded'] == 'false'

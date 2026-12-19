@@ -2,7 +2,7 @@
 from dataclasses import asdict
 import random
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 
 class LinearMainPathCandidates:
     """The previous full-path candidate enumeration, before spatial filtering."""

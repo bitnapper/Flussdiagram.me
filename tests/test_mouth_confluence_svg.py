@@ -1,4 +1,4 @@
-from riverfahrplan.model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
+from flussdiagramme.model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
 from native_test_api import render_svg
 
 def mouth_model(incoming_role="destination"):

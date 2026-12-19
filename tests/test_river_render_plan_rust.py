@@ -5,10 +5,10 @@ import random
 import sys
 import pytest
 import native_test_api as svg
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.model import RiverModel, RiverEvent, RiverBranch, RiverPassage, MouthReceiver, SourceBranch
+from flussdiagramme.model import RiverModel, RiverEvent, RiverBranch, RiverPassage, MouthReceiver, SourceBranch
 from test_graph_rust import worker, reference
 
 def options(**overrides):

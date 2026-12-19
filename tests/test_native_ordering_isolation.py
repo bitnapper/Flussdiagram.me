@@ -14,8 +14,8 @@ class Guard(importlib.abc.MetaPathFinder):
         if fullname == 'networkx' or fullname.startswith('networkx.'):
             raise AssertionError('reference implementation imported: ' + fullname)
 sys.meta_path.insert(0, Guard())
-from riverfahrplan.native_configuration import STAGES, model_configuration
-from riverfahrplan.native_contracts import ID_ORDER_CONTRACT
+from flussdiagramme.native_configuration import STAGES, model_configuration
+from flussdiagramme.native_contracts import ID_ORDER_CONTRACT
 for stage in STAGES:
     config = model_configuration(stage, river_id='QTEST')
     if 'ordering' in config:

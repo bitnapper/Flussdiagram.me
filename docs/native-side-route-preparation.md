@@ -29,7 +29,7 @@ From the repository root, using the project's Python environment:
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 PYTHONPATH=src python scripts/benchmark-side-route-preparation.py \
-  --worker rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --worker rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --groups 1 16 64 128 --repeats 5 --output side-route-benchmark.json
 ```
 

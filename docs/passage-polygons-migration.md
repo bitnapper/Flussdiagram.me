@@ -39,7 +39,7 @@ python3 scripts/check-graph-reference.py \
   --events-backend compare --projection-backend compare \
   --crossings-backend compare --structure-backend compare \
   --dam-backend compare --passages-backend compare --polygons-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Referenzen dürfen weiterhin nur mit Python aufgezeichnet werden. Lokale Abnahme am 12.10.2026: 1.730 Python-Tests einschließlich 130 neuer Tests, 15 Rust-Tests, rustfmt, Clippy mit Warnungen als Fehler und Wheel-Installation erfolgreich. Acht eingefrorene vollständige Modelle bleiben in jeweils drei nativen und Vergleichsläufen unverändert. Die neue Testsuite prüft 35 Geometriefälle in Rust und im Vergleichsmodus, 100 variierte Flächenlayouts, defekte Anfragen/Antworten und strikte Runtimefehler. Vier tatsächlich kodierte PBFs prüfen geschlossene Flächen, Inseln, geteilte Ringe und Durchfluss ausschließlich zwischen Pfadknoten. Gesperrte Python-Polygonisierung, Polygonkonstruktion und Schnittfunktionen belegen die native Ausführung, auch für den vollständigen gemischten Durchflussdetektor.

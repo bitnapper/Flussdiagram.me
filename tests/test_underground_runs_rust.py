@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import networkx as nx
 import pytest
 import native_test_api as hydrology
-from riverfahrplan.model import RiverBranch
-from riverfahrplan.osm import OsmDataset,OsmWay
+from flussdiagramme.model import RiverBranch
+from flussdiagramme.osm import OsmDataset,OsmWay
 from test_passage_nodes_rust import fixtures
 from test_terminal_connections import dataset as full_dataset
 worker,osmium,reference=fixtures.worker,fixtures.osmium,fixtures.reference

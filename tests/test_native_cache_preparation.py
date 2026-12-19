@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import json
 import random
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_native_regional_driver import data, boundary, artifacts
 

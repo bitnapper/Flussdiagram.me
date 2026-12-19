@@ -1,5 +1,5 @@
-from riverfahrplan.resources import default_web_dir
-from riverfahrplan.web_assets import FONT_ASSETS, copy_web_assets
+from flussdiagramme.resources import default_web_dir
+from flussdiagramme.web_assets import FONT_ASSETS, copy_web_assets
 
 
 def test_active_web_fonts_are_local_and_content_versioned(tmp_path):

@@ -3,8 +3,8 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import native_model, native_publication
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import native_model, native_publication
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures
 from test_native_regional_driver import data, boundary
 

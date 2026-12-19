@@ -6,7 +6,7 @@ from pathlib import Path
 import random
 import subprocess
 import pytest
-from riverfahrplan.model import RiverEvent, RiverPassage
+from flussdiagramme.model import RiverEvent, RiverPassage
 spec = importlib.util.spec_from_file_location(
     "dam_graph_fixtures", Path(__file__).with_name("test_graph_rust.py"))
 fixtures = importlib.util.module_from_spec(spec)

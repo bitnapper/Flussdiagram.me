@@ -1,9 +1,9 @@
 """Native source and mouth geometric SVG fragments."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverModel, RiverBranch, MouthReceiver, SourceBranch, RiverPassage
+from flussdiagramme.model import RiverModel, RiverBranch, MouthReceiver, SourceBranch, RiverPassage
 from test_graph_rust import worker, reference
 from test_metro_render_plan_rust import fixture_model
 from test_river_render_plan_rust import options

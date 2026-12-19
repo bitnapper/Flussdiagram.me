@@ -8,7 +8,7 @@ import pytest
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node unavailable')
 def test_legacy_relation_and_way_links_also_follow_current_wikidata_identity():
-    module = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web/river-ids.js'
+    module = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web/river-ids.js'
     subprocess.run(['node', '-e', '''
 const assert = require('node:assert/strict');
 const ids = require(process.argv[1]);

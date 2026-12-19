@@ -3,8 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import web_assets as web, object_publication_rust as native
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import web_assets as web, object_publication_rust as native
+from flussdiagramme.worker_session import RustWorkerSession
 from test_object_index_rust import CASES, models, published, worker
 
 def test_one_job_avoids_python_model_reads_and_reference_writers(worker, monkeypatch, tmp_path):
@@ -94,11 +94,11 @@ def test_native_contract_failure_adopts_nothing(failure, worker, monkeypatch, tm
     monkeypatch.setattr(native, '_run', broken)
     with RustWorkerSession(worker) as command:
         with pytest.raises(ValueError): web.build_object_index(root, entries, backend='rust', rust_command=command)
-    assert published(root) == before and not list(root.rglob('.riverfahrplan-*'))
+    assert published(root) == before and not list(root.rglob('.flussdiagramme-*'))
 
 def test_late_model_failure_preserves_prior_generation(worker, tmp_path):
     entries = models(tmp_path, [{'node_id': i+1} for i in range(67)])
     web.build_object_index(tmp_path, entries); before = published(tmp_path)
     (tmp_path / '66.json').write_text('{')
     with pytest.raises(ValueError): web.build_object_index(tmp_path, entries, backend='rust', rust_command=worker)
-    assert published(tmp_path) == before and not list(tmp_path.rglob('.riverfahrplan-*'))
+    assert published(tmp_path) == before and not list(tmp_path.rglob('.flussdiagramme-*'))

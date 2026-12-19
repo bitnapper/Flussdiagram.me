@@ -15,7 +15,7 @@ def sandbox(tmp_path, script):
     shutil.copyfile(ROOT / script, repo / script)
     shutil.copyfile(ROOT / "scripts/notify-job.sh", repo / "scripts/notify-job.sh")
     shutil.copyfile(ROOT / "scripts/project-config.sh", repo / "scripts/project-config.sh")
-    progress = Path("src/riverfahrplan/console_progress.py")
+    progress = Path("src/flussdiagramme/console_progress.py")
     (repo / progress).parent.mkdir(parents=True)
     shutil.copyfile(ROOT / progress, repo / progress)
     shutil.copyfile(ROOT / "Makefile", repo / "Makefile")
@@ -122,7 +122,7 @@ print('200', end='')
 
 def test_build_resume_is_explicit_and_summary_is_reported(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, "scripts/build.sh")
-    fake_command(bin_dir, "riverfahrplan-regional-build", '''import json,os,sys
+    fake_command(bin_dir, "flussdiagramme-regional-build", '''import json,os,sys
 from pathlib import Path
 Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
 output = Path(sys.argv[max(i for i,a in enumerate(sys.argv) if a == '--output')+1])
@@ -238,7 +238,7 @@ def test_build_cleanup_removes_stale_and_hidden_files_only_in_output(tmp_path):
     (output / 'build-report.json').write_text('{}')
     (output / '.render-state.json').write_text('old')
     (repo / 'keep.txt').write_text('keep')
-    fake_command(bin_dir, 'riverfahrplan-regional-build', "import json,os\nfrom pathlib import Path\np=Path('dist-custom')\nassert list(p.iterdir()) == []\nPath(os.environ['COMMAND_LOG']).write_text('started')\n(p / 'build-report.json').write_text('{\"summary\":{\"rendered_rivers\":0,\"requested_rivers\":0,\"failed_rivers\":0}}')\n")
+    fake_command(bin_dir, 'flussdiagramme-regional-build', "import json,os\nfrom pathlib import Path\np=Path('dist-custom')\nassert list(p.iterdir()) == []\nPath(os.environ['COMMAND_LOG']).write_text('started')\n(p / 'build-report.json').write_text('{\"summary\":{\"rendered_rivers\":0,\"requested_rivers\":0,\"failed_rivers\":0}}')\n")
     result = run(repo, 'scripts/build.sh', env, '--output=dist-custom')
     assert result.returncode == 0, result.stdout + result.stderr
     assert (repo / 'keep.txt').read_text() == 'keep'
@@ -250,7 +250,7 @@ def test_build_cleanup_preserves_resume_and_incremental_artifacts(tmp_path):
     output = repo / 'dist-germany'
     output.mkdir()
     (output / 'old.txt').write_text('keep')
-    fake_command(bin_dir, 'riverfahrplan-regional-build', "from pathlib import Path\nimport json,time\nassert Path('dist-germany/old.txt').read_text() == 'keep'\nPath('dist-germany/build-report.json').write_text(json.dumps({'stamp':time.time_ns(),'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))\n")
+    fake_command(bin_dir, 'flussdiagramme-regional-build', "from pathlib import Path\nimport json,time\nassert Path('dist-germany/old.txt').read_text() == 'keep'\nPath('dist-germany/build-report.json').write_text(json.dumps({'stamp':time.time_ns(),'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))\n")
     for flag in ['--resume', '--incremental']:
         result = run(repo, 'scripts/build.sh', env, flag)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -264,7 +264,7 @@ def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):
     (repo / 'dist-link').symlink_to(outside, target_is_directory=True)
     (repo / 'dist-unknown').mkdir()
     (repo / 'dist-unknown/precious').write_text('keep')
-    fake_command(bin_dir, 'riverfahrplan-regional-build', 'raise RuntimeError("must not start")\n')
+    fake_command(bin_dir, 'flussdiagramme-regional-build', 'raise RuntimeError("must not start")\n')
     for target in ['.', '/', str(outside), 'dist-link', 'dist-link/', 'dist-unknown']:
         result = run(repo, 'scripts/build.sh', env, '--output', target)
         assert result.returncode == 2, (target, result.stdout, result.stderr)
@@ -338,7 +338,7 @@ def test_missing_configured_pbf_preserves_existing_build(tmp_path):
     output = repo / 'dist-germany'
     output.mkdir()
     (output / 'build-report.json').write_text('keep')
-    fake_command(bin_dir, 'riverfahrplan-regional-build', 'raise AssertionError("must not run")\n')
+    fake_command(bin_dir, 'flussdiagramme-regional-build', 'raise AssertionError("must not run")\n')
     result = run(repo, 'scripts/build.sh', env)
     assert result.returncode == 2
     assert 'PBF fehlt' in result.stderr
@@ -352,7 +352,7 @@ def test_make_build_inputs_match_update_selection_and_incremental_flag(tmp_path)
     with (repo/'config/build.local.conf').open('a') as stream:stream.write(f'BUILD_RUST_COMMAND={repo/"worker"}\nBUILD_RUNTIME_CONFIG={repo/"runtime.json"}\n')
     for region in ['france', 'denmark']:
         (repo / f'var/pbf/{region}-latest.osm.pbf').write_bytes(b'fixture')
-    fake_command(bin_dir, 'riverfahrplan-regional-build', '''import json,os,sys
+    fake_command(bin_dir, 'flussdiagramme-regional-build', '''import json,os,sys
 from pathlib import Path
 args=sys.argv[1:]
 Path(os.environ['COMMAND_LOG']).write_text(json.dumps(args))
@@ -374,7 +374,7 @@ output=Path(args[args.index('--output')+1]);output.mkdir(exist_ok=True)
 
 def test_explicit_build_inputs_do_not_add_configured_germany(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
-    fake_command(bin_dir, 'riverfahrplan-regional-build', '''import json,os,sys
+    fake_command(bin_dir, 'flussdiagramme-regional-build', '''import json,os,sys
 from pathlib import Path
 Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
 Path('dist-germany').mkdir(exist_ok=True)
@@ -393,7 +393,7 @@ def test_make_upload_uses_configured_output_without_build_or_update(tmp_path):
     (repo / 'config/build.local.conf').write_text("BUILD_OUTPUT='dist-europe'\nBUILD_ENGINE=rust\nBUILD_CATCHMENTS=none\n")
     (repo / 'dist-europe/site/rivers').mkdir(parents=True)
     (repo / 'dist-europe/site/web-index.json').write_text('{}')
-    for name in ['curl', 'riverfahrplan-regional-build']:
+    for name in ['curl', 'flussdiagramme-regional-build']:
         fake_command(bin_dir, name, 'raise AssertionError("must not run")\n')
     fake_command(bin_dir, 'rsync', "import json,os,sys\nfrom pathlib import Path\nPath(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))\n")
     result = subprocess.run(['make', 'upload', 'ARGS=--dry-run'], cwd=repo, env=env,

@@ -46,7 +46,7 @@ Bei `BUILD_CATCHMENTS=nlwkn` erscheint die gesamte Abschlussübersicht einschlie
 optionaler Statistik **nach dem GKZ-Import**. Native Laufzeit, GKZ-Laufzeit und
 Gesamtdauer bleiben getrennt erkennbar, auch ohne `--stats`. Dazu übergibt der
 CLI-Adapter dem Wrapper ausschließlich den kleinen formatierten Abschlusstext
-über eine private temporäre Datei (`RIVERFAHRPLAN_BUILD_SUMMARY`); der große
+über eine private temporäre Datei (`FLUSSDIAGRAMME_BUILD_SUMMARY`); der große
 Build-Report wird dafür nicht erneut geladen. Ohne GKZ-Nachlauf erscheint die
 Übersicht direkt nach dem nativen Build.
 
@@ -68,7 +68,7 @@ oder ANSI-Sequenzen. Wiederholte Zähler erscheinen dann höchstens einmal pro
 Minute; der erste und ein gemeldeter vollständiger Zähler bleiben sichtbar.
 `-v` behält jede Fortschrittszeile bei. `--quiet` unterdrückt auch laufende
 GKZ-Meldungen, während Abschluss und Fehlerstatus erhalten bleiben. Der direkte
-Aufruf von `riverfahrplan-catchments` unterstützt dieselben Ausgabemodi.
+Aufruf von `flussdiagramme-catchments` unterstützt dieselben Ausgabemodi.
 
 Die Darstellung nutzt vorhandene Reports und Zeitmessungen. Die Top-10-Auswahl
 hält nur zehn zusätzliche Kandidaten; es werden keine Geometrien kopiert und

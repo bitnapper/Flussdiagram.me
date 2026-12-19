@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from riverfahrplan.admin_jobs import JobManager
+from flussdiagramme.admin_jobs import JobManager
 from test_admin_console import project, wait_for
 
 

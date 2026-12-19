@@ -3,7 +3,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium
 from test_connected_waterbodies_rust import data, CASES
 from test_compact_python_region import export

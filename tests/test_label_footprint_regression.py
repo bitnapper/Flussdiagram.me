@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as ET
 import pytest
-from riverfahrplan.model import RiverModel, RiverEvent, RiverBranch
+from flussdiagramme.model import RiverModel, RiverEvent, RiverBranch
 from native_test_api import _build_render_plan, SVG_LAYOUT_PRESETS, render_svg
 
 def make_model():

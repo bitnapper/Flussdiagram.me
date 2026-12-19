@@ -3,8 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import web_assets as web, seo_html_rust as native
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import web_assets as web, seo_html_rust as native
+from flussdiagramme.worker_session import RustWorkerSession
 from test_catalogue_tiles_rust import worker
 VERSIONS = {'app.css': 'abc&"<>', 'favicon.svg': 'xyz&"<>'}
 SPECIAL = "A & <B> '\" ,: </script>\u2028\u2029\x00\t\n\r\b\f 🦖"
@@ -101,7 +101,7 @@ def test_bad_reply_preserves_html_generation(failure,worker,tmp_path,monkeypatch
     monkeypatch.setattr(native,'_run',corrupted)
     with pytest.raises(ValueError):web.build_seo_files(tmp_path,VERSIONS,html_backend='rust',rust_command=worker)
     assert published(tmp_path)==before
-    assert not list(tmp_path.rglob('.riverfahrplan-*'))
+    assert not list(tmp_path.rglob('.flussdiagramme-*'))
 
 @pytest.mark.parametrize('failure',['schema','relative_root','relative_stage','nonempty','template_count','template_order',
     'template_path','template_hash','template_size','template_mtime','unknown','id','relative_url','length','wikidata_url','quota','input_limit'])
@@ -129,7 +129,7 @@ def test_native_request_errors_clean_stage(failure,worker,tmp_path,monkeypatch):
     monkeypatch.setattr(native,'_run',invalid)
     with pytest.raises(ValueError):web.build_seo_files(tmp_path,VERSIONS,html_backend='rust',rust_command=worker)
     assert published(tmp_path)==before
-    assert not list(tmp_path.rglob('.riverfahrplan-*'))
+    assert not list(tmp_path.rglob('.flussdiagramme-*'))
 
 @pytest.mark.parametrize('kind',['template','directory'])
 def test_output_symlinks_rejected_before_publication(kind,worker,tmp_path):

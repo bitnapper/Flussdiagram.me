@@ -39,15 +39,15 @@ def main():
     assert pbf.stat().st_size == previous['input']['bytes'] and digest(pbf.read_bytes()) == previous['input']['sha256']
     install = work/'installed'
     subprocess.run(['sh', str(ROOT/'scripts/install-native-runtime.sh'), str(install), str(source_worker)], check=True)
-    worker = install/'bin/riverfahrplan-catalogue-geometry'; worker_sha = digest(worker.read_bytes())
+    worker = install/'bin/flussdiagramme-catalogue-geometry'; worker_sha = digest(worker.read_bytes())
     assert worker_sha == digest(source_worker.read_bytes())
     osmium_sha = digest(osmium.read_bytes())
     spec = importlib.util.spec_from_file_location('native_acceptance_reference', ROOT/'scripts/prepare-native-river-build.py')
     prepare = importlib.util.module_from_spec(spec); spec.loader.exec_module(prepare)
     identities = previous['selection']['river_ids']; output = work/'output'
-    assets = install/'share/riverfahrplan/web'
+    assets = install/'share/flussdiagramme/web'
     if args.website:
-        shutil.copytree(ROOT/'src/riverfahrplan/resources/web', assets)
+        shutil.copytree(ROOT/'src/flussdiagramme/resources/web', assets)
     expected_plan = prepare.plan([pbf], identities, output, osmium_command=str(osmium), areas=True, waterbodies=True, publication=True, website=args.website, web_assets=assets if args.website else None)
     if expected_plan.get('website') is None: expected_plan.pop('website', None)
     reference_name = 'native-website-finalization-20261020.json' if args.website else 'native-global-publication-20261020.json'

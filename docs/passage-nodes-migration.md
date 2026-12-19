@@ -82,7 +82,7 @@ python3 scripts/check-graph-reference.py \
   --events-backend compare --projection-backend compare \
   --crossings-backend compare --structure-backend compare \
   --dam-backend compare --passages-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Referenzen dürfen nur mit Python aufgezeichnet werden. Die Tests decken

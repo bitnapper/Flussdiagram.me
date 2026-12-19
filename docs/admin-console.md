@@ -5,7 +5,7 @@ Sie benötigt keinen neuen PBF-Build, keinen Frontend-Build und keinen zusätzli
 Serverdienst. Nach Aktualisierung der Python-Installation starten:
 
 ```sh
-riverfahrplan-admin
+flussdiagramme-admin
 ```
 
 Die Konsole öffnet `http://127.0.0.1:8765/` im Browser und bleibt im Terminal aktiv.
@@ -14,7 +14,7 @@ Die Konsole öffnet `http://127.0.0.1:8765/` im Browser und bleibt im Terminal a
 Native Builds mit `site/manifest.json` und ältere Builds mit `manifest.json`
 werden unterstützt. Ohne `--output` öffnet die Konsole den in `BUILD_OUTPUT`
 eingestellten Ordner relativ zum Projekt-Checkout. Die Einstellungen stammen
-aus `--config`, `RIVERFAHRPLAN_CONFIG` oder der lokalen
+aus `--config`, `FLUSSDIAGRAMME_CONFIG` oder der lokalen
 `config/build.local.conf`.
 Ein explizites `--output dist-dach` hat Vorrang. Gib dabei den Buildordner
 oberhalb von `site/` an.
@@ -52,7 +52,7 @@ Diagramme bleiben auch ohne Hintergrundkarte nutzbar.
 Zusätzliche Berichte beim Start angeben, beliebig wiederholbar:
 
 ```sh
-riverfahrplan-admin --output dist-dach \
+flussdiagramme-admin --output dist-dach \
   --report gkz-review.csv \
   --report gewaesser-review.json
 ```
@@ -82,8 +82,8 @@ Beide Renderpfade verwenden standardmäßig den nativen Rust-Renderer. Falls der
 nicht über die normale CLI-Suche erreichbar ist:
 
 ```sh
-riverfahrplan-admin --output dist-dach \
-  --rust-command "$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
+flussdiagramme-admin --output dist-dach \
+  --rust-command "$PWD/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry"
 ```
 
 Dies ist eine SVG-Neuausgabe des vorhandenen Modells, keine neue OSM-Auswertung.
@@ -91,7 +91,7 @@ Die Integrationstests können beide SVG-Aufträge mit einem echten Rust-Worker
 prüfen. Dazu den Pfad auf das vorhandene Binary setzen:
 
 ```sh
-RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry" \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry" \
   python -m pytest -q tests/test_admin_svg.py tests/test_admin_svg_publish.py
 ```
 
@@ -155,7 +155,7 @@ nach. Das Hochladen erfolgt in JOSM.
 Die Export-CLI unterstützt dafür unabhängig von der Konsole:
 
 ```sh
-riverfahrplan-wikidata-tributaries-export Q701512 --dist dist-dach \
+flussdiagramme-wikidata-tributaries-export Q701512 --dist dist-dach \
   --review oker-review.md --review-json oker-review.json \
   --quickstatements oker.qs
 ```
@@ -309,10 +309,10 @@ Runtime-Konfiguration wie beim regionalen Build starten. Mehrere PBF-Dateien
 werden durch wiederholtes `--pbf-input` angegeben:
 
 ```sh
-riverfahrplan-admin --output dist-dach \
+flussdiagramme-admin --output dist-dach \
   --pbf-input /pfad/dach-latest.osm.pbf \
   --runtime-config /pfad/native-runtime.json \
-  --rust-command /pfad/riverfahrplan-catalogue-geometry
+  --rust-command /pfad/flussdiagramme-catalogue-geometry
 ```
 
 `--osmium-command` wählt gegebenenfalls einen anderen Pfad zu `osmium-tool`.
@@ -406,7 +406,7 @@ Der Reiter **Build-Einstellungen** liest standardmäßig `config/build.local.con
 Projektverzeichnis (`--project-root`, sonst aktuelles Arbeitsverzeichnis).
 Eine bestehende `build.local.conf` aus dem Hauptverzeichnis kann mit
 `mv -n build.local.conf config/build.local.conf` verschoben werden.
-`RIVERFAHRPLAN_CONFIG` wird wie bei den Betriebsskripten als
+`FLUSSDIAGRAMME_CONFIG` wird wie bei den Betriebsskripten als
 Dateiauswahl verwendet; mit `--config /pfad/config/build.local.conf` kann die Datei beim
 Konsolenstart ausdrücklich gewählt werden. Der Browser darf keinen anderen
 Dateipfad zum Schreiben auswählen. Die Konfiguration muss außerhalb des
@@ -541,7 +541,7 @@ dem Projekt-Checkout aufgerufen. Standardmäßig sucht die Konsole im aktuellen
 Arbeitsverzeichnis. Von einem anderen Ort aus das Projektverzeichnis angeben:
 
 ```sh
-riverfahrplan-admin --output /projekt/dist-dach \
+flussdiagramme-admin --output /projekt/dist-dach \
   --project-root /projekt
 ```
 

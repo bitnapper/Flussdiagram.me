@@ -3,8 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import web_assets as web, sitemap_rust as native
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import web_assets as web, sitemap_rust as native
+from flussdiagramme.worker_session import RustWorkerSession
 from test_object_index_rust import worker
 
 def files(root):
@@ -46,7 +46,7 @@ def test_bad_ack_preserves_published_files(failure, worker, tmp_path, monkeypatc
     with pytest.raises(ValueError):
         web._write_sitemaps(tmp_path, ['https://test/abc'], 'https://test/',backend='rust',rust_command=worker)
     assert files(tmp_path) == before
-    assert not list(tmp_path.glob('.riverfahrplan-*'))
+    assert not list(tmp_path.glob('.flussdiagramme-*'))
 
 @pytest.mark.parametrize('case', ['long', 'bytes', 'parts', 'index', 'aggregate'])
 def test_limits_preserve_old_generation(case, worker, tmp_path, monkeypatch):
@@ -62,7 +62,7 @@ def test_limits_preserve_old_generation(case, worker, tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         web._write_sitemaps(tmp_path,urls,'https://test/',backend='rust',rust_command=worker)
     assert files(tmp_path) == {'sitemap.xml':b'previous'}
-    assert not list(tmp_path.glob('.riverfahrplan-*'))
+    assert not list(tmp_path.glob('.flussdiagramme-*'))
 
 def test_native_path_does_not_invoke_reference_writer(worker, tmp_path, monkeypatch):
 

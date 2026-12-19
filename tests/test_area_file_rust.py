@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_areas_rust import worker, data
 
 def model(identity='Q1'):

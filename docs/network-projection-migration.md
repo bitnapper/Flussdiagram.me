@@ -30,7 +30,7 @@ python3 scripts/check-graph-reference.py \
   --check tests/fixtures/graph_reference.json \
   --backend rust --path-backend rust --stem-backend rust \
   --events-backend rust --projection-backend rust \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Alle Backend-Optionen haben den Standard `python`; Referenzen dürfen nur damit aufgezeichnet werden. `tests/test_network_projection_rust.py` prüft acht eingefrorene vollständige Modelle, sechs bestehende echte PBF-Fälle und zwei zusätzliche PBFs mit Luftschächten über direkte beziehungsweise Way-Mitgliedschaft. Weitere Fälle prüfen fehlende Objekte, Mehrfachmitgliedschaft, bereits zugeordnete Nodes, Relationsreihenfolge, allgemeine Merkmalspriorität, Scope-Erweiterung, begrenzte Projektionsanteile, zusammenfallende Geometrie, Nulllängen, Node-ID-Gleichstände, benachbarte Float-Koordinaten und 70 reproduzierbar variierte Geometrien einschließlich großer IDs. Gesperrte Python-Funktionen belegen native Klassifikation und Projektion. Ungültige Anfragen und beschädigte Antworten werden gezielt abgelehnt.

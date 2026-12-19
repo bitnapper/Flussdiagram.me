@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 from xml.etree import ElementTree
-from riverfahrplan.feature_specs import (
+from flussdiagramme.feature_specs import (
     NETWORK_NODE_SCOPE,
     POINT_FEATURES,
     classify_point_feature,
@@ -10,8 +10,8 @@ from riverfahrplan.feature_specs import (
 )
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmNode
-from riverfahrplan.pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
+from flussdiagramme.osm import OsmNode
+from flussdiagramme.pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 EXPECTED_FEATURES = {
     50: "weir",

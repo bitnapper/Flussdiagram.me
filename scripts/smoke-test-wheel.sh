@@ -21,8 +21,9 @@ import sys
 import zipfile
 with zipfile.ZipFile(sys.argv[1]) as wheel:
     names = wheel.namelist()
+    assert not any(name.startswith('riverfahrplan/') for name in names), names
     retired = ('graph', 'graph_rust', 'hydrology', 'regional', 'pipeline', 'svg_renderer', 'waterbody_radial')
-    assert not any('riverfahrplan/'+module+'.py' in names for module in retired), names
+    assert not any('flussdiagramme/'+module+'.py' in names for module in retired), names
     assert not any("share/man/" in name or name.endswith(".1") for name in names), names
     assert not any("LibertinusSerif" in name and name.endswith(".ttf") for name in names), names
 PY
@@ -39,12 +40,12 @@ import subprocess
 from importlib.metadata import distribution
 from importlib.util import find_spec
 
-import riverfahrplan
-from riverfahrplan.cli import make_parser
-from riverfahrplan.query_loader import QueryLoader
-from riverfahrplan.native_configuration import STAGES, model_configuration
-from riverfahrplan.resources import default_query_dir, default_web_dir
-from riverfahrplan.web_assets import copy_web_assets
+import flussdiagramme
+from flussdiagramme.cli import make_parser
+from flussdiagramme.query_loader import QueryLoader
+from flussdiagramme.native_configuration import STAGES, model_configuration
+from flussdiagramme.resources import default_query_dir, default_web_dir
+from flussdiagramme.web_assets import copy_web_assets
 
 assert find_spec('networkx') is None, 'Base wheel must run without NetworkX'
 
@@ -53,12 +54,12 @@ for stage in STAGES:
 
 repository = Path(sys.argv[1]).resolve()
 environment = Path(sys.argv[2]).resolve()
-module_path = Path(riverfahrplan.__file__).resolve()
+module_path = Path(flussdiagramme.__file__).resolve()
 assert not module_path.is_relative_to(repository), module_path
 assert module_path.is_relative_to(environment), module_path
 
 arguments = make_parser().parse_args([])
-assert Path(arguments.cache_dir) == environment.parent / "cache" / "osm-river-fahrplan"
+assert Path(arguments.cache_dir) == environment.parent / "cache" / "flussdiagramme"
 assert Path(str(arguments.queries)).is_relative_to(environment)
 
 query = QueryLoader(default_query_dir()).render(
@@ -71,7 +72,7 @@ versions = copy_web_assets(default_web_dir(), "site")
 assert Path("site/index.html").is_file()
 assert Path("site/vendor/leaflet.js").is_file()
 assert Path("site/vendor/LEAFLET-LICENSE").is_file()
-for entry in distribution("osm-river-fahrplan").entry_points:
+for entry in distribution("flussdiagramme").entry_points:
     if entry.group == "console_scripts":
         subprocess.run([str(environment / "bin" / entry.name), "--help"], check=True,
                        stdout=subprocess.DEVNULL)
@@ -80,9 +81,9 @@ assert f'app.css?v={versions["app.css"]}' in Path("site/impressum.html").read_te
 assert f'app.css?v={versions["app.css"]}' in Path("site/datenschutz.html").read_text()
 PY
 
-if [[ -n "${RIVERFAHRPLAN_TEST_RUST_COMMAND:-}" ]]; then
+if [[ -n "${FLUSSDIAGRAMME_TEST_RUST_COMMAND:-}" ]]; then
     PYTHONPATH="" "$smoke_root/venv/bin/python" "$script_dir/smoke-test-native-pbf.py" \
-        "$RIVERFAHRPLAN_TEST_RUST_COMMAND"
+        "$FLUSSDIAGRAMME_TEST_RUST_COMMAND"
 fi
 
 echo "Wheel smoke test passed."

@@ -8,8 +8,8 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
-from riverfahrplan.build_cache import file_digest
-from riverfahrplan.cli import resolve_rust_command
+from flussdiagramme.build_cache import file_digest
+from flussdiagramme.cli import resolve_rust_command
 
 
 def main(argv=None):
@@ -44,7 +44,7 @@ def main(argv=None):
         runtime_hash=file_digest(args.runtime_config)
         for index in range(args.runs):
             output=args.work_dir.resolve()/f'run-{index+1:02d}'
-            command=[sys.executable,'-m','riverfahrplan.regional_cli','--rust-command',str(worker),
+            command=[sys.executable,'-m','flussdiagramme.regional_cli','--rust-command',str(worker),
                 '--runtime-config',str(args.runtime_config.resolve()),'--output',str(output),
                 '--jobs',args.jobs,'--native-cache-mib',args.native_cache_mib,'--layout-preset',args.layout_preset,'--fail-on-render-error']
             for item in inputs:command+=['--pbf-input',item['path']]

@@ -2,7 +2,7 @@ import io
 
 import pytest
 
-from riverfahrplan.console_progress import ProgressWriter, tee
+from flussdiagramme.console_progress import ProgressWriter, tee
 
 
 class Terminal(io.StringIO):

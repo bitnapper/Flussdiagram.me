@@ -3,9 +3,9 @@ from copy import deepcopy
 import json
 import weakref
 import pytest
-from riverfahrplan import connected_waterbodies_rust as native
-from riverfahrplan.resources import default_web_dir
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import connected_waterbodies_rust as native
+from flussdiagramme.resources import default_web_dir
+from flussdiagramme.worker_session import RustWorkerSession
 from test_connected_waterbodies_rust import data
 from test_graph_rust import worker, osmium, pbf_fixtures
 from test_native_regional_driver import boundary

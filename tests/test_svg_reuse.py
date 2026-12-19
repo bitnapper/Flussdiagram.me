@@ -7,8 +7,8 @@ import os
 import xml.etree.ElementTree as ET
 import pytest
 import native_test_api as svg
-from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
-from riverfahrplan.svg_reuse import validate_references
+from flussdiagramme.model import RiverBranch, RiverEvent, RiverModel
+from flussdiagramme.svg_reuse import validate_references
 NS = {'s': 'http://www.w3.org/2000/svg'}
 
 def document(body):
@@ -17,7 +17,7 @@ def document(body):
 @pytest.mark.parametrize('side', ['left', 'right'])
 @pytest.mark.parametrize('kind', ['tributary', 'distributary'])
 def test_fan_pattern_resumes_after_rounded_bend(side, kind, tmp_path):
-    from riverfahrplan.model_io import load_river_model_file
+    from flussdiagramme.model_io import load_river_model_file
     model = load_river_model_file(Path(__file__).with_name('fixtures')/'wipper_coincident_tributaries.json')
     for branch in model.branches: branch.side, branch.kind = side, kind
     path=tmp_path/'phase.svg'; svg.render_svg(model,path,layout_preset='metro')

@@ -61,7 +61,7 @@ keine RSS-Messungen und enthalten keine Aussage über den gesamten Build.
 cargo test --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml \
   compare_inline_adjacency -- --ignored --nocapture
 
-RIVERFAHRPLAN_ADJACENCY_BENCH_NODES=4000000 \
+FLUSSDIAGRAMME_ADJACENCY_BENCH_NODES=4000000 \
   cargo test --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml \
   compare_inline_adjacency -- --ignored --nocapture
 ```

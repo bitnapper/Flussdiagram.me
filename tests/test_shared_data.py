@@ -6,11 +6,11 @@ from pathlib import Path
 import subprocess
 import sys
 import pytest
-from riverfahrplan.model_rules import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
-from riverfahrplan.shared_data import PAINT, WATER_RULES, RADIAL_CSS
-from riverfahrplan.structure_relations import is_waterway_relation
-from riverfahrplan.osm import OsmRelation
-from riverfahrplan.waterway_selection import is_flowing_waterway, CATALOGUE_WATERWAYS
+from flussdiagramme.model_rules import WAY_EVENT_RULES, STRUCTURE_EVENT_RULES
+from flussdiagramme.shared_data import PAINT, WATER_RULES, RADIAL_CSS
+from flussdiagramme.structure_relations import is_waterway_relation
+from flussdiagramme.osm import OsmRelation
+from flussdiagramme.waterway_selection import is_flowing_waterway, CATALOGUE_WATERWAYS
 from test_diversion_source_743 import branches
 
 def test_shared_resources_do_not_import_reference_graph_or_renderer():
@@ -18,11 +18,11 @@ def test_shared_resources_do_not_import_reference_graph_or_renderer():
 import importlib.abc, sys
 class Block(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, *args):
-        if fullname in {'networkx','riverfahrplan.graph','riverfahrplan.svg_renderer'}:
+        if fullname in {'networkx','flussdiagramme.graph','flussdiagramme.svg_renderer'}:
             raise AssertionError(fullname)
 sys.meta_path.insert(0,Block())
-from riverfahrplan.shared_data import PAINT,WATER_RULES,RADIAL_CSS
-from riverfahrplan.model_rules import WAY_EVENT_RULES
+from flussdiagramme.shared_data import PAINT,WATER_RULES,RADIAL_CSS
+from flussdiagramme.model_rules import WAY_EVENT_RULES
 assert PAINT['events']['weir']=='Wehr' and WATER_RULES['area_events']['fish_pass']=='fish_pass'
 assert 'svg.waterbody-diagram' in RADIAL_CSS and WAY_EVENT_RULES
 '''

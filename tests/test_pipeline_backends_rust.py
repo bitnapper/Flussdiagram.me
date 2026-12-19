@@ -5,9 +5,9 @@ from pathlib import Path
 import shutil
 import sys
 import pytest
-from riverfahrplan import cli
+from flussdiagramme import cli
 import native_test_api as qa
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme.resources import default_web_dir
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
 reference = fixtures.reference

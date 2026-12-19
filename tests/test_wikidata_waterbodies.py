@@ -3,10 +3,10 @@ from copy import deepcopy
 
 import pytest
 
-from riverfahrplan.model import RiverModel, MouthReceiver
-from riverfahrplan.wikidata_waterbodies import load_import_model
-from riverfahrplan.wikidata_tributaries import build_export, main as export_main, recursive_models, export_models
-from riverfahrplan.wikidata_import import build_import_proposal, proposal_to_quickstatements, main as import_main
+from flussdiagramme.model import RiverModel, MouthReceiver
+from flussdiagramme.wikidata_waterbodies import load_import_model
+from flussdiagramme.wikidata_tributaries import build_export, main as export_main, recursive_models, export_models
+from flussdiagramme.wikidata_import import build_import_proposal, proposal_to_quickstatements, main as import_main
 
 
 def test_lake_flow_sources_only_add_the_missing_source(tmp_path):
@@ -129,16 +129,16 @@ def test_new_lake_inflow_import_has_no_fake_kilometres_or_side(tmp_path):
 
 def test_lake_cli_and_recursive_models_use_existing_artifacts(tmp_path,monkeypatch):
     path,model,entities=fixture(tmp_path)
-    monkeypatch.setattr('riverfahrplan.wikidata_tributaries.fetch_entities',lambda *args,**kwargs:entities)
-    monkeypatch.setattr('riverfahrplan.wikidata_relations.fetch_owners',lambda *args,**kwargs:{})
+    monkeypatch.setattr('flussdiagramme.wikidata_tributaries.fetch_entities',lambda *args,**kwargs:entities)
+    monkeypatch.setattr('flussdiagramme.wikidata_relations.fetch_owners',lambda *args,**kwargs:{})
     out,review=tmp_path/'out.qs',tmp_path/'review.md'
     assert export_main(['--river-json',str(path),'--quickstatements',str(out),'--review',str(review)])==0
     assert 'P200' in out.read_text()
     models,rows=recursive_models(model,path,tmp_path)
     assert {m.wikidata_id for m in models}=={'Q100','Q300','Q400','W500'}
     assert export_models(models,entities)[0]
-    monkeypatch.setattr('riverfahrplan.wikidata_import.fetch_entities',lambda *args,**kwargs:entities)
-    monkeypatch.setattr('sys.argv',['riverfahrplan-wikidata-import',str(path),'--output',str(tmp_path/'proposal.json')])
+    monkeypatch.setattr('flussdiagramme.wikidata_import.fetch_entities',lambda *args,**kwargs:entities)
+    monkeypatch.setattr('sys.argv',['flussdiagramme-wikidata-import',str(path),'--output',str(tmp_path/'proposal.json')])
     assert import_main()==0
     proposal = json.loads((tmp_path/'proposal.json').read_text())
     assert any(line.startswith('Q100|P201|Q400|') for line in proposal['existing_item_quickstatements'])
@@ -162,7 +162,7 @@ def test_lake_loader_protects_direct_child_inputs(tmp_path):
 
 
 def test_conflicting_source_identity_suppresses_relation_guess(tmp_path):
-    from riverfahrplan.wikidata_waterbodies import relation_candidates
+    from flussdiagramme.wikidata_waterbodies import relation_candidates
     _, model, _ = fixture(tmp_path)
     for obj in model.metadata['osm_objects']:
         if obj['object_type'] == 'relation' and obj['osm_id'] == 930:

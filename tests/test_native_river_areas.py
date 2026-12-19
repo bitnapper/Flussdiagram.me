@@ -6,8 +6,8 @@ import signal
 import subprocess
 import time
 import pytest
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS, BOUNDARY_FILTER_EXPRESSIONS
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS, BOUNDARY_FILTER_EXPRESSIONS
 from test_native_river_build import worker, osmium, pbf_fixtures, reference, execute, checked
 from test_native_river_build import data as two_rivers
 from test_native_river_cache import artifacts, STATE

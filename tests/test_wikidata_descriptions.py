@@ -1,5 +1,5 @@
 import pytest
-from riverfahrplan.wikidata_descriptions import tributary_descriptions
+from flussdiagramme.wikidata_descriptions import tributary_descriptions
 
 
 @pytest.mark.parametrize('name,receiver', [
@@ -38,7 +38,7 @@ def test_localized_labels_and_unknown_bank():
 
 
 def test_description_fallback_is_not_an_existing_language():
-    from riverfahrplan.wikidata_descriptions import missing_descriptions
+    from flussdiagramme.wikidata_descriptions import missing_descriptions
     entity = {'descriptions': {'de': {'language': 'de', 'value': 'vorhanden'},
                                'en': {'language': 'de', 'for': 'en', 'value': 'vorhanden'}}}
     assert missing_descriptions(entity, {'de': 'neu', 'en': 'new'}) == {'en': 'new'}

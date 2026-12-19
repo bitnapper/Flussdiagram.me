@@ -5,10 +5,10 @@ jetzt aus der gehaltenen Rust-Region vorbereiten. Dazu wird die native
 Strukturprüfung ausdrücklich ausgewählt:
 
 ```sh
-riverfahrplan-regional-build --pbf-input niedersachsen.osm.pbf \
+flussdiagramme-regional-build --pbf-input niedersachsen.osm.pbf \
   --output dist-native --jobs 1 --model-backend native --regional-backend native \
   --structural-qa-backend rust --native-cache-mib 6144 \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Die neue CLI-Option `--structural-qa-backend` bietet `python`, `rust` und

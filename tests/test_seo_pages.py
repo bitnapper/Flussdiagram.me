@@ -4,8 +4,8 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from riverfahrplan.resources import default_web_dir
-from riverfahrplan.web_assets import build_seo_files, copy_web_assets
+from flussdiagramme.resources import default_web_dir
+from flussdiagramme.web_assets import build_seo_files, copy_web_assets
 
 
 def test_generated_river_pages_are_crawlable_and_escape_names(tmp_path):
@@ -50,7 +50,7 @@ def test_seo_rejects_invalid_site_url_and_manifest_identifier(tmp_path):
 
 
 def test_sitemap_splits_and_removes_only_its_own_obsolete_parts(tmp_path, monkeypatch):
-    from riverfahrplan import web_assets
+    from flussdiagramme import web_assets
     monkeypatch.setattr(web_assets, "SITEMAP_MAX_URLS", 2)
     urls = [f"https://example.test/water/rivers/Q{i}.html" for i in range(5)]
     web_assets._write_sitemaps(tmp_path, urls, "https://example.test/water/")
@@ -75,7 +75,7 @@ def test_sitemap_splits_and_removes_only_its_own_obsolete_parts(tmp_path, monkey
 
 
 def test_sitemap_byte_limit_counts_utf8_and_xml_escaping(tmp_path, monkeypatch):
-    from riverfahrplan import web_assets
+    from flussdiagramme import web_assets
     monkeypatch.setattr(web_assets, "SITEMAP_MAX_BYTES", 500)
     urls = [f"https://example.test/{'x' * 120}?a=ä&b={i}" for i in range(4)]
     web_assets._write_sitemaps(tmp_path, urls, "https://example.test/")

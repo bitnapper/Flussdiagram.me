@@ -53,7 +53,7 @@ nicht umnummeriert.
 Prüfung:
 
 ```sh
-RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry" \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry" \
   python -m pytest -q tests/test_svg_reuse.py tests/test_radial_svg_rust.py
 ```
 

@@ -43,7 +43,7 @@ python3 scripts/check-graph-reference.py \
   --dam-backend compare --passages-backend compare --polygons-backend compare \
   --waterbodies-backend compare --sources-backend compare \
   --connections-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Referenzen dürfen weiterhin nur mit Python aufgezeichnet werden. Lokale Abnahme am 12.10.2026: 2.425 Python-Tests einschließlich 242 neuer Tests, 21 Rust-Tests, rustfmt, Clippy mit Warnungen als Fehler und Wheel-Installation erfolgreich. 45 Anschlussfälle werden für beide Endpunkte in Rust und im Vergleichsmodus geprüft. 200 variierte Vektorkonfigurationen und Werte unmittelbar um die Toleranzgrenze bei acht Breitengraden prüfen die Uferseite. Gesperrte Python-Auswahl-, Relationswahl- und Uferfunktionen belegen die native Ausführung; vollständige Modelle werden auch mit gesperrten Python-Endpunkthelfern geprüft.

@@ -1,7 +1,7 @@
 """Publication filters preserve evidence, ordering and original branch aliases."""
 from copy import deepcopy
 import pytest
-from riverfahrplan.model import RiverBranch
+from flussdiagramme.model import RiverBranch
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
 reference = fixtures.reference

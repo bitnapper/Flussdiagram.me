@@ -3,9 +3,9 @@
 Der vorhandene Regional-Build enthält bereits `build-report.json`, `catalogue.geojson` und `manifest.json`. Mit dem Diagnosebefehl lässt sich ein konkretes Gewässer ohne neuen Build prüfen:
 
 ```sh
-riverfahrplan-diagnose --output-dir /pfad/zum/build --osm-relation-id 2404874
-riverfahrplan-diagnose --output-dir /pfad/zum/build --osm-way-id 181726041
-riverfahrplan-diagnose --output-dir /pfad/zum/build --wikidata-id Q21707224
+flussdiagramme-diagnose --output-dir /pfad/zum/build --osm-relation-id 2404874
+flussdiagramme-diagnose --output-dir /pfad/zum/build --osm-way-id 181726041
+flussdiagramme-diagnose --output-dir /pfad/zum/build --wikidata-id Q21707224
 ```
 
 Die JSON-Antwort enthält `status` und eine kurze Erklärung:

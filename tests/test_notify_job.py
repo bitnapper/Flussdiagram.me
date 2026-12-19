@@ -156,7 +156,7 @@ def test_progress_is_rewritten_through_notification_pipeline(tmp_path):
 
 def test_relay_emits_carriage_return_before_newline_or_eof(tmp_path):
     import select
-    relay = SCRIPT.parents[1] / 'src/riverfahrplan/console_progress.py'
+    relay = SCRIPT.parents[1] / 'src/flussdiagramme/console_progress.py'
     child = subprocess.Popen([sys.executable, str(relay), str(tmp_path/'log')],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
@@ -178,7 +178,7 @@ def test_relay_emits_carriage_return_before_newline_or_eof(tmp_path):
 def test_curl_progress_rewrites_terminal_line():
     import importlib.util
     import io
-    module_path = SCRIPT.parents[1] / 'src/riverfahrplan/console_progress.py'
+    module_path = SCRIPT.parents[1] / 'src/flussdiagramme/console_progress.py'
     spec = importlib.util.spec_from_file_location('progress_check', module_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

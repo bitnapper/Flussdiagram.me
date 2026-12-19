@@ -1,11 +1,11 @@
 """Ordered native regional selection, retained subsets and index lifecycle."""
 from copy import deepcopy
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.osm import OsmNode,OsmWay,OsmRelation
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmNode,OsmWay,OsmRelation
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.native_model import _restore
+from flussdiagramme.native_model import _restore
 from test_graph_rust import worker,osmium,pbf_fixtures,reference
 from test_subset_preparation import network
 from test_bridge_regional import _dataset as bridge_data

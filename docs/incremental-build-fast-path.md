@@ -11,7 +11,7 @@ Aktualisiert Webressourcen, Rechtstexte, Gewässer-HTML-Seiten, Sitemaps und
 `robots.txt`. HTML, Sitemaps und `robots.txt` verwenden dieselben
 Rust-Generatoren wie der regionale Build. Der Worker kommt aus
 `BUILD_RUST_COMMAND` oder standardmäßig aus
-`rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry`.
+`rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry`.
 `--rust-command` überschreibt den Pfad.
 Keine PBF-Geometrie, kein Gewässermodell, kein SVG und kein GeoJSON wird neu
 berechnet. Der vorhandene Abschnitt zum OSM-Datenstand bleibt erhalten.
@@ -67,7 +67,7 @@ auch erstmals angelegte Zurückstellungs-Baselines wiederverwendbar; spätere
 Bekannte Fehler ausdrücklich erneut versuchen:
 
 ```sh
-RIVERFAHRPLAN_NATIVE_RETRY_ERRORS=1 make incremental ARGS="--native-cache-mib auto --jobs auto --stats"
+FLUSSDIAGRAMME_NATIVE_RETRY_ERRORS=1 make incremental ARGS="--native-cache-mib auto --jobs auto --stats"
 ```
 
 Dies überspringt den frühen Schnellpfad bei vorhandenen Fehlern. Der normale

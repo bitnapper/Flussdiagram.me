@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 pub(crate) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED
-        .get_or_init(|| std::env::var("RIVERFAHRPLAN_NATIVE_TRACE_MEMORY").as_deref() == Ok("1"))
+        .get_or_init(|| std::env::var("FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY").as_deref() == Ok("1"))
 }
 
 /// Measurements are process-wide and may overlap work on other threads.

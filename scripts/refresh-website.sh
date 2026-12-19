@@ -7,4 +7,4 @@ cd "$repo_root"
 # Without --pbf-input the already published data-date section is preserved.
 PYTHONPATH="$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" \
     BUILD_RUST_COMMAND="$BUILD_RUST_COMMAND" \
-    exec "${PYTHON:-python3}" -m riverfahrplan.website_refresh --output "$BUILD_OUTPUT" "$@"
+    exec "${PYTHON:-python3}" -m flussdiagramme.website_refresh --output "$BUILD_OUTPUT" "$@"

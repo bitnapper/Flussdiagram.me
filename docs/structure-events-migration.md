@@ -32,7 +32,7 @@ python3 scripts/check-graph-reference.py \
   --backend compare --path-backend compare --stem-backend compare \
   --events-backend compare --projection-backend compare \
   --crossings-backend compare --structure-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Alle Backend-Optionen bleiben auf `python` voreingestellt; Referenzen dürfen nur damit aufgezeichnet werden. `tests/test_structure_events_rust.py` prüft 102 Fälle einschließlich Tag-Prioritäten, Node-Unterdrückung, Relationsersatz, direkter Node-Mitglieder, aller Mitgliedsrollen, fehlender Referenzen, kombinierter geometrischer und topologischer Treffer, großer IDs, Rand-Gleichstände, 100 reproduzierbarer Wasserflächenzuordnungen, erweiterter gemeinsamer Regeln und beschädigter Anfragen/Antworten. Gesperrte Python-Projektionsfunktionen belegen die native Ausführung. Die bestehenden Kreuzungstests prüfen zusätzlich die gemeinsam verwendete Schnittpunktrechnung.

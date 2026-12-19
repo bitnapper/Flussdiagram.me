@@ -1,8 +1,8 @@
 """Text transport bypasses typed Python trees and preserves ordered JSON semantics."""
 import json
 import pytest
-from riverfahrplan import json_writer_rust as writer
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import json_writer_rust as writer
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker
 
 def test_raw_mode_reformats_in_rust_instead_of_copying_text(worker, tmp_path):

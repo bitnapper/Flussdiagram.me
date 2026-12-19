@@ -274,7 +274,7 @@ pub(super) fn publish(
         let catalogue_phase = memory::Phase::start("waterbody_catalogue");
         let mut catalogue = crate::raw::retained_catalogue(
             data,
-            json!({"name":"osm-river-fahrplan","version":env!("CARGO_PKG_VERSION")}),
+            json!({"name":"flussdiagramme","version":env!("CARGO_PKG_VERSION")}),
         )?["catalogue"]
             .take();
         catalogue["features"]

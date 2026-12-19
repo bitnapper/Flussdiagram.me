@@ -1,6 +1,6 @@
 # Direkter Rust-Auftrag von PBF zu Gewässerdateien
 
-`riverfahrplan-catalogue-geometry --build-rivers` führt einen Schema-127-Auftrag
+`flussdiagramme-catalogue-geometry --build-rivers` führt einen Schema-127-Auftrag
 direkt aus. Nach Einlesen des JSON-Plans werden PBF-Import, Way-Verknüpfungen,
 räumlicher Index, Structural QA, begrenzte Modellbatches, Modell-QA und
 JSON-/GeoJSON-/SVG-Erzeugung innerhalb desselben Rust-Prozesses gesteuert.
@@ -8,7 +8,7 @@ Es gibt zwischen diesen Stufen keine Python-Aufrufe oder Modellrekonstruktion.
 Die bestehenden fachlichen Algorithmen und Dateischreiber werden wiederverwendet.
 
 Dies ist der erste zusammenhängende native Gewässer-Build, noch kein Ersatz für
-`riverfahrplan-regional-build`: Das installierte native Laufzeitprofil und die
+`flussdiagramme-regional-build`: Das installierte native Laufzeitprofil und die
 regionale Integration bleiben weitere Abschlussarbeit. Backend-Standards
 und bestehende regionale Aufrufe werden nicht umgestellt.
 
@@ -42,7 +42,7 @@ PYTHONPATH=src python scripts/prepare-native-river-build.py \
   --output /daten/neuer-rust-build \
   --plan /daten/rust-build-plan.json
 
-./rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+./rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --build-rivers < /daten/rust-build-plan.json
 ```
 

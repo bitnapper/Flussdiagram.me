@@ -127,7 +127,7 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
         return super::run(r);
     }
     let started = Instant::now();
-    let profile_cache = std::env::var("RIVERFAHRPLAN_NATIVE_PROFILE_CACHE").as_deref() == Ok("1");
+    let profile_cache = std::env::var("FLUSSDIAGRAMME_NATIVE_PROFILE_CACHE").as_deref() == Ok("1");
     if profile_cache {
         eprintln!("Rust: profiling per-river cache; whole-build reuse disabled");
     }
@@ -325,7 +325,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
     }
     phase.complete();
     let staging = tempfile::Builder::new()
-        .prefix(".riverfahrplan-build-")
+        .prefix(".flussdiagramme-build-")
         .tempdir_in(&r.output_path)
         .map_err(|e| e.to_string())?;
     let water = if r.waterbodies {

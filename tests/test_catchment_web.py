@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-WEB = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+WEB = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
 
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node.js is not available')
@@ -81,7 +81,7 @@ const end=source.indexOf('  function updateDiagramHighlight()',start);
 const section={hidden:true};const jump={hidden:true,removeAttribute(){}};let created=0,destroyed=0,resolveData;
 const state={mode:'river',requestId:1,catchmentIndexPromise:null,catchmentView:null};
 const path='catchments/Q1-0123456789abcdef.geojson';
-const context={state,config:{catchmentsIndexUrl:'catchments-index.json'},elements:{catchmentSection:section,catchmentJump:jump,catchmentView:{replaceChildren(){}},diagram:{querySelectorAll:()=>[]}},map:{},L:{},window:{RIVERFAHRPLAN_CATCHMENTS:{create(){created++;return {destroy(){destroyed++}}}}},fetchJson:url=>url.endsWith('index.json')?Promise.resolve({schema_version:1,rivers:{Q1:path}}):new Promise(r=>resolveData=r)};
+const context={state,config:{catchmentsIndexUrl:'catchments-index.json'},elements:{catchmentSection:section,catchmentJump:jump,catchmentView:{replaceChildren(){}},diagram:{querySelectorAll:()=>[]}},map:{},L:{},window:{FLUSSDIAGRAMME_CATCHMENTS:{create(){created++;return {destroy(){destroyed++}}}}},fetchJson:url=>url.endsWith('index.json')?Promise.resolve({schema_version:1,rivers:{Q1:path}}):new Promise(r=>resolveData=r)};
 vm.createContext(context);vm.runInContext(source.slice(start,end),context);
 (async()=>{
  const old=context.loadCatchments('Q1',1);await new Promise(setImmediate);

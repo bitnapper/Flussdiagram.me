@@ -7,12 +7,12 @@ seriell und verwendet die bisherigen Adapter.
 
 ```bash
 cargo build --release --manifest-path rust/catalogue-geometry/Cargo.toml
-python -m riverfahrplan.regional \
+python -m flussdiagramme.regional \
   --pbf-input niedersachsen.osm.pbf \
   --model-backend native --regional-backend native \
   --structural-qa-backend rust --jobs 1 \
   --native-model-batch-size 4 --native-model-workers 2 \
-  --rust-command ./rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command ./rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --wikidata-id Q1644 --wikidata-id Q701512 --wikidata-id Q89992007 \
   --layout-preset metro --output dist-native-parallel
 ```
@@ -24,7 +24,7 @@ aktuellen Worker; es gibt keine automatische Rückkehr zum seriellen Pfad.
 
 Die Python-Regional-API verwendet `native_model_workers=N` zusätzlich zum
 aktivierten `native_model_batch_size`. Der separate Modellexporter
-`python -m riverfahrplan.native_batch` versteht ebenfalls
+`python -m flussdiagramme.native_batch` versteht ebenfalls
 `--native-model-workers N`; sein `--batch-size` begrenzt weiterhin die Anzahl
 zusammengehaltener Ergebnisse. Der Session-Aufruf heißt
 `dataset_regional_model_batch(..., workers=N)`. Das Benchmarkskript gibt den

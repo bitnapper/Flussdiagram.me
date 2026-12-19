@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-from riverfahrplan import wikidata_gkz as g
-from riverfahrplan import wikidata_relations as relations
-from riverfahrplan.wikidata_redirects import canonical, osm_replacements
+from flussdiagramme import wikidata_gkz as g
+from flussdiagramme import wikidata_relations as relations
+from flussdiagramme.wikidata_redirects import canonical, osm_replacements
 
 OLD, TARGET = 'Q89820404', 'Q35654791'
 RELATION = 3809684
@@ -110,7 +110,7 @@ def test_relation_export_also_warns_instead_of_treating_alias_as_missing():
 
 def test_cli_exports_warning_and_osm_replacement_without_any_quickstatements(tmp_path, monkeypatch, capsys):
     import csv
-    from riverfahrplan.catchments import publish_catchment
+    from flussdiagramme.catchments import publish_catchment
     c, entities, owners, redirects, river = abbe()
     output = tmp_path / 'dist'
     publish_catchment(output, OLD, {'gkz_candidates': [c]})

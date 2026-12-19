@@ -1,7 +1,7 @@
 """Water labels must use real free space and wrapped labels must clear surfaces."""
 from copy import deepcopy
 import pytest
-from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel, RiverPassage
+from flussdiagramme.model import RiverBranch, RiverEvent, RiverModel, RiverPassage
 from native_test_api import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
 
 def model(case, kind='reservoir'):

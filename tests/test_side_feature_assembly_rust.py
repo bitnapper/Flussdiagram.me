@@ -6,8 +6,8 @@ import subprocess
 import pytest
 import native_test_api as hydrology
 from native_test_api import build_graph
-from riverfahrplan.model import RiverBranch, RiverEvent
-from riverfahrplan.osm import OsmRelation
+from flussdiagramme.model import RiverBranch, RiverEvent
+from flussdiagramme.osm import OsmRelation
 from test_side_point_events_rust import side_data
 from test_side_point_events_rust import TAGS
 from test_passage_nodes_rust import fixtures

@@ -2,7 +2,7 @@
 import gzip
 import json
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures
 from test_native_regional_driver import data, boundary, artifacts
 from test_retained_area_index import threads

@@ -1,9 +1,9 @@
 """Native branch fish glyphs preserve placement, rotation and safe rejection."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverEvent
+from flussdiagramme.model import RiverEvent
 from test_graph_rust import worker
 from test_branch_svg_rust import network, VARIANTS
 
@@ -56,7 +56,7 @@ def test_invalid_fish_preserves_output(failure, preset, worker, monkeypatch, tmp
             return decoder({**envelope, 'plan': value} if 'plan' in envelope else value)
         return original(command, mode, request, timeout, decoder=corrupt)
     monkeypatch.setattr(native, '_run', corrupted)
-    from riverfahrplan import river_document_rust
+    from flussdiagramme import river_document_rust
     monkeypatch.setattr(river_document_rust, '_run', corrupted)
     with pytest.raises(ValueError):
         svg.render_svg(model, path, layout_preset=preset, show_fish_passes=True, backend='rust', rust_command=worker)

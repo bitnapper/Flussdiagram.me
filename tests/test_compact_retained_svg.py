@@ -6,13 +6,13 @@ from pathlib import Path
 import re
 from types import SimpleNamespace
 import pytest
-from riverfahrplan import river_document_rust as document
+from flussdiagramme import river_document_rust as document
 import native_test_api as svg
-from riverfahrplan import river_render_plan_rust as planning
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import river_render_plan_rust as planning
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, reference
 from test_native_regional_batch import prepare, job
-from riverfahrplan.native_model import read_retained_native_publication
+from flussdiagramme.native_model import read_retained_native_publication
 from test_retained_model_svg import native_model_fixture, request_for
 from test_retained_model_geojson import retained
 from test_svg_single_plan import options
@@ -56,7 +56,7 @@ def test_corrupt_compact_ack_or_file_keeps_target_and_owner(failure, worker, mon
         with pytest.raises(ValueError):
             svg.render_svg(model, target, backend='rust', rust_command=session, retained_model_key='held')
         assert session.stats() == before and session.get('held') == retained(model)
-    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.riverfahrplan-*'))
+    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.flussdiagramme-*'))
 
 def test_compact_file_validator_needs_no_model_event_or_branch_fields(worker, tmp_path):
     model = native_model_fixture(); layout = svg.SVG_LAYOUT_PRESETS['metro']

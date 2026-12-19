@@ -14,7 +14,7 @@ Gezielte Prüfung mit dem aktuellen Rust-Worker:
 
 ```sh
 cargo build --manifest-path rust/catalogue-geometry/Cargo.toml
-RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/debug/riverfahrplan-catalogue-geometry" \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/debug/flussdiagramme-catalogue-geometry" \
   python -m pytest -q tests/test_svg_renderer.py \
   -k 'tributary_crosses_side_stream or short_side_stream or side_arm_events'
 ```

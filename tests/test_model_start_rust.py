@@ -4,9 +4,9 @@ import json
 import random
 import pytest
 from native_test_api import build_graph
-from riverfahrplan.pbf import load_pbf_dataset,REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.osm import OsmWay
+from flussdiagramme.pbf import load_pbf_dataset,REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmWay
 from test_graph_rust import worker, osmium, pbf_fixtures
 from test_terminal_connections import dataset as terminal_dataset
 from test_terminal_water_veto_rust import data as veto_dataset

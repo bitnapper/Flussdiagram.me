@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from native_test_api import build_graph, build_river_model, collect_osm_qa_findings, process, render_svg
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.osm import OsmDataset
 
 
 @pytest.fixture

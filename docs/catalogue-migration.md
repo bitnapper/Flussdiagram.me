@@ -50,7 +50,7 @@ Mit installiertem Rust/Cargo im Repository:
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 .venv/bin/python scripts/benchmark-catalogue.py \
   --pbf-input var/pbf/dach-latest.osm.pbf \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --output build/benchmarks/catalogue-rust-20261011.json
 ```
 
@@ -75,7 +75,7 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 .venv/bin/python scripts/benchmark-catalogue.py \
   --mode export \
   --pbf-input var/pbf/dach-latest.osm.pbf \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --output build/benchmarks/catalogue-rust-export-20261011.json
 ```
 
@@ -113,7 +113,7 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 .venv/bin/python scripts/benchmark-catalogue.py \
   --mode export \
   --pbf-input var/pbf/dach-latest.osm.pbf \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --output build/benchmarks/catalogue-rust-export-phases-20261011.json
 ```
 
@@ -143,7 +143,7 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 .venv/bin/python scripts/benchmark-catalogue.py \
   --mode raw-export \
   --pbf-input var/pbf/dach-latest.osm.pbf \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --output build/benchmarks/catalogue-rust-raw-export-20261011.json
 ```
 
@@ -172,7 +172,7 @@ Für den realen Vergleich nach Merge und Aktualisierung:
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 .venv/bin/python scripts/benchmark-catalogue-pbf.py \
   --pbf-input var/pbf/dach-latest.osm.pbf \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --output build/benchmarks/catalogue-rust-pbf-20261011.json
 ```
 
@@ -201,7 +201,7 @@ Für den nächsten DACH-Speichervergleich nach Merge und Aktualisierung genügt:
 ```sh
 .venv/bin/python scripts/benchmark-catalogue-pbf.py \
   --pbf-input var/pbf/dach-latest.osm.pbf \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --measure-memory \
   --output build/benchmarks/catalogue-rust-pbf-memory-20261011.json
 ```
@@ -221,6 +221,6 @@ Für den Regional-Build muss dagegen eine gemeinsame Import-/Datensatzgrenze vor
 
 Der Bericht `catalogue-rust-pbf-memory-20261011.json` bestätigt am 11. Oktober denselben DACH-PBF, unveränderte Eingaben und Code sowie exakt gleiche Kataloginhalte und Objektzahlen in sechs Läufen. Die Medians betragen 276,92 Sekunden und 17,60 GiB abgetastete RSS-Spitze für Python, 65,23 Sekunden und 7,77 GiB für Rust. Das entspricht Faktor 4,25 bei der Zeit und 55,9 % weniger RSS (9,84 GiB Ersparnis). Es gelten die oben beschriebenen Grenzen des abgetasteten RSS-Verfahrens. Dieser Vergleich misst den breiteren Regional-Filter; er ist keine Messung der gesamten produktiven CLI oder des gesamten Regional-Builds.
 
-`riverfahrplan-catalogue --backend rust` ist nun ein ausdrücklich ausgewählter nativer Import-/Exportpfad für reine PBF-Eingaben. Er übernimmt Regionen und Manifest-Verfügbarkeit, verwendet aber die bestehenden engeren CLI-Filter. Die Python-Importfunktion wird dabei nicht aufgerufen. Der normale Python-Pfad, JSON-/Mischeingaben und die bisherigen experimentellen Geometrieoptionen bleiben verfügbar. Ein Rust-Fehler wird sichtbar gemeldet, ohne einen zweiten Import auszulösen. Der vollständige Aufruf steht in [CATALOGUE.md](../CATALOGUE.md).
+`flussdiagramme-catalogue --backend rust` ist nun ein ausdrücklich ausgewählter nativer Import-/Exportpfad für reine PBF-Eingaben. Er übernimmt Regionen und Manifest-Verfügbarkeit, verwendet aber die bestehenden engeren CLI-Filter. Die Python-Importfunktion wird dabei nicht aufgerufen. Der normale Python-Pfad, JSON-/Mischeingaben und die bisherigen experimentellen Geometrieoptionen bleiben verfügbar. Ein Rust-Fehler wird sichtbar gemeldet, ohne einen zweiten Import auszulösen. Der vollständige Aufruf steht in [CATALOGUE.md](../CATALOGUE.md).
 
 Eine vorhandene Ausgabedatei wird erst nach erfolgreicher Exportbestätigung und Prüfung der Katalogstruktur ersetzt. Für die bestehende Statistik wird das fertige GeoJSON nach dem Ende des Workers eingelesen; diese zusätzliche CLI-Nachbereitung war nicht Teil des bisherigen nativen Benchmarks. Die Native-Tests vergleichen die CLI mit Python unter den tatsächlichen Standalone-Filtern, einschließlich Manifest, Region ohne Treffer und Ersetzung bestehender Dateien. Weitere Tests prüfen die unveränderte explizite Python-Nutzung sowie Fehler ohne automatischen Fallback und ohne Verlust vorhandener Ausgaben.

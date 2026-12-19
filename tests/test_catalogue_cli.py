@@ -2,8 +2,8 @@
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import OSMIUM_FILTER_EXPRESSIONS
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.pbf import OSMIUM_FILTER_EXPRESSIONS
 FIXTURES=Path(__file__).parent/'fixtures'
 
 @pytest.fixture(autouse=True)

@@ -4,7 +4,7 @@ import subprocess
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset, OsmNode
+from flussdiagramme.osm import OsmDataset, OsmNode
 from test_passage_nodes_rust import fixtures
 worker,osmium,reference=fixtures.worker,fixtures.osmium,fixtures.reference
 TAGS=[{}, {'name':'Unmapped'}, {'waterway':'weir'}, {'waterway':'dam'}, {'waterway':'waterfall'}, {'waterway':'rapids'},

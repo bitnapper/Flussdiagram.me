@@ -2,7 +2,7 @@
 from copy import deepcopy
 import xml.etree.ElementTree as ET
 import pytest
-from riverfahrplan.model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
+from flussdiagramme.model import MouthReceiver, RiverBranch, RiverEvent, RiverModel
 from native_test_api import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
 
 def source_through_model():
@@ -42,7 +42,7 @@ def test_plain_source_retains_its_marker(tmp_path):
     assert ET.parse(output).getroot().find(".//*[@id='event-symbol-node-2']") is not None
 
 def test_native_symbol_validation_only_accepts_replaced_source():
-    from riverfahrplan.river_render_plan_rust import validate_event_symbols
+    from flussdiagramme.river_render_plan_rust import validate_event_symbols
     model = source_through_model()
     source = {"visible_events": [1], "event_symbols": [[1, ""]]}
     validate_event_symbols(source, model)

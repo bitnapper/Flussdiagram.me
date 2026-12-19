@@ -5,9 +5,9 @@ import threading
 
 import pytest
 
-from riverfahrplan.admin_config import pbf_inventory
-from riverfahrplan.admin_console import AdminServer
-from riverfahrplan.admin_jobs import JobManager, pbf_update_lock
+from flussdiagramme.admin_config import pbf_inventory
+from flussdiagramme.admin_console import AdminServer
+from flussdiagramme.admin_jobs import JobManager, pbf_update_lock
 from test_admin_console import project
 
 

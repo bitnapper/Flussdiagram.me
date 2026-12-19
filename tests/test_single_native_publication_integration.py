@@ -1,10 +1,10 @@
 """Compact single-river facts preserve QA and publication outputs."""
 from pathlib import Path
 import pytest
-from riverfahrplan import native_model
+from flussdiagramme import native_model
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.publication_graph import PublicationGraph
+from flussdiagramme.publication_graph import PublicationGraph
 from test_graph_rust import worker
 FIXTURE = Path(__file__).parent / 'fixtures/simple_river.json'
 

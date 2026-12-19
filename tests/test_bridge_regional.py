@@ -1,8 +1,8 @@
 """Regional-build regressions for bridges without shared waterway nodes."""
 import json
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.pbf import REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.resources import default_web_dir
 
 def _dataset():
     dataset = OsmDataset()

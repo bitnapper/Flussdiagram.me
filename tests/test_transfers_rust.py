@@ -6,7 +6,7 @@ import random
 import subprocess
 import sys
 import pytest
-from riverfahrplan.osm import OsmDataset,OsmNode,OsmWay,OsmRelation
+from flussdiagramme.osm import OsmDataset,OsmNode,OsmWay,OsmRelation
 from native_test_api import build_graph
 from test_passage_nodes_rust import fixtures
 from test_transfers import _transfer_data

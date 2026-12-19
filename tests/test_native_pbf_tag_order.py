@@ -2,9 +2,9 @@
 from copy import deepcopy
 from types import SimpleNamespace
 import pytest
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 
 def fixture():

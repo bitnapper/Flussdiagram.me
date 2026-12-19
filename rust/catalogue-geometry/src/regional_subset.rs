@@ -1033,7 +1033,7 @@ mod adjacency_tests {
     #[ignore = "manual release-mode inline versus prepared Vec adjacency benchmark"]
     fn compare_inline_adjacency() {
         use std::{hint::black_box, time::Instant};
-        let count: i64 = std::env::var("RIVERFAHRPLAN_ADJACENCY_BENCH_NODES")
+        let count: i64 = std::env::var("FLUSSDIAGRAMME_ADJACENCY_BENCH_NODES")
             .ok()
             .map(|s| s.parse().unwrap())
             .unwrap_or(1_000_000);

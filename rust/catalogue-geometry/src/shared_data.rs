@@ -52,7 +52,7 @@ pub(crate) struct WaterRules {
 }
 pub(crate) static PAINT: LazyLock<Paint> = LazyLock::new(|| {
     let data: Paint = serde_json::from_str(include_str!(
-        "../../../src/riverfahrplan/resources/diagram-paint.json"
+        "../../../src/flussdiagramme/resources/diagram-paint.json"
     ))
     .expect("invalid bundled diagram paint");
     assert_eq!(data.schema_version, 1, "unsupported diagram paint schema");
@@ -60,13 +60,13 @@ pub(crate) static PAINT: LazyLock<Paint> = LazyLock::new(|| {
 });
 pub(crate) static WATER_RULES: LazyLock<WaterRules> = LazyLock::new(|| {
     let data: WaterRules = serde_json::from_str(include_str!(
-        "../../../src/riverfahrplan/resources/water-feature-rules.json"
+        "../../../src/flussdiagramme/resources/water-feature-rules.json"
     ))
     .expect("invalid bundled water feature rules");
     assert_eq!(data.schema_version, 1, "unsupported water feature schema");
     data
 });
-pub(crate) const RADIAL_CSS: &str = include_str!("../../../src/riverfahrplan/styles/radial.css");
+pub(crate) const RADIAL_CSS: &str = include_str!("../../../src/flussdiagramme/styles/radial.css");
 
 pub(crate) static PICTOGRAMS: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| {
     let mut result = PAINT.pictograms.clone();

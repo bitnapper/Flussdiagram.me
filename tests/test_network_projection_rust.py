@@ -8,10 +8,10 @@ import subprocess
 import sys
 import networkx as nx
 import pytest
-from riverfahrplan import feature_specs
+from flussdiagramme import feature_specs
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 
 def module(name, filename):
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))

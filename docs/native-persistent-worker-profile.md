@@ -11,7 +11,7 @@ Im Repository mit dem bereits für #545 gebauten Release-Worker ausführen:
 ```sh
 PYTHONPATH=src python scripts/diagnose-side-routes.py profile \
   --previous side-route-ab/comparison.json \
-  --worker rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --worker rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --allow-worker-change \
   --native-cache-mib 18830 \
   --repeat-in-worker 3 \

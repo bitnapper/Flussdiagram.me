@@ -31,7 +31,7 @@ model hashes. Keep the old `side-route-phases/phases.json` as the baseline:
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 PYTHONPATH=src python scripts/diagnose-side-routes.py profile \
   --previous side-route-ab/comparison.json \
-  --worker rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --worker rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --allow-worker-change \
   --build-report dist-dach/build-report.json \
   --native-cache-mib 18830 \

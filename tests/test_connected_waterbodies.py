@@ -4,10 +4,10 @@ import os
 from pathlib import Path
 import pytest
 from shapely.geometry import shape
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
-from riverfahrplan.connected_waterbodies import publish_connected_waterbodies
-from riverfahrplan.catalogue_tiles import write_web_catalogue
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.connected_waterbodies import publish_connected_waterbodies
+from flussdiagramme.catalogue_tiles import write_web_catalogue
+from flussdiagramme.resources import default_web_dir
 
 def fixture():
     dataset = OsmDataset()
@@ -20,7 +20,7 @@ def fixture():
 
 
 def test_waterbody_cli_uses_one_configured_rust_session(tmp_path, monkeypatch):
-    from riverfahrplan import connected_waterbodies, web_assets, worker_session
+    from flussdiagramme import connected_waterbodies, web_assets, worker_session
 
     worker = object()
     calls = []
@@ -42,7 +42,7 @@ def test_waterbody_cli_uses_one_configured_rust_session(tmp_path, monkeypatch):
 
 def test_geodesic_perimeter_includes_island_shores(worker):
     from shapely.geometry import Polygon, MultiPolygon
-    from riverfahrplan.connected_waterbodies_rust import measure
+    from flussdiagramme.connected_waterbodies_rust import measure
     from shapely.geometry import mapping
     def _perimeter(geometry):return measure([mapping(geometry)],rust_command=worker)[1]
     outer = [(10, 51), (10.01, 51), (10.01, 51.01), (10, 51.01), (10, 51)]

@@ -4,10 +4,10 @@ import json
 import os
 import shutil
 import pytest
-from riverfahrplan import connected_waterbodies as water
-from riverfahrplan.osm import OsmRelation
-from riverfahrplan.pbf import load_pbf_dataset
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import connected_waterbodies as water
+from flussdiagramme.osm import OsmRelation
+from flussdiagramme.pbf import load_pbf_dataset
+from flussdiagramme.worker_session import RustWorkerSession
 from test_connected_waterbodies_rust import data, CASES
 from test_native_river_build import worker, osmium, pbf_fixtures, execute, checked
 STATE='.native-waterbodies-state.json'

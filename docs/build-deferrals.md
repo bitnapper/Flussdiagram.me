@@ -1,6 +1,6 @@
 # Bewusst zurückgestellte Gewässer
 
-Der regionale Build enthält eine kleine, begründete Liste in `src/riverfahrplan/build_deferrals.py`. Sie ist eine lokale Projektentscheidung, keine Änderung oder Bewertung des OSM-Schemas:
+Der regionale Build enthält eine kleine, begründete Liste in `src/flussdiagramme/build_deferrals.py`. Sie ist eine lokale Projektentscheidung, keine Änderung oder Bewertung des OSM-Schemas:
 
 | Kennung | Kategorie | Begründung |
 | --- | --- | --- |

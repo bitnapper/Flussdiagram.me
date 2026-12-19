@@ -7,8 +7,8 @@ import subprocess
 
 import pytest
 
-from riverfahrplan.admin_config import effective, validate
-from riverfahrplan.admin_regions import GeofabrikRegions, MAX_AGE, parse_regions
+from flussdiagramme.admin_config import effective, validate
+from flussdiagramme.admin_regions import GeofabrikRegions, MAX_AGE, parse_regions
 
 
 def feature(path, name='Bereich'):

@@ -76,8 +76,8 @@ def main():
     bindings = {str(p): digest(p) for p in (
         worker, osmium, runtime, pbf, Path(__file__).resolve(),
         Path(args.reference).resolve(), Path(args.source_manifest).resolve())}
-    import riverfahrplan
-    installed_package = Path(riverfahrplan.__file__).parent
+    import flussdiagramme
+    installed_package = Path(flussdiagramme.__file__).parent
     assert pbf.stat().st_size == reference['input']['bytes']
     assert digest(pbf) == reference['input']['sha256']
     assert len(reference['river_ids']) == 28 and expected
@@ -104,8 +104,8 @@ def main():
             b = (root/path).read_bytes()
             assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest() == sha, path
         assert all(digest(p) == sha for p, sha in bindings.items())
-        for path in (root/'src/riverfahrplan').rglob('*.py'):
-            installed = installed_package/path.relative_to(root/'src/riverfahrplan')
+        for path in (root/'src/flussdiagramme').rglob('*.py'):
+            installed = installed_package/path.relative_to(root/'src/flussdiagramme')
             assert installed.read_bytes() == path.read_bytes(), str(installed)
 
     common = ['--pbf-input', str(pbf), '--osmium-command', str(osmium),
@@ -201,7 +201,7 @@ def main():
             (output.parent/(output.name+'-review-state.json')).write_bytes(baseline)
             for incremental in (False, True):
                 mode = 'incremental' if incremental else 'fresh'
-                command = [sys.executable, '-m', 'riverfahrplan.regional_cli', *common,
+                command = [sys.executable, '-m', 'flussdiagramme.regional_cli', *common,
                            '--output', str(output), *native,
                            *(['--incremental'] if incremental else [])]
                 execute(f'{output.name}-{mode}', command, output, incremental, measure=True)

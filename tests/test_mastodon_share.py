@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def test_shared_link_keeps_selected_object_river_or_map():
-    app = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web/app.js'
+    app = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web/app.js'
     subprocess.run(['node', '-e', r'''
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

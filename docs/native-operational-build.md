@@ -11,7 +11,7 @@ BUILD_OUTPUT='dist-niedersachsen'
 BUILD_ENGINE=rust
 BUILD_JOBS=auto
 BUILD_NATIVE_CACHE_MIB=auto
-BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
+BUILD_RUST_COMMAND=/absolute/prefix/bin/flussdiagramme-catalogue-geometry
 BUILD_RUNTIME_CONFIG=/absolute/runtime.json
 BUILD_CATCHMENTS=none
 ```
@@ -48,7 +48,7 @@ keine Garantie für den gesamten Prozessverbrauch. Eine DACH-Abnahme unter
 `BUILD_CATCHMENTS=catchment-de` erhält den offiziellen Datenimport als separaten
 Schritt nach erfolgreichem Rust-Build. Der native PBF-/Modellpfad erhält keine
 Catchment-Optionen und führt keinen Python-Datentransfer aus. Der Helfer
-`riverfahrplan-catchments --all --catchment-de` arbeitet auf `OUTPUT/site/`.
+`flussdiagramme-catchments --all --catchment-de` arbeitet auf `OUTPUT/site/`.
 `BUILD_CATCHMENT_CACHE` und `BUILD_CATCHMENT_JOBS` konfigurieren ihn; Standard
 sind `var/catchments/catchment-de.zip` und vier Helferthreads.
 Der Import benötigt `ogr2ogr` aus GDAL. Bestehende Konfigurationen mit

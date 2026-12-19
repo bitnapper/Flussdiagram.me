@@ -4,8 +4,8 @@ import argparse
 import json
 from pathlib import Path
 
-from riverfahrplan.radial_svg_rust import render as render_radial
-from riverfahrplan.cli import resolve_rust_command
+from flussdiagramme.radial_svg_rust import render as render_radial
+from flussdiagramme.cli import resolve_rust_command
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--input', type=Path, required=True)

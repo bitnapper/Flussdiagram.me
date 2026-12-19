@@ -8,8 +8,8 @@ from xml.etree import ElementTree
 
 import pytest
 
-from riverfahrplan.admin_jobs import JobManager
-from riverfahrplan.admin_svg import render_saved_waterbody
+from flussdiagramme.admin_jobs import JobManager
+from flussdiagramme.admin_svg import render_saved_waterbody
 from test_admin_console import project, wait_for
 
 
@@ -80,7 +80,7 @@ def test_typed_job_keeps_same_qid_watercourse_and_waterbody_separate(lake, monke
         original = manager.command
         def reference(job):
             command = original(job)
-            assert 'riverfahrplan.admin_svg' in command
+            assert 'flussdiagramme.admin_svg' in command
             assert json.loads((manager.directory / job['id'] / 'model.json').read_text())['entity_kind'] == 'waterbody'
             return command
         monkeypatch.setattr(manager, 'command', reference)
@@ -110,7 +110,7 @@ def test_radial_job_rejects_river_layout_options(lake):
 
 
 def test_native_render_uses_saved_ports_and_geometric_center(tmp_path, monkeypatch):
-    from riverfahrplan import admin_svg, radial_svg_rust
+    from flussdiagramme import admin_svg, radial_svg_rust
     model = tmp_path / 'model.json'; model.write_text(json.dumps(saved_waterbody()))
     geo = tmp_path / 'geometry.geojson'; geo.write_text(json.dumps(saved_geometry()))
     worker = tmp_path / 'rust-worker'
@@ -128,19 +128,19 @@ def test_native_render_uses_saved_ports_and_geometric_center(tmp_path, monkeypat
     assert options == {'allow_unresolved':True, 'backend':'rust', 'rust_command':worker, 'embedded':True}
 
 
-@pytest.mark.skipif(not os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND'),
-                    reason='RIVERFAHRPLAN_TEST_RUST_COMMAND must point to a real native worker')
+@pytest.mark.skipif(not os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND'),
+                    reason='FLUSSDIAGRAMME_TEST_RUST_COMMAND must point to a real native worker')
 @pytest.mark.parametrize('kind', ['river', 'waterbody'])
 def test_svg_job_with_real_native_worker(lake, kind):
     """Exercise the actual subprocess and XML output, without a mock or PBF."""
-    from riverfahrplan.model import RiverModel
+    from flussdiagramme.model import RiverModel
     if kind == 'river':
         model = RiverModel(wikidata_id='Q1', name='Testfluss', mouth_node_id=1,
                            source_node_id=2, main_length_km=1, main_path=[1, 2])
         (lake.site / 'rivers/Q1/river.json').write_text(json.dumps(model.as_dict()))
     before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in lake.root.rglob('*') if p.is_file()}
-    manager = JobManager(lake, rust_command=Path(os.environ['RIVERFAHRPLAN_TEST_RUST_COMMAND']))
+    manager = JobManager(lake, rust_command=Path(os.environ['FLUSSDIAGRAMME_TEST_RUST_COMMAND']))
     try:
         identity = 'waterbody:Q1' if kind == 'waterbody' else 'Q1'
         job = manager.submit('svg', identity)

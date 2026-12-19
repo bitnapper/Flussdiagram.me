@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 
 def module(name, filename):
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))
@@ -40,7 +40,7 @@ def relation(data, inner=False):
         data.relations[200].members.append({"type": "way", "ref": 101, "role": "inner"})
 
 def test_stream_area_is_ignored_in_retained_model(worker):
-    from riverfahrplan.native_model import build_native_river_model
+    from flussdiagramme.native_model import build_native_river_model
 
     data, path, _ = synthetic()
     data.ways[1] = OsmWay(1, list(reversed(path)), {"waterway": "river", "wikidata": "QTEST"})

@@ -9,9 +9,9 @@ import threading
 
 import pytest
 
-from riverfahrplan import admin_jobs
-from riverfahrplan.admin_console import AdminServer
-from riverfahrplan.admin_jobs import JobManager
+from flussdiagramme import admin_jobs
+from flussdiagramme.admin_console import AdminServer
+from flussdiagramme.admin_jobs import JobManager
 from test_admin_console import project, manager, wait_for, write
 
 

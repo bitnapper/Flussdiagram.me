@@ -3,8 +3,8 @@ from copy import deepcopy
 import gzip
 import json
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.native_batch import main as batch_main
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.native_batch import main as batch_main
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_native_regional_batch import prepare, job, STAGES
 from test_native_regional_driver import data, boundary

@@ -29,6 +29,6 @@ Textflächen, den unveränderten Quellfluss und die zum Quellknoten gerichteten
 Fließrichtungspfeile.
 
 ```sh
-RIVERFAHRPLAN_TEST_RUST_COMMAND=rust/catalogue-geometry/target/debug/riverfahrplan-catalogue-geometry \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND=rust/catalogue-geometry/target/debug/flussdiagramme-catalogue-geometry \
   python -m pytest -q tests/test_metro_source_shared_node.py tests/test_metro_source_angles.py
 ```

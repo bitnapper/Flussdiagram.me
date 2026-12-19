@@ -2,10 +2,10 @@
 from copy import deepcopy
 import json
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
-from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.resources import default_web_dir
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.resources import default_web_dir
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_connected_waterbodies_rust import data as water_data, CASES
 from test_native_regional_driver import boundary, artifacts

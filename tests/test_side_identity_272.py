@@ -6,7 +6,7 @@ Intermediate geometry is omitted; this is not a complete OSM extract.
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.osm import OsmDataset
 COORDS = {
     1069202529: (10.4564866, 51.7660483),
     389688060: (10.4449697, 51.7626997),

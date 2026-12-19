@@ -3,10 +3,10 @@ from copy import deepcopy
 import json
 import subprocess
 import pytest
-from riverfahrplan import river_identity
+from flussdiagramme import river_identity
 import native_test_api as graph_module
 from native_test_api import build_graph
-from riverfahrplan.osm import OsmWay, OsmNode, OsmRelation
+from flussdiagramme.osm import OsmWay, OsmNode, OsmRelation
 from test_terminal_connections import dataset
 from test_passage_nodes_rust import fixtures
 worker,osmium,reference=fixtures.worker,fixtures.osmium,fixtures.reference

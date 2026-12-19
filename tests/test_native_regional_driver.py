@@ -2,11 +2,11 @@
 from copy import deepcopy
 import json
 import pytest
-from riverfahrplan import native_publication
-from riverfahrplan.native_model import native_model_result
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
-from riverfahrplan.resources import default_web_dir
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import native_publication
+from flussdiagramme.native_model import native_model_result
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.resources import default_web_dir
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 
 def data():

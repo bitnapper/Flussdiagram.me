@@ -7,9 +7,9 @@ import xml.etree.ElementTree as ET
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.model import RiverBranch
-from riverfahrplan.native_model import build_native_river_model
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmRelation, OsmWay
+from flussdiagramme.model import RiverBranch
+from flussdiagramme.native_model import build_native_river_model
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmRelation, OsmWay
 from native_test_api import render_svg
 
 def diversion_data(basin=True, direct_dam=False):
@@ -43,7 +43,7 @@ def test_full_model_and_native_diversion(basin,direct_dam,tmp_path):
     assert not any(b.relation_id == 60 for b in model.branches)
     assert model.mouth_receiver.osm_id == 200
     assert any(e.kind == 'dam' for e in model.events) == direct_dam
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if worker:
         assert build_native_river_model(data,'Q1',rust_command=worker).as_dict() == model.as_dict()
     for backend in ['python','rust'] if worker else ['python']:
@@ -72,7 +72,7 @@ def test_sperrlutter_real_osm_regression(tmp_path):
     assert not any(b.relation_id == 2388485 for b in model.branches)
     assert not any(e.kind == 'dam' for e in model.events)
     assert model.mouth_receiver.osm_id == 15517024
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if worker:
         assert build_native_river_model(data,'Q141853417',rust_command=worker).as_dict() == model.as_dict()
     for backend in ['python','rust'] if worker else ['python']:

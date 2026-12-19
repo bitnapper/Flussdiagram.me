@@ -2,9 +2,9 @@
 from copy import deepcopy
 from pathlib import Path
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_areas_rust import worker, data, CASES
-from riverfahrplan.osm import OsmNode
+from flussdiagramme.osm import OsmNode
 
 def threads(session):
     import os

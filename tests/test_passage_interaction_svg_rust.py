@@ -1,9 +1,9 @@
 """Native passage leaders/hitboxes follow final label coordinates and preserve SVGs."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverEvent, RiverBranch
+from flussdiagramme.model import RiverEvent, RiverBranch
 from test_graph_rust import worker
 from test_passage_shape_svg_rust import passage_model
 from test_river_render_plan_rust import options

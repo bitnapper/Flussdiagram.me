@@ -9,9 +9,9 @@ import sys
 
 import pytest
 
-from riverfahrplan.admin_config import ConfigEditor
-from riverfahrplan.admin_jobs import JobManager, pbf_update_lock
-from riverfahrplan.admin_reports import AdminProject
+from flussdiagramme.admin_config import ConfigEditor
+from flussdiagramme.admin_jobs import JobManager, pbf_update_lock
+from flussdiagramme.admin_reports import AdminProject
 from test_admin_console import project, wait_for
 
 
@@ -21,7 +21,7 @@ def builds(project, tmp_path):
     output = root / 'dist-test'; shutil.copytree(project.root, output)
     (root / 'scripts').mkdir()
     (root / 'scripts/project-config.sh').write_text('# fixture\n')
-    (root / 'scripts/build.sh').write_text('set -eu\n. "$RIVERFAHRPLAN_CONFIG"\nprintf "args=%s\\noutput=%s\\njobs=%s\\n" "$*" "$BUILD_OUTPUT" "$BUILD_JOBS"\n')
+    (root / 'scripts/build.sh').write_text('set -eu\n. "$FLUSSDIAGRAMME_CONFIG"\nprintf "args=%s\\noutput=%s\\njobs=%s\\n" "$*" "$BUILD_OUTPUT" "$BUILD_JOBS"\n')
     config = root / 'build.local.conf'
     config.write_text("PBF_REGIONS='europe/dach'\nBUILD_OUTPUT='dist-test'\nBUILD_ENGINE=rust\nBUILD_CATCHMENTS=none\n")
     manager = JobManager(AdminProject(output, allow_missing=True), config=ConfigEditor(config, output), project_root=root)
@@ -138,7 +138,7 @@ def test_real_build_script_cleanup_and_modes_with_fake_backend(builds, monkeypat
         shutil.copyfile(repo / relative, root / relative)
     (root / 'scripts/notify-job.sh').write_text('while [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
     binary = root / 'fake-bin'; binary.mkdir()
-    backend = binary / 'riverfahrplan-regional-build'
+    backend = binary / 'flussdiagramme-regional-build'
     backend.write_text(f'#!{sys.executable}\n' + '''import json,sys
 from pathlib import Path
 out=Path(sys.argv[sys.argv.index('--output')+1]); (out/'site').mkdir(parents=True,exist_ok=True)
@@ -198,7 +198,7 @@ def test_snapshot_values_are_shell_literals(builds, tmp_path):
     value = f'$(touch {marker})'
     with builds.config.path.open('a') as stream:
         stream.write('BUILD_CATCHMENT_CACHE=' + shlex.quote(value) + '\n')
-    (builds.project_root / 'scripts/build.sh').write_text('. "$RIVERFAHRPLAN_CONFIG"; printf "%s" "$BUILD_CATCHMENT_CACHE"\n')
+    (builds.project_root / 'scripts/build.sh').write_text('. "$FLUSSDIAGRAMME_CONFIG"; printf "%s" "$BUILD_CATCHMENT_CACHE"\n')
     job = builds.submit('build', options={'mode': 'incremental'})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'completed')
     assert builds.file(job['id'], 'output.log').read_text() == value
@@ -206,7 +206,7 @@ def test_snapshot_values_are_shell_literals(builds, tmp_path):
 
 
 def test_console_can_start_with_missing_output_directory(tmp_path, monkeypatch):
-    from riverfahrplan import admin_console
+    from flussdiagramme import admin_console
     output = tmp_path / 'dist-new'
     def stop(project, jobs, *args, **kwargs):
         assert project.rows == [] and project.warnings

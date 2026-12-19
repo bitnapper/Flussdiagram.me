@@ -1,7 +1,7 @@
 """A large sparse area index preserves exact matches, ordering and ownership."""
 import pytest
-from riverfahrplan.osm import OsmNode, OsmWay
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmNode, OsmWay
+from flussdiagramme.worker_session import RustWorkerSession
 from test_areas_rust import data, worker
 
 def sparse_dataset(count=2000):

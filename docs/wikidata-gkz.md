@@ -1,11 +1,11 @@
 # Fehlende LAWA-Kennzahlen nach Wikidata exportieren
 
-`riverfahrplan-wikidata-gkz-export` erzeugt eine Prüftabelle und QuickStatements für fehlende Aussagen zur deutschen LAWA-Gewässerkennzahl ([P3866](https://www.wikidata.org/wiki/Property:P3866)). Es führt ausschließlich Leseanfragen an Wikidata aus. Es legt keine Items an, ersetzt keine vorhandenen Kennzahlen und ergänzt keine Quellen an bestehenden Aussagen.
+`flussdiagramme-wikidata-gkz-export` erzeugt eine Prüftabelle und QuickStatements für fehlende Aussagen zur deutschen LAWA-Gewässerkennzahl ([P3866](https://www.wikidata.org/wiki/Property:P3866)). Es führt ausschließlich Leseanfragen an Wikidata aus. Es legt keine Items an, ersetzt keine vorhandenen Kennzahlen und ergänzt keine Quellen an bestehenden Aussagen.
 
 ## Ablauf
 
-`riverfahrplan-wikidata-gkz-export` liest standardmäßig `BUILD_OUTPUT`
-aus `config/build.local.conf` oder aus der über `RIVERFAHRPLAN_CONFIG` gewählten
+`flussdiagramme-wikidata-gkz-export` liest standardmäßig `BUILD_OUTPUT`
+aus `config/build.local.conf` oder aus der über `FLUSSDIAGRAMME_CONFIG` gewählten
 Konfiguration. Es verwendet den gesamten importierten Bestand und schreibt
 `gkz-review.csv` und `gkz.qs` im Arbeitsverzeichnis. Die Pfade lassen sich
 wie im Beispiel unten ausdrücklich setzen.
@@ -24,7 +24,7 @@ Catchment-DE-Import allein reicht für diese Freigabe nicht aus. Hat ein
 Beispiel Oker:
 
 ```sh
-riverfahrplan-catchments \
+flussdiagramme-catchments \
   --output dist-harz \
   --river-id Q701512 \
   --gkz 482 \
@@ -34,7 +34,7 @@ riverfahrplan-catchments \
 Falls die Quelldatei fehlt, stattdessen `--nlwkn --save-input var/catchments/oker-nlwkn.geojson` verwenden. Ein PBF-Neubuild ist nicht erforderlich. Der Export betrachtet alle aktuell in `catchments-index.json` registrierten Gewässerimporte und deren direkte Nebenflüsse; veraltete, nicht mehr indizierte Dateien bleiben unberücksichtigt.
 
 ```sh
-riverfahrplan-wikidata-gkz-export \
+flussdiagramme-wikidata-gkz-export \
   --output dist-harz \
   --review gkz-review.csv \
   --quickstatements gkz-import.txt
@@ -112,7 +112,7 @@ Beispiel: Abzucht (Q336685) und Gose (Q464715) wurden im alten Bestand beide mit
 Für zusätzliche amtliche Namenstreffer erfolgt standardmäßig eine kleine Namensabfrage beim NLWKN-Dienst. Alternativ kann ein gespeicherter Rohabruf verwendet werden:
 
 ```sh
-riverfahrplan-wikidata-gkz-export \
+flussdiagramme-wikidata-gkz-export \
   --output dist-harz \
   --review gkz-review.csv \
   --quickstatements gkz-import.txt \
@@ -125,7 +125,7 @@ Der Bericht zeigt alle aktuell gelesenen P3866-Werte samt Rang. Eine nur mit `de
 
 ## Gesamten niedersächsischen Bestand prüfen
 
-Mit `riverfahrplan-catchments --all --audit-only` kann zuerst ein eigenständiger GKZ-Prüflauf über alle aktuellen Gewässer und den gesamten amtlichen NLWKN-Bestand erfolgen. Anschließend verwendet `--audit dist-germany/catchments-report.json` dessen bestätigte Belege und Prüfkandidaten statt des Einzugsgebietsindex. Importierte Polygone sind dafür nicht erforderlich. Der Export überprüft jeden Beleg weiterhin selbst; reine Namenstreffer bleiben unbestätigt. Ablauf und vollständige Befehle stehen in [catchment-batch.md](catchment-batch.md).
+Mit `flussdiagramme-catchments --all --audit-only` kann zuerst ein eigenständiger GKZ-Prüflauf über alle aktuellen Gewässer und den gesamten amtlichen NLWKN-Bestand erfolgen. Anschließend verwendet `--audit dist-germany/catchments-report.json` dessen bestätigte Belege und Prüfkandidaten statt des Einzugsgebietsindex. Importierte Polygone sind dafür nicht erforderlich. Der Export überprüft jeden Beleg weiterhin selbst; reine Namenstreffer bleiben unbestätigt. Ablauf und vollständige Befehle stehen in [catchment-batch.md](catchment-batch.md).
 
 ## OSM-Relation am Wikidata-Item ergänzen
 

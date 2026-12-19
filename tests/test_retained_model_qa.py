@@ -4,8 +4,8 @@ import json
 from types import SimpleNamespace as NS
 import pytest
 import native_test_api as qa
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.native_model import read_retained_native_publication
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.native_model import read_retained_native_publication
 from test_graph_rust import worker, reference
 from test_model_qa_rust import prepared, CASES
 from test_native_regional_batch import prepare, job

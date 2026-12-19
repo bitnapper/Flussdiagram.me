@@ -1,6 +1,6 @@
 import random
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 
 def network(seed):
     rng = random.Random(seed)

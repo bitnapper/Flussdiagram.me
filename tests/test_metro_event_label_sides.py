@@ -2,7 +2,7 @@
 from copy import deepcopy
 import xml.etree.ElementTree as ET
 import pytest
-from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
+from flussdiagramme.model import RiverBranch, RiverEvent, RiverModel
 from native_test_api import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
 
 def model_with_obstructed_event(side="left", name=""):

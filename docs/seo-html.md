@@ -74,7 +74,7 @@ Reproduktion des realen Vergleichs:
 PYTHONPATH=src python scripts/check-seo-html.py \
   --pbf-input /tmp/niedersachsen-261015.osm.pbf \
   --osmium-command /tmp/osmium-runtime/usr/bin/osmium \
-  --rust-command /path/to/riverfahrplan-catalogue-geometry
+  --rust-command /path/to/flussdiagramme-catalogue-geometry
 ```
 
 Alle sechs frischen Builds bestehen mit jeweils **608 bytegleichen öffentlichen

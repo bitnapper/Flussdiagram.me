@@ -10,8 +10,8 @@ import pytest
 
 from native_pbf_helpers import write_pbf_rust_dataset
 
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.pbf import BOUNDARY_FILTER_EXPRESSIONS, REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 
 # Reuse the real PBF fixture converter, not a second PBF writer implementation.
 SPEC=importlib.util.spec_from_file_location('pbf_fixtures',Path(__file__).with_name('test_catalogue_pbf.py'))
@@ -21,8 +21,8 @@ FIXTURES=Path(__file__).parent/'fixtures'
 
 @pytest.fixture
 def native_tools():
-    worker=os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
-    osmium=os.environ.get('RIVERFAHRPLAN_TEST_OSMIUM_COMMAND') or shutil.which('osmium')
+    worker=os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
+    osmium=os.environ.get('FLUSSDIAGRAMME_TEST_OSMIUM_COMMAND') or shutil.which('osmium')
     if not worker or not osmium: pytest.skip('optional Rust worker and osmium required')
     return str(Path(worker).resolve()),str(Path(osmium).resolve())
 
@@ -164,7 +164,7 @@ def test_dataset_timeout_stops_children_and_cleans_output(tmp_path):
 @pytest.mark.parametrize('failure',['version','counts','bytes','json','exit'])
 def test_invalid_dataset_confirmation_is_not_published(tmp_path,monkeypatch,failure):
     from types import SimpleNamespace
-    import riverfahrplan.catalogue_rust as rust
+    import flussdiagramme.catalogue_rust as rust
     source=tmp_path/'input.pbf';source.write_bytes(b'fixture')
     target=tmp_path/'dataset.json'
     def run(command,mode,temporary,encoded,timeout,label):

@@ -8,18 +8,18 @@ import subprocess
 
 import pytest
 
-from riverfahrplan import admin_rebuild as r
-from riverfahrplan import admin_waterbody_rebuild as w
-from riverfahrplan.admin_reports import AdminProject, entry_key
-from riverfahrplan.admin_jobs import JobManager
+from flussdiagramme import admin_rebuild as r
+from flussdiagramme import admin_waterbody_rebuild as w
+from flussdiagramme.admin_reports import AdminProject, entry_key
+from flussdiagramme.admin_jobs import JobManager
 from test_admin_rebuild import build, dataset, reference_generators, tree_hashes, river
 
 
 @pytest.fixture
 def reference_radial(monkeypatch):
-    worker=os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker=os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if not worker:pytest.skip('Rust worker required')
-    import riverfahrplan.admin_svg as svg
+    import flussdiagramme.admin_svg as svg
     original = svg.render_saved_waterbody
     def render(*args, **kwargs):
         kwargs.update(backend='rust', rust_command=worker)
@@ -183,11 +183,11 @@ def test_waterbody_action_uses_typed_identity_and_no_river_layout(build, tmp_pat
     finally: manager.close()
 
 
-@pytest.mark.skipif(not os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND') or not shutil.which('osmium'),
+@pytest.mark.skipif(not os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND') or not shutil.which('osmium'),
                     reason='installed native worker and osmium-tool required')
 def test_real_waterbody_rebuild_and_publish(tmp_path):
     import runpy
-    worker = Path(os.environ['RIVERFAHRPLAN_TEST_RUST_COMMAND']).resolve()
+    worker = Path(os.environ['FLUSSDIAGRAMME_TEST_RUST_COMMAND']).resolve()
     runtime = tmp_path / 'runtime.json'
     runpy.run_path(str(Path(__file__).parents[1] / 'scripts/create-native-runtime-config.py'))['create'](runtime)
     source, pbf, root = tmp_path / 'input.osm', tmp_path / 'input.osm.pbf', tmp_path / 'dist'

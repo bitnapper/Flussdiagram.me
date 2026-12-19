@@ -11,20 +11,20 @@ for key in ('source-root','workdir','installed-runtime','osmium','pbf','source-m
  parser.add_argument('--'+key,required=True)
 args=parser.parse_args()
 ROOT=Path(args.source_root).resolve(); WORK=Path(args.workdir).resolve();WORK.mkdir()
-OLD=Path(args.installed_runtime).resolve();worker=OLD/'installed/bin/riverfahrplan-catalogue-geometry';package=OLD/'python-package';osmium=Path(args.osmium).resolve();pbf=Path(args.pbf).resolve();out=WORK/'dist-niedersachsen'
+OLD=Path(args.installed_runtime).resolve();worker=OLD/'installed/bin/flussdiagramme-catalogue-geometry';package=OLD/'python-package';osmium=Path(args.osmium).resolve();pbf=Path(args.pbf).resolve();out=WORK/'dist-niedersachsen'
 def sha(b):return hashlib.sha256(b).hexdigest()
 def pack(b):return dict(encoding='zlib+base64',sha256=sha(b),zlib_base64=base64.b64encode(zlib.compress(b,9)).decode())
 manifest=json.loads(Path(args.source_manifest).read_bytes());prev=json.loads((ROOT/'docs/migration-proofs/native-runtime-profile-20261021.json').read_bytes());reference=Path(args.reference_catalogue);assert sha(reference.read_bytes())==prev['public_files_sha256']['catalogue.geojson'];cat=json.loads(reference.read_bytes());features=[f for f in cat['features'] if f['properties'].get('entity_kind')!='waterbody'];ids=sorted(f['properties'].get('river_id') or f['properties']['wikidata_id'] for f in features);assert len(ids)==12085
 config=WORK/'runtime.json';config.write_text(json.dumps(prev['runtime_config']));guards=WORK/'guards';guards.mkdir();marker=WORK/'unexpected-python'
 for name in ['python','python3','python3.12']:
  p=guards/name;p.write_text(f'#!/bin/sh\necho called > "{marker}"\nexit 97\n');p.chmod(0o755)
-for p in (ROOT/'src/riverfahrplan').rglob('*.py'):assert p.read_bytes()==(package/p.relative_to(ROOT/'src')).read_bytes()
+for p in (ROOT/'src/flussdiagramme').rglob('*.py'):assert p.read_bytes()==(package/p.relative_to(ROOT/'src')).read_bytes()
 worker_sha=sha(worker.read_bytes());osmium_sha=sha(osmium.read_bytes())
 def verify():
  for p,s in manifest.items():
   b=(ROOT/p).read_bytes();assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==s,p
  assert sha(pbf.read_bytes())==prev['input']['sha256'];assert sha(worker.read_bytes())==worker_sha and sha(osmium.read_bytes())==osmium_sha
-cmd=[sys.executable,'-m','riverfahrplan.regional_cli','--build-engine','rust','--rust-command',str(worker),'--runtime-config',str(config),'--pbf-input',str(pbf),'--osmium-command',str(osmium),'--output',str(out),'--jobs','2','--native-cache-mib','6144','--layout-preset','metro']
+cmd=[sys.executable,'-m','flussdiagramme.regional_cli','--build-engine','rust','--rust-command',str(worker),'--runtime-config',str(config),'--pbf-input',str(pbf),'--osmium-command',str(osmium),'--output',str(out),'--jobs','2','--native-cache-mib','6144','--layout-preset','metro']
 env={**os.environ,'PATH':str(guards),'PYTHONPATH':str(package)}
 proof=dict(driver_sha256=sha(Path(__file__).read_bytes()),schema_version=1,completed=False,implementation_commit=args.implementation_commit,main_commit=args.main_commit,input=prev['input'],worker_sha256=worker_sha,osmium_sha256=osmium_sha,source_test_blobs=manifest,tracked_source_test_blobs_verified=len(manifest),requested_count=len(ids),selection='Complete source catalogue, no IDs and no bounding box; Niedersachsen extract only.',runs=[],scope='Full-extract functional acceptance, cache and repair. No controlled Python/Rust speed or RSS claim.')
 def save(): (WORK/'proof.json').write_text(json.dumps(proof,ensure_ascii=False,indent=2)+'\n')

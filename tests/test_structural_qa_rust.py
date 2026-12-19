@@ -1,7 +1,7 @@
 """Exact structural QA messages, evidence and ordering from raw OSM records."""
 import pytest
 import native_test_api as qa
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
 reference = fixtures.reference

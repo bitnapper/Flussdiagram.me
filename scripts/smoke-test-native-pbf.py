@@ -8,8 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
 
-from riverfahrplan.native_configuration import model_configuration
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.native_configuration import model_configuration
+from flussdiagramme.osm import OsmDataset
 
 
 IDENTITY = "Q12345"
@@ -42,7 +42,7 @@ def check_exports(work, worker, osmium, site, published):
     (work / "input.json").write_text(json.dumps(dataset.to_overpass_json()), encoding="utf-8")
 
     case = work / "single"
-    run_cli(work, "riverfahrplan", IDENTITY, "--osm-input", "input.json",
+    run_cli(work, "flussdiagramme", IDENTITY, "--osm-input", "input.json",
             "--rust-command", str(worker), "--embedded",
             "--river-json-output", str(case / "river.json"),
             "--geojson-output", str(case / f"{IDENTITY}.geojson"),
@@ -51,7 +51,7 @@ def check_exports(work, worker, osmium, site, published):
     assert json.loads((case / f"{IDENTITY}.geojson").read_bytes())["features"]
     assert ElementTree.parse(case / f"{IDENTITY}.svg").getroot().get("data-embedded") == "true"
 
-    run_cli(work, "riverfahrplan-manifest", str(case), "--rust-command", str(worker),
+    run_cli(work, "flussdiagramme-manifest", str(case), "--rust-command", str(worker),
             "--output", "manifest.json")
     entries = json.loads((work / "manifest.json").read_bytes())["rivers"]
     assert [entry["wikidata_id"] for entry in entries] == [IDENTITY]
@@ -64,7 +64,7 @@ def check_exports(work, worker, osmium, site, published):
         ("mixed", ["--osm-input", "input.json", "--pbf-input", "input.osm.pbf"]),
     ):
         output = f"catalogue-{name}.geojson"
-        run_cli(work, "riverfahrplan-catalogue", *inputs, "--rust-command", str(worker),
+        run_cli(work, "flussdiagramme-catalogue", *inputs, "--rust-command", str(worker),
                 "--osmium-command", osmium, "--manifest", "manifest.json", "--output", output)
         catalogue = json.loads((work / output).read_bytes())
         assert catalogue["type"] == "FeatureCollection"
@@ -79,7 +79,7 @@ def check_exports(work, worker, osmium, site, published):
     for path in (site / "index.html", river_page, *site.glob("sitemap*.xml")):
         path.unlink()
     subprocess.run(
-        [sys.executable, "-m", "riverfahrplan.website_refresh", "--output", "dist",
+        [sys.executable, "-m", "flussdiagramme.website_refresh", "--output", "dist",
          "--rust-command", str(worker)],
         cwd=work, check=True, timeout=120,
     )
@@ -105,14 +105,14 @@ def check_build(worker):
         "proj_library": start["library"],
         "proj_version": start["version"],
     }
-    with TemporaryDirectory(prefix="riverfahrplan-pbf-") as directory:
+    with TemporaryDirectory(prefix="flussdiagramme-pbf-") as directory:
         work = Path(directory)
         (work / "input.osm").write_text(OSM, encoding="utf-8")
         (work / "runtime.json").write_text(json.dumps(runtime), encoding="utf-8")
         subprocess.run([osmium, "cat", "input.osm", "-o", "input.osm.pbf"],
                        cwd=work, check=True, timeout=30)
         command = [
-            str(Path(sys.executable).with_name("riverfahrplan-regional-build")),
+            str(Path(sys.executable).with_name("flussdiagramme-regional-build")),
             "--pbf-input", "input.osm.pbf", "--runtime-config", "runtime.json",
             "--rust-command", str(worker), "--osmium-command", osmium,
             "--output", "dist", "--wikidata-id", IDENTITY,

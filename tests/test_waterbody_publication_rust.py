@@ -4,9 +4,9 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import connected_waterbodies as water
-from riverfahrplan import waterbody_publication_rust as native
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import connected_waterbodies as water
+from flussdiagramme import waterbody_publication_rust as native
+from flussdiagramme.worker_session import RustWorkerSession
 from test_connected_waterbodies_rust import CASES, data
 from test_graph_rust import worker
 

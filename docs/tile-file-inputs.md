@@ -55,7 +55,7 @@ The full Python suite was not run; these are local checks, not a CI result.
 PYTHONPATH=src python scripts/check-tile-file-inputs.py \
   --pbf-input /tmp/niedersachsen-261015.osm.pbf \
   --osmium-command /tmp/osmium-runtime/usr/bin/osmium \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 This performs three fresh builds per variant, alternating paired order. The

@@ -10,9 +10,9 @@ from xml.etree import ElementTree
 
 import pytest
 
-from riverfahrplan import admin_svg_publish as p
-from riverfahrplan.admin_jobs import JobManager
-from riverfahrplan.admin_rebuild import build_lock
+from flussdiagramme import admin_svg_publish as p
+from flussdiagramme.admin_jobs import JobManager
+from flussdiagramme.admin_rebuild import build_lock
 from test_admin_console import project
 from test_admin_svg import saved_waterbody, saved_geometry
 
@@ -155,10 +155,10 @@ def test_shared_svg_target_is_not_offered_for_adoption(reviewed, tmp_path):
     assert not (directory / 'svg-source.json').exists()
 
 
-@pytest.mark.skipif(not os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND'), reason='real native worker required')
+@pytest.mark.skipif(not os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND'), reason='real native worker required')
 @pytest.mark.parametrize('embedded', [True, False])
 def test_real_preview_adoption_and_history_recovery(reviewed, embedded):
-    from riverfahrplan.model import RiverModel
+    from flussdiagramme.model import RiverModel
     project, ident, _ = reviewed
     old = OLD if embedded else OLD.replace(b'embedded="true"', b'embedded="false"')
     project.artifact(ident, 'svg').write_bytes(old)
@@ -169,7 +169,7 @@ def test_real_preview_adoption_and_history_recovery(reviewed, embedded):
         model = RiverModel(wikidata_id='Q1', name='Testfluss', mouth_node_id=1,
                            source_node_id=2, main_length_km=1, main_path=[1, 2])
         project.artifact(ident, 'river_json').write_text(json.dumps(model.as_dict()))
-    manager = JobManager(project, rust_command=Path(os.environ['RIVERFAHRPLAN_TEST_RUST_COMMAND']))
+    manager = JobManager(project, rust_command=Path(os.environ['FLUSSDIAGRAMME_TEST_RUST_COMMAND']))
     try:
         preview = manager.submit('svg', ident); wait(manager, preview)
         assert manager.listing()[0]['can_publish_svg']

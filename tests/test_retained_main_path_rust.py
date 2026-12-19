@@ -4,8 +4,8 @@ import random
 import subprocess
 import pytest
 from native_test_api import build_graph
-from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures
 
 def packet(edges, votes=None):

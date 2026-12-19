@@ -2,9 +2,9 @@
 from copy import deepcopy
 from pathlib import Path
 import pytest
-from riverfahrplan import river_document_rust as native
+from flussdiagramme import river_document_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverEvent
+from flussdiagramme.model import RiverEvent
 from test_graph_rust import worker, reference
 from test_metro_render_plan_rust import fixture_model
 from test_side_tributary_svg_rust import child_model

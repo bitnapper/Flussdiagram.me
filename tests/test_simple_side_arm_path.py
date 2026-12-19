@@ -1,6 +1,6 @@
 """Metro side arms need joined diagonals and spine, not capped subpaths."""
 import pytest
-from riverfahrplan.model import RiverBranch
+from flussdiagramme.model import RiverBranch
 
 def arm(ports):
     return RiverBranch(way_id=10, kind='side_stream', label='Seitenarm',

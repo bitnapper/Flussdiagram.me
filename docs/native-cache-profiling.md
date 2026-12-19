@@ -2,7 +2,7 @@
 
 `scripts/profile-native-cache.py` zeichnet einen bestehenden Build mit Linux
 `perf` auf. Es kompiliert keinen Worker und ändert keine Cache-Signaturen.
-Der Schalter `RIVERFAHRPLAN_NATIVE_PROFILE_CACHE=1` überspringt ausschließlich
+Der Schalter `FLUSSDIAGRAMME_NATIVE_PROFILE_CACHE=1` überspringt ausschließlich
 die Wiederverwendung des gesamten Builds; einzelne Flüsse bleiben cachefähig.
 
 ## Ein Aufruf für den DACH-Lauf
@@ -17,7 +17,7 @@ bisherigen Vergleich aufgebaut wurde:
 
 ```sh
 python3 scripts/profile-native-cache.py -- make incremental \
-  'ARGS=--rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry --stats'
+  'ARGS=--rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry --stats'
 ```
 
 Weitere Make-Argumente wie `CONFIG=build-dach.conf` gehören hinter `--` zum

@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
-from riverfahrplan.native_svg import render_retained_svg
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.native_svg import render_retained_svg
+from flussdiagramme.worker_session import RustWorkerSession
 
 class Worker(RustWorkerSession):
     def __init__(self, broken=False):
@@ -18,7 +18,7 @@ class Worker(RustWorkerSession):
         options = request['plan_request']
         width = options['layout']['width']
         content = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<svg xmlns="http://www.w3.org/2000/svg" id="riverfahrplan" class="riverfahrplan" '
+            '<svg xmlns="http://www.w3.org/2000/svg" id="flussdiagramme" class="flussdiagramme" '
             f'data-wikidata-id="{river_id}" data-embedded="{str(options["embedded"]).lower()}" '
             f'data-waterway-link-mode="{request["waterway_link_mode"]}" '
             f'data-vertical-scale="{options["vertical_scale"]}" viewBox="0 0 {width} 300">'
@@ -74,11 +74,11 @@ import importlib.abc, sys, runpy
 sys.path[:0] = sys.argv[1:3]
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname in {'riverfahrplan.svg_renderer', 'riverfahrplan.pipeline', 'networkx'}:
+        if fullname in {'flussdiagramme.svg_renderer', 'flussdiagramme.pipeline', 'networkx'}:
             raise AssertionError('reference renderer imported: '+fullname)
 sys.meta_path.insert(0, Guard())
 from test_native_svg_entry import Worker
-from riverfahrplan.native_svg import render_retained_svg
+from flussdiagramme.native_svg import render_retained_svg
 from types import SimpleNamespace
 render_retained_svg(SimpleNamespace(wikidata_id='Q1', name='Test'), sys.argv[3],
                     rust_command=Worker(), retained_model_key='held')

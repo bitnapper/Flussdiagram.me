@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from riverfahrplan import wikidata_gkz as g
-from riverfahrplan.catchments import prepare_catchment, publish_catchment
+from flussdiagramme import wikidata_gkz as g
+from flussdiagramme.catchments import prepare_catchment, publish_catchment
 
 
 def fixture():
@@ -107,7 +107,7 @@ def test_other_objects_and_existing_model_identity_are_not_overwritten():
 
 
 def test_old_rotenbeek_candidate_is_enriched_before_both_exports(tmp_path, monkeypatch):
-    from riverfahrplan import wikidata_relations as relations
+    from flussdiagramme import wikidata_relations as relations
     raw, river = fixture()
     raw['features'][0]['properties'].update(gkz='4882612', gwz='4882612', gew_name='Rotenbeek')
     river.update(name='Rotenbeek', wikidata_id=None)
@@ -282,7 +282,7 @@ def test_cli_success_and_distinct_paths(tmp_path,monkeypatch,capsys):
 
 def test_import_persists_evidence_for_later_export_and_osm_only_rivers(tmp_path,monkeypatch):
     from shapely.geometry import box, mapping
-    from riverfahrplan import catchments
+    from flussdiagramme import catchments
     raw, model = fixture()
     raw.update(type='FeatureCollection')
     raw['features'][0].update(type='Feature', geometry=mapping(box(10,51,11,52)))
@@ -684,8 +684,8 @@ def test_cli_defaults_use_configured_catchments(tmp_path, monkeypatch):
     (tmp_path / 'config').mkdir(exist_ok=True)
     (tmp_path / "config/build.local.conf").write_text("BUILD_OUTPUT=dist\n")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("RIVERFAHRPLAN_CONFIG", raising=False)
-    monkeypatch.setattr("sys.argv", ["riverfahrplan-wikidata-gkz-export"])
+    monkeypatch.delenv("FLUSSDIAGRAMME_CONFIG", raising=False)
+    monkeypatch.setattr("sys.argv", ["flussdiagramme-wikidata-gkz-export"])
     monkeypatch.setattr(g, "fetch_entities", lambda ids: entity())
     monkeypatch.setattr(g, "fetch_code_owners", lambda codes: {})
 

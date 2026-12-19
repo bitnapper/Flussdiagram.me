@@ -1,6 +1,6 @@
 # Static web application
 
-The `src/riverfahrplan/resources/web/` directory contains the dependency-light
+The `src/flussdiagramme/resources/web/` directory contains the dependency-light
 browser application for the generated river artefacts. It is shipped in the
 Python wheel and uses plain HTML, CSS, and JavaScript with a local copy of
 Leaflet 1.9.4. It has no server-side component, package manager, framework, or
@@ -47,13 +47,13 @@ To update only the web client in an existing output directory without rendering
 the rivers again, run:
 
 ```bash
-uv run riverfahrplan-web-assets dist-harz
+uv run flussdiagramme-web-assets dist-harz
 ```
 
 Without `uv`, use the command from the project's virtual environment:
 
 ```bash
-.venv/bin/riverfahrplan-web-assets dist-harz
+.venv/bin/flussdiagramme-web-assets dist-harz
 ```
 
 The command derives twelve-character SHA-256 versions from the exact asset
@@ -84,18 +84,18 @@ nginx does not read per-directory configuration such as Apache `.htaccess`
 files. Cache headers must be configured in nginx itself. The repository contains
 the ready-to-include `deploy/nginx-cache.conf` snippet. Install it outside the
 document root, for example as
-`/usr/local/etc/nginx/snippets/riverfahrplan-cache.conf` on FreeBSD:
+`/usr/local/etc/nginx/snippets/flussdiagramme-cache.conf` on FreeBSD:
 
 ```bash
 doas install -d -m 0755 /usr/local/etc/nginx/snippets
 doas install -m 0644 deploy/nginx-cache.conf \
-  /usr/local/etc/nginx/snippets/riverfahrplan-cache.conf
+  /usr/local/etc/nginx/snippets/flussdiagramme-cache.conf
 ```
 
 Then include it inside the site's `server` block:
 
 ```nginx
-include /usr/local/etc/nginx/snippets/riverfahrplan-cache.conf;
+include /usr/local/etc/nginx/snippets/flussdiagramme-cache.conf;
 ```
 
 The snippet caches automatically versioned CSS, JavaScript, fonts, and vendored
@@ -253,7 +253,7 @@ configured without changing `app.js`.
 
 ## Dependency policy
 
-Leaflet is vendored under `src/riverfahrplan/resources/web/vendor/` so deploying
+Leaflet is vendored under `src/flussdiagramme/resources/web/vendor/` so deploying
 the application does not depend on a JavaScript CDN. Its BSD 2-Clause licence
 is included alongside the files. The application does not use Leaflet's marker
 or layer-control images; their dormant URL declarations are removed from the
@@ -323,13 +323,13 @@ Die Symbolleiste bietet OSM, Standort, Bearbeiten und Teilen. Bearbeiten erschei
 
 Teilen verwendet für Gewässer die vorhandenen Wikidata-/OSM-Kennungen, für ausgewählte Einzelobjekte `#osm=node/123` (entsprechend way/relation), ansonsten `#map=18/50.852030/13.513380`. Kartenlinks erhalten auch gebrochene Zoomstufen. Bei fehlender Systemfreigabe wird der Link kopiert oder als auswählbares Textfeld angeboten.
 
-`riverfahrplan-web-assets dist-harz` aktualisiert diese Funktionen ohne PBF-Neubuild. Dabei entsteht `object-index/` aus vorhandenen `river.json`-Dateien. Die erste Erstellung liest diese Dateien; weitere Läufe verwenden anhand von Pfad, Änderungszeit und Größe einen Cache neben dem Ausgabeverzeichnis (`.<Ausgabename>-object-index-cache.json`, nicht veröffentlichen). Nur der benötigte der 256 Indexteile wird beim Öffnen eines Einzelobjektlinks geladen. Mehrfach verwendete Objekte öffnen einen verfügbaren Gewässerkontext in stabiler Reihenfolge. Den gesamten Ordner mit veröffentlichen.
+`flussdiagramme-web-assets dist-harz` aktualisiert diese Funktionen ohne PBF-Neubuild. Dabei entsteht `object-index/` aus vorhandenen `river.json`-Dateien. Die erste Erstellung liest diese Dateien; weitere Läufe verwenden anhand von Pfad, Änderungszeit und Größe einen Cache neben dem Ausgabeverzeichnis (`.<Ausgabename>-object-index-cache.json`, nicht veröffentlichen). Nur der benötigte der 256 Indexteile wird beim Öffnen eines Einzelobjektlinks geladen. Mehrfach verwendete Objekte öffnen einen verfügbaren Gewässerkontext in stabiler Reihenfolge. Den gesamten Ordner mit veröffentlichen.
 
 ### Mastodon teilen und Kontaktlogos
 
 Bei ausgewähltem Gewässer oder Einzelobjekt erscheint „Auf Mastodon teilen“ in der Kartenleiste. Der Link öffnet die offizielle Seite `https://share.joinmastodon.org/#text=…` mit dem Namen und demselben Link wie die allgemeine Teilen-Funktion. Dort wählt man den eigenen Mastodon-Server und bearbeitet bzw. veröffentlicht den Beitragsentwurf. Es erfolgt kein automatisches Posting und die Teilen-Seite wird erst beim Klick geöffnet.
 
-Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale Inline-SVGs aus Simple Icons; Herkunft und CC0-Verweis stehen in `icons/README.md`. Kontaktadressen und Linkziele werden durch die Logos nicht verändert. Aktualisierung mit `riverfahrplan-web-assets dist-harz`, ohne Neuberechnung der Gewässer.
+Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale Inline-SVGs aus Simple Icons; Herkunft und CC0-Verweis stehen in `icons/README.md`. Kontaktadressen und Linkziele werden durch die Logos nicht verändert. Aktualisierung mit `flussdiagramme-web-assets dist-harz`, ohne Neuberechnung der Gewässer.
 
 ### OSM-Editorposition
 

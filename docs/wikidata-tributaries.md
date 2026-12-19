@@ -5,11 +5,11 @@ Der lokale Export prüft die aktuellen Wikidata-Aussagen für **einen Hauptfluss
 Nach `pip install -e '.[dev]'`:
 
 ```sh
-riverfahrplan-wikidata-tributaries-export Q701512
+flussdiagramme-wikidata-tributaries-export Q701512
 ```
 
 Vom Projektverzeichnis aus liest der Kurzaufruf `BUILD_OUTPUT` aus
-`config/build.local.conf`. Mit `RIVERFAHRPLAN_CONFIG` lässt sich eine andere
+`config/build.local.conf`. Mit `FLUSSDIAGRAMME_CONFIG` lässt sich eine andere
 Build-Konfiguration wählen. Für native Builds wird der veröffentlichte
 `site/`-Ordner automatisch erkannt. Die QID wird über `manifest.json`
 aufgelöst. Standardausgaben im Arbeitsverzeichnis sind
@@ -37,7 +37,7 @@ Der Export verwendet die [dokumentierte QuickStatements-V1-Befehlssyntax für Qu
 ## Rekursiver Export eines Flusssystems
 
 ```sh
-riverfahrplan-wikidata-tributaries-export Q701512 --recursive
+flussdiagramme-wikidata-tributaries-export Q701512 --recursive
 ```
 
 Beim Aufruf mit `--river-json` gehört ein explizites `--dist` zur Rekursion. Der Export lädt für jedes direkte Nebengewässer dessen eigenes lokales River-JSON und folgt anschließend dessen direkten Nebenflüssen. Die Angaben kommen immer aus dem Modell des unmittelbar aufnehmenden Gewässers: Die Entfernung eines Zuflusses zur Ecker wird beispielsweise entlang der Ecker bis zu deren Mündung gemessen, nicht entlang der Oker. Alle gewählten Modelle benötigen keinen erneuten Build; der Export verwendet die vorhandenen Dateien.
@@ -79,7 +79,7 @@ Es werden keine Genus-Aussagen nach Wikidata exportiert.
 ## Fehlende Zuflüsse für die Anlage auswählen
 
 ```sh
-riverfahrplan-wikidata-tributaries-export Q1974915 --dist dist-dach --confirm-missing
+flussdiagramme-wikidata-tributaries-export Q1974915 --dist dist-dach --confirm-missing
 ```
 
 Eine Neuanlage setzt einen eindeutigen `name=*`-Wert direkt an der OSM-Relation
@@ -153,7 +153,7 @@ Für stehende Gewässer funktioniert derselbe Export über die QID oder über
 `--river-json` mit einem gespeicherten `waterbody.json`.
 
 ```sh
-riverfahrplan-wikidata-tributaries-export Q277889 --dist dist-dach \
+flussdiagramme-wikidata-tributaries-export Q277889 --dist dist-dach \
   --quickstatements eckertalsperre.qs --review eckertalsperre-review.md
 ```
 
@@ -180,7 +180,7 @@ mögliche Kennungen erscheinen in der Prüfliste.
 
 ## Ausführlicher JSON-Vorschlag und Kompatibilität
 
-`riverfahrplan-wikidata-import Q701512` bleibt für bestehende Aufrufe und
+`flussdiagramme-wikidata-import Q701512` bleibt für bestehende Aufrufe und
 einen detaillierten JSON-Vorschlag mit OSM-Objekten, Tags und einzelnen
 Operationen verfügbar. Standardausgabe ist `Q701512-import.json`.
 Optional kann `--quickstatements-output DATEI` eine QS-Datei erzeugen.

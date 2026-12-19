@@ -4,13 +4,13 @@ import os
 from types import SimpleNamespace as NS
 import pytest
 import native_test_api as qa
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 
 @pytest.fixture(params=['python', 'rust', 'compare'])
 def backend(request):
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if request.param != 'python' and (not worker or not Path(worker).is_file()):
-        pytest.skip('set RIVERFAHRPLAN_TEST_RUST_COMMAND to the compiled worker')
+        pytest.skip('set FLUSSDIAGRAMME_TEST_RUST_COMMAND to the compiled worker')
     return request.param, worker
 
 def candidate(tags=None, role='main_stream', member_type='way'):

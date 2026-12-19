@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme.resources import default_web_dir
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js unavailable")

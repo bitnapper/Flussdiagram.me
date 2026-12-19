@@ -66,7 +66,7 @@ cargo build --release --manifest-path rust/catalogue-geometry/Cargo.toml
 PYTHONPATH=src python scripts/check-waterbody-publication.py \
   --pbf-input /data/niedersachsen-261015.osm.pbf \
   --osmium-command /usr/bin/osmium \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Das Skript prüft den gepinnten PBF-Hash und erzeugt drei frische Paare mit

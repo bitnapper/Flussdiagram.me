@@ -23,7 +23,7 @@ Bei stehenden Gewässern wird zusätzlich der Umfang aus der vollständigen OSM-
 Nach Installation der neuen Version und mit vorhandenem Rust-Worker genügt für vorhandene Builds:
 
 ```sh
-riverfahrplan-web-assets dist-germany --waterbody-diagrams
+flussdiagramme-web-assets dist-germany --waterbody-diagrams
 ```
 
 Dabei wird `perimeter_m` in vorhandenen waterbody.json-Dateien aus dem jeweiligen GeoJSON ergänzt und die Website aktualisiert. Ein neuer PBF-Download oder vollständiger Build ist dafür nicht erforderlich. Neue Builds schreiben den Umfang automatisch.

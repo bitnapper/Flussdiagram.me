@@ -1,7 +1,7 @@
 from copy import deepcopy
 import pytest
-from riverfahrplan.model import RiverBranch, RiverModel, SourceBranch
-from riverfahrplan.wikidata_tributaries import build_export, main, review_markdown
+from flussdiagramme.model import RiverBranch, RiverModel, SourceBranch
+from flussdiagramme.wikidata_tributaries import build_export, main, review_markdown
 
 def fixture():
     model = RiverModel(wikidata_id='Q100', name='Hauptfluss', source_node_id=9,
@@ -215,7 +215,7 @@ def test_left_bank_and_metre_equivalence():
     assert export(model, entities)[0] == []
 
 def test_api_failure_preserves_outputs(tmp_path, monkeypatch):
-    import riverfahrplan.wikidata_tributaries as module
+    import flussdiagramme.wikidata_tributaries as module
     model, _ = fixture()
     monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     def fail(*args, **kwargs):
@@ -336,7 +336,7 @@ def test_invalid_junction_evidence_blocks_both_directions(mutation):
 
 def test_cli_uses_export_date_when_no_dates_given(tmp_path, monkeypatch):
     from datetime import date
-    import riverfahrplan.wikidata_tributaries as module
+    import flussdiagramme.wikidata_tributaries as module
     model, entities = fixture()
     monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)
@@ -393,7 +393,7 @@ def source_formation():
 @pytest.mark.parametrize('matching_geojson', [True, False])
 def test_source_formation_cli_exports_p885_and_reverse_p403(tmp_path, monkeypatch, matching_geojson):
     import json
-    from riverfahrplan import wikidata_tributaries
+    from flussdiagramme import wikidata_tributaries
 
     model, entities = source_formation()
     # Older data can still carry the same upstream way in the tributary list.
@@ -432,7 +432,7 @@ def test_source_formation_cli_exports_p885_and_reverse_p403(tmp_path, monkeypatc
     assert ('P625 nicht exportiert' in report) != matching_geojson
 
 def test_source_formation_recursion_and_conflicting_receivers(tmp_path):
-    from riverfahrplan.wikidata_tributaries import export_models, recursive_models
+    from flussdiagramme.wikidata_tributaries import export_models, recursive_models
 
     root, entities = source_formation()
     root.branches.clear()
@@ -465,7 +465,7 @@ def chain():
     return root, child, grandchild, entities
 
 def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
-    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    from flussdiagramme.wikidata_tributaries import recursive_models, export_models
     root, child, grandchild, entities = chain()
     root_path = write_model(tmp_path, root)
     write_model(tmp_path, child)
@@ -480,7 +480,7 @@ def test_recursive_chain_uses_each_receivers_own_distance_and_bank(tmp_path):
     assert any(row.get('checked_model') == 'Bach' and row['name'] == child.branches[0].label for row in rows)
 
 def test_recursive_cycle_and_duplicate_branch_are_visited_once(tmp_path):
-    from riverfahrplan.wikidata_tributaries import recursive_models
+    from flussdiagramme.wikidata_tributaries import recursive_models
     root, child, grandchild, _ = chain()
     root.branches.append(deepcopy(root.branches[0]))
     grandchild.branches = [deepcopy(child.branches[0])]
@@ -492,7 +492,7 @@ def test_recursive_cycle_and_duplicate_branch_are_visited_once(tmp_path):
     assert len(models) == 3 and not findings
 
 def test_recursive_missing_child_is_reported_without_losing_parent(tmp_path):
-    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    from flussdiagramme.wikidata_tributaries import recursive_models, export_models
     root, _, _, entities = chain()
     path = write_model(tmp_path, root)
     models, findings = recursive_models(root, path, tmp_path)
@@ -500,7 +500,7 @@ def test_recursive_missing_child_is_reported_without_losing_parent(tmp_path):
     assert len(export_models(models, entities)[0]) == 4
 
 def test_recursive_traverses_osm_only_models_and_ignores_side_channels(tmp_path):
-    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    from flussdiagramme.wikidata_tributaries import recursive_models, export_models
     root, child, grandchild, entities = chain()
     root.branches[0].wikidata_id = None
     root.branches[0].river_id = 'W300'
@@ -518,7 +518,7 @@ def test_recursive_traverses_osm_only_models_and_ignores_side_channels(tmp_path)
 
 def test_recursive_manifest_paths_and_output_protection(tmp_path):
     import json
-    from riverfahrplan.wikidata_tributaries import recursive_models
+    from flussdiagramme.wikidata_tributaries import recursive_models
     root, child, _, _ = chain()
     path = write_model(tmp_path, root)
     child_path = write_model(tmp_path, child, 'custom/Q300')
@@ -532,7 +532,7 @@ def test_recursive_manifest_paths_and_output_protection(tmp_path):
     assert 'außerhalb' in recursive_models(root, path, tmp_path)[1][0]['reason']
 
 def test_recursive_cli_fetches_union_once(tmp_path, monkeypatch):
-    import riverfahrplan.wikidata_tributaries as module
+    import flussdiagramme.wikidata_tributaries as module
     root, child, grandchild, entities = chain()
     path = write_model(tmp_path, root)
     write_model(tmp_path, child); write_model(tmp_path, grandchild)
@@ -556,7 +556,7 @@ def test_recursive_cli_rejects_incomplete_options(tmp_path, flag):
     assert error.value.code == 1
 
 def test_recursive_multiple_receivers_do_not_generate_conflicting_links():
-    from riverfahrplan.wikidata_tributaries import export_models
+    from flussdiagramme.wikidata_tributaries import export_models
     root, entities = fixture()
     other = deepcopy(root); other.wikidata_id = 'Q200'; other.name = 'Anderer Fluss'
     entities['Q200'] = {'id':'Q200','claims':{}}
@@ -565,7 +565,7 @@ def test_recursive_multiple_receivers_do_not_generate_conflicting_links():
     assert all(row['status'] == 'review' and 'Mehrere aufnehmende' in row['reason'] for row in rows)
 
 def test_recursive_exports_deeper_wikidata_children_after_osm_only_parent(tmp_path):
-    from riverfahrplan.wikidata_tributaries import recursive_models, export_models
+    from flussdiagramme.wikidata_tributaries import recursive_models, export_models
     root, child, grandchild, entities = chain()
     root.branches[0].wikidata_id = None; root.branches[0].river_id = 'W300'
     child.wikidata_id = 'W300'
@@ -681,7 +681,7 @@ def test_coordinate_precision_and_review_details(offset, precision, accepted):
 
 @pytest.mark.parametrize('value', [True, float('nan'), float('inf'), 91])
 def test_invalid_coordinates_never_match(value):
-    from riverfahrplan.wikidata_tributaries import _equal
+    from flussdiagramme.wikidata_tributaries import _equal
     assert not _equal({'latitude': value, 'longitude': 10.25,
                        'globe': 'http://www.wikidata.org/entity/Q2', 'precision': 1},
                       {'latitude': 51.5, 'longitude': 10.25})
@@ -710,7 +710,7 @@ def test_missing_receiving_river_distance_is_never_written_to_mouth(reverse_dist
 
 def test_qid_cli_uses_configured_native_site_and_keeps_recursion_optional(tmp_path, monkeypatch):
     import json
-    import riverfahrplan.wikidata_tributaries as module
+    import flussdiagramme.wikidata_tributaries as module
 
     root, child, grandchild, entities = chain()
     site = tmp_path / "build with spaces" / "site"
@@ -722,7 +722,7 @@ def test_qid_cli_uses_configured_native_site_and_keeps_recursion_optional(tmp_pa
     ]}))
     (tmp_path / "other.conf").write_text("suffix='with spaces'\nBUILD_OUTPUT=\"build $suffix\"\n")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("RIVERFAHRPLAN_CONFIG", "other.conf")
+    monkeypatch.setenv("FLUSSDIAGRAMME_CONFIG", "other.conf")
     calls = []
     def fetch(ids, **kwargs):
         calls.append(ids)
@@ -762,8 +762,8 @@ def test_export_adds_osm_endpoint_elevations_with_node_references(spring):
 
 @pytest.mark.parametrize('owners', [{}, {'301': {'Q999'}}])
 def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeypatch, owners):
-    import riverfahrplan.wikidata_relations as relations
-    import riverfahrplan.wikidata_tributaries as module
+    import flussdiagramme.wikidata_relations as relations
+    import flussdiagramme.wikidata_tributaries as module
 
     model, entities = fixture()
     model.branches.append(RiverBranch(
@@ -803,8 +803,8 @@ def test_cli_combines_existing_updates_and_confirmed_new_items(tmp_path, monkeyp
 
 
 def test_cli_confirms_all_direct_tributaries_without_object_ids(tmp_path, monkeypatch):
-    import riverfahrplan.wikidata_relations as relations
-    import riverfahrplan.wikidata_tributaries as module
+    import flussdiagramme.wikidata_relations as relations
+    import flussdiagramme.wikidata_tributaries as module
 
     model, entities = fixture()
     model.branches.extend([
@@ -836,7 +836,7 @@ def test_cli_confirms_all_direct_tributaries_without_object_ids(tmp_path, monkey
 
 @pytest.mark.parametrize('relation_id,kind,osm_id', [(None, 'way', 300), (42, 'relation', 42)])
 def test_unnamed_review_row_preserves_osm_connection(relation_id, kind, osm_id):
-    from riverfahrplan.wikidata_tributaries import export_models
+    from flussdiagramme.wikidata_tributaries import export_models
 
     model, entities = fixture()
     model.name = 'Neile'
@@ -856,8 +856,8 @@ def test_unnamed_review_row_preserves_osm_connection(relation_id, kind, osm_id):
 
 
 def test_reverse_lookup_batches_exact_relations_and_single_ways(monkeypatch):
-    from riverfahrplan import wikidata_relations
-    from riverfahrplan.wikidata_tributaries import _review_missing_osm_tags
+    from flussdiagramme import wikidata_relations
+    from flussdiagramme.wikidata_tributaries import _review_missing_osm_tags
 
     queries = []
     def fetch(ids, *, property_id):
@@ -879,8 +879,8 @@ def test_reverse_lookup_batches_exact_relations_and_single_ways(monkeypatch):
 
 @pytest.mark.parametrize('kind,property_id', [('way', '10689'), ('relation', '402')])
 def test_export_waterbody_passage_with_independent_sources_and_no_duplicates(kind, property_id):
-    from riverfahrplan.model import RiverPassage
-    from riverfahrplan.wikidata_tributaries import passage_identities
+    from flussdiagramme.model import RiverPassage
+    from flussdiagramme.wikidata_tributaries import passage_identities
 
     model, entities = fixture()
     model.passages = [
@@ -928,8 +928,8 @@ def test_export_waterbody_passage_with_independent_sources_and_no_duplicates(kin
 
 
 def test_river_waterbody_endpoints_only_export_their_respective_flow_direction():
-    from riverfahrplan.model import MouthReceiver
-    from riverfahrplan.wikidata_tributaries import passage_identities
+    from flussdiagramme.model import MouthReceiver
+    from flussdiagramme.wikidata_tributaries import passage_identities
 
     model, entities = fixture()
     model.mouth_receiver = MouthReceiver('relation', 820, 'Mündungssee', 'lake', wikidata_id='Q820')
@@ -943,7 +943,7 @@ def test_river_waterbody_endpoints_only_export_their_respective_flow_direction()
 
 
 def test_passage_exports_relation_before_way_and_respects_existing_relation():
-    from riverfahrplan.model import RiverPassage
+    from flussdiagramme.model import RiverPassage
 
     model, entities = fixture()
     model.passages = [

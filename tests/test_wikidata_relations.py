@@ -1,6 +1,6 @@
 import json
 import pytest
-from riverfahrplan import wikidata_relations as r
+from flussdiagramme import wikidata_relations as r
 
 
 def target(**changes):
@@ -68,7 +68,7 @@ def test_invalid_entity_and_missing_identity_do_not_export():
 
 
 def test_ownership_query_uses_p402_and_validates_response(monkeypatch):
-    from riverfahrplan import wikidata_gkz as g
+    from flussdiagramme import wikidata_gkz as g
     calls=[]
     def read(session,url,params):
         calls.append(params['query'])

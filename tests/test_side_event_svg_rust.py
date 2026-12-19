@@ -1,9 +1,9 @@
 """Native side-network event symbols use model indices and exact lane coordinates."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverEvent
+from flussdiagramme.model import RiverEvent
 from test_graph_rust import worker
 from test_branch_svg_rust import network
 

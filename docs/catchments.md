@@ -2,7 +2,7 @@
 
 ## Standardquelle Catchment-DE
 
-Regionale Builds und `riverfahrplan-catchments --all` verwenden den
+Regionale Builds und `flussdiagramme-catchments --all` verwenden den
 bundesweiten Datensatz [Catchment-DE](https://geoportal.bafg.de/inspire/download/HY/catchment/datasetfeed.xml)
 von WasserBLIcK, BfG und den zuständigen Landesbehörden unter
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Der Import benötigt
@@ -19,7 +19,7 @@ enthalten. Die Karte lädt die Gebiete beim ausgewählten Fluss.
 Einen bestehenden Website-Ordner kannst du ohne PBF-Neuimport aktualisieren:
 
 ```bash
-riverfahrplan-catchments --all --output dist-dach/site --jobs 4
+flussdiagramme-catchments --all --output dist-dach/site --jobs 4
 ```
 
 Der Lauf ersetzt die automatisch erzeugten NLWKN-Einträge durch bestätigte
@@ -39,13 +39,13 @@ Nach `git pull` die Installation aktualisieren, damit der neue CLI-Befehl verfü
 
 ```sh
 pip install -e '.[dev]'
-riverfahrplan-catchments \
+flussdiagramme-catchments \
   --output dist-harz \
   --river-id Q701512 \
   --gkz 482 \
   --nlwkn \
   --save-input var/catchments/oker-nlwkn.geojson
-riverfahrplan-web-assets dist-harz
+flussdiagramme-web-assets dist-harz
 ```
 
 Dafür muss `dist-harz/rivers/Q701512/river.json` bereits existieren. Für Deutschland entsprechend `dist-germany` verwenden. Ein erneuter PBF-Build ist nicht erforderlich. Die `--gkz` muss die bestätigte amtliche Gebietskennzahl des betrachteten Gewässers sein; sie wird nicht anhand von Namen oder räumlicher Nähe geraten.
@@ -59,7 +59,7 @@ Der erste Live-Test am 3. Oktober 2026 verwendete die Oker-Seite auf flussdiagra
 Manuell importierte Zusatzdateien bleiben beim nächsten OSM-Build erhalten; für automatische Gesamtläufe gelten zusätzlich die unten verlinkten Cache- und Zuordnungsregeln. Wenn Zuordnungen oder Quelldaten geändert wurden, den Import erneut ausführen. Für einen reproduzierbaren Offline-Import:
 
 ```sh
-riverfahrplan-catchments \
+flussdiagramme-catchments \
   --output dist-harz \
   --river-id Q701512 \
   --gkz 482 \
@@ -86,11 +86,11 @@ Ein deutschlandweiter Adapter, ein Einzugsgebietsprofil entlang der Kilometerach
 
 ## Wikidata-Ergänzungen
 
-Der Import erhält zusätzlich die Belege für eindeutig zugeordnete amtliche Gewässerkennzahlen. `riverfahrplan-wikidata-gkz-export` kann daraus nach aktuellem Wikidata-Abgleich eine Prüftabelle und QuickStatements für fehlende P3866-Aussagen erzeugen. Voraussetzungen, Status und vollständige Befehle stehen in [wikidata-gkz.md](wikidata-gkz.md). Eine über `--gkz` ausgewählte Gebietsnummer allein berechtigt nicht zum Export einer Gewässerkennzahl.
+Der Import erhält zusätzlich die Belege für eindeutig zugeordnete amtliche Gewässerkennzahlen. `flussdiagramme-wikidata-gkz-export` kann daraus nach aktuellem Wikidata-Abgleich eine Prüftabelle und QuickStatements für fehlende P3866-Aussagen erzeugen. Voraussetzungen, Status und vollständige Befehle stehen in [wikidata-gkz.md](wikidata-gkz.md). Eine über `--gkz` ausgewählte Gebietsnummer allein berechtigt nicht zum Export einer Gewässerkennzahl.
 
 ## Automatischer Gesamtlauf und separate GKZ-Prüfung
 
-`riverfahrplan-catchments --all --nlwkn` verarbeitet alle aktuellen Gewässer eines bestehenden Buildordners mit der bisherigen Quelle. `--audit-only` prüft zunächst nur Attribute und liefert zusätzlich eine Übersicht aller amtlichen Gewässerkennzahlen. Der Wikidata-Export kann diesen Bericht direkt über `--audit` verwenden. Vollständige Befehle, Cache-Regeln und Berichte stehen in [catchment-batch.md](catchment-batch.md).
+`flussdiagramme-catchments --all --nlwkn` verarbeitet alle aktuellen Gewässer eines bestehenden Buildordners mit der bisherigen Quelle. `--audit-only` prüft zunächst nur Attribute und liefert zusätzlich eine Übersicht aller amtlichen Gewässerkennzahlen. Der Wikidata-Export kann diesen Bericht direkt über `--audit` verwenden. Vollständige Befehle, Cache-Regeln und Berichte stehen in [catchment-batch.md](catchment-batch.md).
 
 ## Räumliche Vorprüfung bei fehlendem amtlichem Namen
 

@@ -4,13 +4,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import pytest
-from riverfahrplan import manifest
+from flussdiagramme import manifest
 from native_test_api import process
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
 
 def test_manifest_cli_missing_default_worker_preserves_output(tmp_path, monkeypatch, capsys):
-    from riverfahrplan import cli
+    from flussdiagramme import cli
     monkeypatch.setattr(cli, 'project_root', lambda: tmp_path)
     monkeypatch.setenv('PATH', str(tmp_path))
     output = tmp_path / 'manifest.json'

@@ -4,11 +4,11 @@ Der native Regionalmodus unterstützt explizite Jobzahlen und `auto`:
 
 ```sh
 cargo build --release --manifest-path rust/catalogue-geometry/Cargo.toml
-riverfahrplan-regional-build \
+flussdiagramme-regional-build \
   --pbf-input var/pbf/niedersachsen-latest.osm.pbf --output dist-native \
   --model-backend native --regional-backend native \
   --structural-qa-backend rust --jobs 2 --native-cache-mib 6144 \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --layout-preset metro --fail-on-render-error
 ```
 

@@ -1,7 +1,7 @@
 """Native passage text, title fallback, escaping, final positions and debug links."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
 from test_graph_rust import worker
 from test_passage_shape_svg_rust import passage_model

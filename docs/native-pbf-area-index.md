@@ -40,9 +40,9 @@ Neu bauen und wie bisher starten:
 
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
-riverfahrplan-regional-build --pbf-input region.osm.pbf --output output \
+flussdiagramme-regional-build --pbf-input region.osm.pbf --output output \
   --regional-backend native --model-backend native --structural-qa-backend rust \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --native-cache-mib 6144 --native-model-batch-size 4 --native-model-workers 2 --jobs 1
 ```
 

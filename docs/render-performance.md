@@ -109,7 +109,7 @@ Der Beispiel-Build für #210 enthielt 1333 Gewässer, lief 3320,551 Sekunden mit
 Für einen gezielten Vergleich mit demselben PBF und ohne Neubau aller Gewässer:
 
 ```sh
-riverfahrplan-regional-build \
+flussdiagramme-regional-build \
   --pbf-input /pfad/zum/bisherigen-extrakt.osm.pbf \
   --wikidata-id Q1644 \
   --output /pfad/zu/separatem-profil-build \
@@ -126,4 +126,4 @@ Wenn die Diagramme fertig sind, aber die abschließende Erzeugung der Webdateien
 
 ## Kompakte Terminalausgabe
 
-Mit `riverfahrplan-regional-build --quiet` erscheint zu Beginn eine Startmeldung; im interaktiven Terminal zeigt ein Spinner die Aktivität und verstrichene Zeit. Bei umgeleiteter Ausgabe gibt es keine laufenden Steuerzeichen. Am Ende folgen die Gesamtlaufzeit, Anzahl verarbeiteter und gerenderter Gewässer, Fehler sowie die fünf langsamsten Fälle. Bei `--resume` kennzeichnet die Zusammenfassung übernommene Diagramme und erklärt deren kurzen Prüfzeiten. Ein vollständiger Abbruch meldet die bis dahin verstrichene Zeit. Die ausführlichen Ergebnisse bleiben in `build-report.json` und `build-metrics.json`.
+Mit `flussdiagramme-regional-build --quiet` erscheint zu Beginn eine Startmeldung; im interaktiven Terminal zeigt ein Spinner die Aktivität und verstrichene Zeit. Bei umgeleiteter Ausgabe gibt es keine laufenden Steuerzeichen. Am Ende folgen die Gesamtlaufzeit, Anzahl verarbeiteter und gerenderter Gewässer, Fehler sowie die fünf langsamsten Fälle. Bei `--resume` kennzeichnet die Zusammenfassung übernommene Diagramme und erklärt deren kurzen Prüfzeiten. Ein vollständiger Abbruch meldet die bis dahin verstrichene Zeit. Die ausführlichen Ergebnisse bleiben in `build-report.json` und `build-metrics.json`.

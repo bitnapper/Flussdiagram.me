@@ -32,7 +32,7 @@ python3 scripts/check-graph-reference.py \
   --dam-backend compare --passages-backend compare --polygons-backend compare \
   --waterbodies-backend compare --sources-backend compare \
   --connections-backend compare --donor-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Referenzen dürfen weiterhin nur mit Python aufgezeichnet werden. Lokale Abnahme am 12.10.2026: 2.548 Python-Tests einschließlich 123 neuer Tests, 22 Rust-Tests, rustfmt, Clippy mit Warnungen als Fehler und Wheel-Installation erfolgreich. 39 Donorfälle werden in Rust und im Vergleichsmodus geprüft, einschließlich doppelter Objektverweise, gleicher Feldwerte, Rollen, umgekehrter Pfadfolge, exakter Namensvergleiche und großer IDs. Ein gesperrter Python-Klassifikator belegt die native Auswahl und die Rückgabe desselben Astobjekts samt nicht übertragenen Feldern.

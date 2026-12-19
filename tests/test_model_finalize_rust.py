@@ -4,7 +4,7 @@ import itertools
 import json
 import subprocess
 import pytest
-from riverfahrplan.model import RiverBranch, RiverEvent, MouthReceiver, RiverSource
+from flussdiagramme.model import RiverBranch, RiverEvent, MouthReceiver, RiverSource
 from test_passage_nodes_rust import fixtures
 worker,osmium,reference=fixtures.worker,fixtures.osmium,fixtures.reference
 

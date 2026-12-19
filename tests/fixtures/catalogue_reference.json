@@ -11,7 +11,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -154,7 +154,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -295,7 +295,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -435,7 +435,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -572,7 +572,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -1067,7 +1067,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -1559,7 +1559,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -3163,7 +3163,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -4765,7 +4765,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -4867,7 +4867,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "features": [
@@ -4972,7 +4972,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "region_bbox": [
@@ -5126,7 +5126,7 @@
         "type": "FeatureCollection",
         "schema_version": 1,
         "generator": {
-          "name": "osm-river-fahrplan",
+          "name": "flussdiagramme",
           "version": "0.1.0"
         },
         "region_bbox": [

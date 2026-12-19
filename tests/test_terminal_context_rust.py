@@ -7,7 +7,7 @@ import subprocess
 import sys
 import pytest
 import native_test_api as hydrology
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures
 from test_terminal_connections import dataset as full_dataset
 worker, osmium, reference = fixtures.worker, fixtures.osmium, fixtures.reference

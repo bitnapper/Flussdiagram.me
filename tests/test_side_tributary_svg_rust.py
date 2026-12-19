@@ -1,9 +1,9 @@
 """Native paths/arrows of children attached to side spines and inner routes."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverBranch
+from flussdiagramme.model import RiverBranch
 from test_graph_rust import worker
 from test_side_route_svg_rust import route_model
 VARIANTS = ['spine', 'route', 'fallback', 'fractional_flat', 'fractional_metro', 'short',

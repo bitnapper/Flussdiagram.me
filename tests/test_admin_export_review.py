@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from riverfahrplan import wikidata_tributaries as exporter
+from flussdiagramme import wikidata_tributaries as exporter
 
 
 def setup_export(tmp_path, monkeypatch):

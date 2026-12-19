@@ -44,7 +44,7 @@ python3 scripts/check-graph-reference.py \
   --check tests/fixtures/graph_reference.json --runs 3 \
   --backend compare --path-backend compare --stem-backend compare \
   --events-backend compare --projection-backend compare --crossings-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Alle Optionen haben den Standard `python`. Neue Referenzen dürfen weiterhin nur

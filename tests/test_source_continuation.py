@@ -4,8 +4,8 @@ import xml.etree.ElementTree as ET
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.model import RiverModel, RiverBranch, RiverEvent, MouthReceiver
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.model import RiverModel, RiverBranch, RiverEvent, MouthReceiver
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from native_test_api import SVG_LAYOUT_PRESETS, render_svg
 
 def dataset():

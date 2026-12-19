@@ -5,7 +5,7 @@ import math
 import random
 import struct
 import pytest
-from riverfahrplan import json_writer_rust
+from flussdiagramme import json_writer_rust
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
 reference = fixtures.reference

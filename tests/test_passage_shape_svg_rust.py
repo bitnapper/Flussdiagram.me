@@ -2,9 +2,9 @@
 from copy import deepcopy
 from xml.etree import ElementTree
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverModel, RiverPassage
+from flussdiagramme.model import RiverModel, RiverPassage
 from test_graph_rust import worker
 from test_river_render_plan_rust import options
 VARIANTS = ['plain', 'zero', 'tiny', 'reversed', 'outside', 'nested', 'equal_span', 'touching', 'huge', 'same_id']

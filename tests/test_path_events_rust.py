@@ -7,11 +7,11 @@ import random
 import subprocess
 import sys
 import pytest
-from riverfahrplan import feature_specs
-from riverfahrplan.feature_specs import FeatureSpec, FeatureVariant
+from flussdiagramme import feature_specs
+from flussdiagramme.feature_specs import FeatureSpec, FeatureVariant
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset, OsmNode
+from flussdiagramme.osm import OsmDataset, OsmNode
 
 def module(name, filename):
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))

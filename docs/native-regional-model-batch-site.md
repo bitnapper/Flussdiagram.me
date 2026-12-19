@@ -4,12 +4,12 @@ Der regionale Website-Build kann fertige Modelle aus dem seriellen Rust-Batch
 übernehmen. Der Schalter ist experimentell und standardmäßig aus:
 
 ```bash
-python -m riverfahrplan.regional \
+python -m flussdiagramme.regional \
   --pbf-input niedersachsen.osm.pbf \
   --model-backend native --regional-backend native \
   --structural-qa-backend rust --jobs 1 \
   --native-model-batch-size 4 \
-  --rust-command ./rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command ./rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --wikidata-id Q1644 --wikidata-id Q701512 --wikidata-id Q89992007 \
   --layout-preset metro --output dist-native-batch
 ```

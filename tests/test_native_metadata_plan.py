@@ -1,7 +1,7 @@
 """Availability filtering after role union avoids full OSM ID transfers."""
 from copy import deepcopy
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker
 from test_osm_metadata_rust import example
 from test_retained_model_metadata import retained

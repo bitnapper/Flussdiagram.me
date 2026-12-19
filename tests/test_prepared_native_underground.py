@@ -3,7 +3,7 @@ from copy import deepcopy
 
 import pytest
 
-from riverfahrplan.worker_session import RustWorkerSession, model_configuration
+from flussdiagramme.worker_session import RustWorkerSession, model_configuration
 from test_graph_rust import worker, reference
 
 

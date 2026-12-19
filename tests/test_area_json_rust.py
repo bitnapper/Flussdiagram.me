@@ -4,8 +4,8 @@ from contextlib import nullcontext
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import json_writer_rust as writer
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import json_writer_rust as writer
+from flussdiagramme.worker_session import RustWorkerSession
 from test_areas_rust import worker, data
 
 def enrich(river, traversed=None, junctions=None):
@@ -53,4 +53,4 @@ def test_output_limit_keeps_session_and_target(worker, tmp_path):
         before = session.stats()
         with pytest.raises(ValueError, match='byte limit'): writer.write_area_json(river, path, backend='rust', rust_command=session)
         assert session.stats() == before
-    assert path.read_bytes() == previous and not list(tmp_path.glob('.riverfahrplan-*'))
+    assert path.read_bytes() == previous and not list(tmp_path.glob('.flussdiagramme-*'))

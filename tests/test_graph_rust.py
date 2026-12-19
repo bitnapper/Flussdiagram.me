@@ -4,11 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 import json
 import pytest
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.osm import OsmDataset
 
 @pytest.fixture
 def worker():
-    command = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND")
+    command = os.environ.get("FLUSSDIAGRAMME_TEST_RUST_COMMAND")
     if not command:
         pytest.skip("optional Rust worker required")
     return str(Path(command).resolve())

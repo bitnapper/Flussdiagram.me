@@ -13,12 +13,12 @@ import importlib.abc
 import sys
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        forbidden = ('networkx', 'riverfahrplan.catalogue', 'riverfahrplan.graph',
-                     'riverfahrplan.hydrology', 'riverfahrplan.pipeline', 'riverfahrplan.svg_renderer')
+        forbidden = ('networkx', 'flussdiagramme.catalogue', 'flussdiagramme.graph',
+                     'flussdiagramme.hydrology', 'flussdiagramme.pipeline', 'flussdiagramme.svg_renderer')
         if any(fullname == n or fullname.startswith(n + '.') for n in forbidden):
             raise AssertionError('reference import: ' + fullname)
 sys.meta_path.insert(0, Guard())
-from riverfahrplan.catalogue_cli import main
+from flussdiagramme.catalogue_cli import main
 raise SystemExit(main())
 '''
 
@@ -44,7 +44,7 @@ def test_invalid_native_inputs_before_reference_import(tmp_path):
 
 @pytest.mark.parametrize('bbox', [None, '9.9,49.9,10.1,50.1'])
 def test_native_pbf_isolated_matches_json_input(native_tools, tmp_path, bbox):
-    from riverfahrplan import catalogue_cli
+    from flussdiagramme import catalogue_cli
     worker, osmium = native_tools
     data = json.loads((Path(__file__).parent/'fixtures/simple_river.json').read_text())
     source = make_pbf(data, tmp_path/'input.pbf', osmium)
@@ -53,7 +53,7 @@ def test_native_pbf_isolated_matches_json_input(native_tools, tmp_path, bbox):
     expected, actual = tmp_path/'expected.json', tmp_path/'actual.json'
     common = ['--pbf-input', str(source), '--osmium-command', osmium, '--manifest', str(manifest)]
     if bbox: common += ['--region-bbox', bbox]
-    from riverfahrplan.pbf import load_pbf_dataset
+    from flussdiagramme.pbf import load_pbf_dataset
     filtered=tmp_path/'filtered.json'
     filtered.write_text(json.dumps(load_pbf_dataset(source,osmium).to_overpass_json()))
     json_args=['--osm-input',str(filtered),'--manifest',str(manifest)]
@@ -65,7 +65,7 @@ def test_native_pbf_isolated_matches_json_input(native_tools, tmp_path, bbox):
 
 
 def test_mixed_inputs_match_json_input(native_tools, tmp_path):
-    from riverfahrplan import catalogue_cli
+    from flussdiagramme import catalogue_cli
     worker, osmium = native_tools
     fixture = Path(__file__).parent/'fixtures/simple_river.json'
     data = json.loads(fixture.read_text())

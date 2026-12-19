@@ -62,7 +62,7 @@ def main(argv=None):
             output.mkdir(parents=True, exist_ok=False)
     except OSError as exc:
         parser.error(str(exc))
-    environment = {**os.environ, 'RIVERFAHRPLAN_NATIVE_PROFILE_CACHE': '1'}
+    environment = {**os.environ, 'FLUSSDIAGRAMME_NATIVE_PROFILE_CACHE': '1'}
     metadata = {'schema_version': 1, 'command': command, 'cwd': str(root),
                 'platform': platform.platform(), 'perf': perf,
                 'event': 'cpu-clock:u', 'frequency': args.frequency,

@@ -4,8 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.osm import OsmDataset,OsmNode
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmDataset,OsmNode
 from test_graph_rust import worker,osmium,pbf_fixtures
 from test_connected_waterbodies_rust import data,CASES
 from test_native_publication_files import file

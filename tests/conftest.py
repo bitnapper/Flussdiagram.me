@@ -6,7 +6,7 @@ import pytest
 
 @pytest.fixture(autouse=True, scope='session')
 def native_worker_path():
-    worker=os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker=os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     original=os.environ.get('PATH','')
     os.environ['PATH']=str(Path(sys.executable).parent)+os.pathsep+original
     if worker:os.environ['PATH']=str(Path(worker).resolve().parent)+os.pathsep+os.environ['PATH']

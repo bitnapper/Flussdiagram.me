@@ -2,10 +2,10 @@
 from copy import deepcopy
 from xml.etree import ElementTree
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverEvent, RiverModel
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.model import RiverEvent, RiverModel
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, reference
 from test_metro_render_plan_rust import fixture_model
 from test_retained_model_geojson import retained

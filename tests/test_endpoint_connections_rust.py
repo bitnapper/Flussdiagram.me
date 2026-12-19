@@ -9,7 +9,7 @@ import sys
 from types import SimpleNamespace
 import pytest
 import native_test_api as hydrology
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures, module
 worker, osmium, reference = fixtures.worker, fixtures.osmium, fixtures.reference
 continuations = module("endpoint_continuation_fixtures", "test_source_continuation.py")

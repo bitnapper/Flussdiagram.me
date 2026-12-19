@@ -25,7 +25,7 @@ zu #742 ergänzen die Regressionen und korrigieren die veraltete Symbolzählung;
 sie führen keine zusätzliche Produktionsklassifikation ein.
 
 ```sh
-RIVERFAHRPLAN_TEST_RUST_COMMAND=rust/catalogue-geometry/target/debug/riverfahrplan-catalogue-geometry \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND=rust/catalogue-geometry/target/debug/flussdiagramme-catalogue-geometry \
   python -m pytest -q tests/test_watercourse_area_passages.py tests/test_fish_pass_areas.py tests/test_water_area_classification_742.py
 ```
 

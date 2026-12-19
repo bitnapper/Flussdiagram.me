@@ -4,7 +4,7 @@ Die [operativen Einstiegspunkte](native-operational-build.md) beschreiben die
 Konfiguration für `make build`, `make incremental` und den öffentlichen Upload
 sowie den separaten Python-Catchment-Schritt.
 
-`riverfahrplan-regional-build` verbindet den bestehenden CLI-Einstieg mit dem
+`flussdiagramme-regional-build` verbindet den bestehenden CLI-Einstieg mit dem
 Rust-Build. Python übersetzt Optionen
 und liest den Abschlussbericht; PBF-Import, Auswahl, Index, Fingerprints,
 Review-State, Modelle und vollständige Website-Veröffentlichung laufen in Rust.
@@ -21,11 +21,11 @@ python -m pip install -e .
 ```
 
 Build und Installation des Workers beschreibt das [Laufzeitprofil](native-runtime-profile.md).
-Als Moduleinstieg steht auch `python -m riverfahrplan.regional_cli` bereit.
+Als Moduleinstieg steht auch `python -m flussdiagramme.regional_cli` bereit.
 
 ```sh
-riverfahrplan-regional-build --build-engine rust \
-  --rust-command /absolute/prefix/bin/riverfahrplan-catalogue-geometry \
+flussdiagramme-regional-build --build-engine rust \
+  --rust-command /absolute/prefix/bin/flussdiagramme-catalogue-geometry \
   --runtime-config /absolute/runtime.json \
   --pbf-input /absolute/region.osm.pbf --osmium-command /absolute/osmium \
   --output /absolute/dist-region --region-bbox 9.8,51.5,11.2,52.2 \
@@ -301,7 +301,7 @@ warmen Messlauf mit unveränderten Eingaben kann ausschließlich die
 Wiederverwendung des gesamten Builds übersprungen werden:
 
 ```sh
-RIVERFAHRPLAN_NATIVE_PROFILE_CACHE=1 make incremental
+FLUSSDIAGRAMME_NATIVE_PROFILE_CACHE=1 make incremental
 ```
 
 Dieser Schalter lässt den normalen Import-/Index- und Finalisierungspfad
@@ -383,7 +383,7 @@ Prozessspeicher über die früher auffälligen Fortschrittsstände hinaus prüfe
 
 ## Modellbatch-Speicherdiagnose
 
-Mit `RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=1` erzeugt der native Prozess zusätzlich
+Mit `FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=1` erzeugt der native Prozess zusätzlich
 `Rust: memory trace {...}` auf stderr. Ohne exakt diesen Wert bleibt die
 Diagnose aus. Der regionale CLI leitet die Zeilen wie andere Fortschrittsmeldungen
 weiter; `--quiet` unterdrückt auch diese Meldungen.
@@ -417,7 +417,7 @@ RSS allein beweist deshalb kein noch lebendes Modell oder Speicherleck.
 Beispiel nach Neubau des konfigurierten Release-Binary:
 
 ```sh
-RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=1 make incremental \
+FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=1 make incremental \
   ARGS="--native-cache-mib auto --jobs auto" 2>&1 | tee build-memory-trace.log
 ```
 
@@ -459,7 +459,7 @@ aus dem zentralen Store entfernt.
 Für den nächsten DACH-Vergleich die ausführliche Phasendiagnose ausschalten:
 
 ```sh
-RIVERFAHRPLAN_NATIVE_TRACE_MEMORY=0 make incremental ARGS="--native-cache-mib auto --jobs auto"
+FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=0 make incremental ARGS="--native-cache-mib auto --jobs auto"
 ```
 
 Zunächst die gewöhnlichen Speicher-/Timing-Zeilen um die zuvor auffälligen

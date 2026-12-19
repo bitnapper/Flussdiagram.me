@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.model import (
+from flussdiagramme.model import (
     MouthReceiver,
     RiverBranch,
     RiverEvent,
@@ -23,7 +23,7 @@ MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.js
 @pytest.mark.parametrize("side", ["left", "right"])
 @pytest.mark.parametrize("scale", ["uniform", "proportional"])
 def test_metro_short_nested_routes_attach_to_parent_spine(tmp_path, backend, side, scale):
-    worker = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND") if backend == "rust" else None
+    worker = os.environ.get("FLUSSDIAGRAMME_TEST_RUST_COMMAND") if backend == "rust" else None
     if backend == "rust" and not worker:
         pytest.skip("optional Rust worker required")
 
@@ -73,7 +73,7 @@ def test_metro_short_nested_routes_attach_to_parent_spine(tmp_path, backend, sid
 @pytest.mark.parametrize("preset", ["compact", "wide", "metro"])
 @pytest.mark.parametrize("lake_name", ["Teststausee", ""])
 def test_event_label_clears_rendered_water_area(tmp_path, backend, preset, lake_name):
-    worker = os.environ.get("RIVERFAHRPLAN_TEST_RUST_COMMAND") if backend == "rust" else None
+    worker = os.environ.get("FLUSSDIAGRAMME_TEST_RUST_COMMAND") if backend == "rust" else None
     if backend == "rust" and not worker:
         pytest.skip("optional Rust worker required")
     model = RiverModel(
@@ -781,7 +781,7 @@ def test_uniform_vertical_scale_is_default_and_proportional_remains_available(tm
 
 def test_direction_palette_matches_standing_water_and_web():
     from pathlib import Path
-    root = Path(__file__).parents[1] / 'src/riverfahrplan'
+    root = Path(__file__).parents[1] / 'src/flussdiagramme'
     river = (root / 'styles/default.css').read_text()
     web = (root / 'resources/web/app.css').read_text()
     lake = (root / 'styles/radial.css').read_text()

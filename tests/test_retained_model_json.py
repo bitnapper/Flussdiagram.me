@@ -3,10 +3,10 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import json_writer_rust as writer
-from riverfahrplan.model import RiverModel
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.native_model import read_retained_native_publication
+from flussdiagramme import json_writer_rust as writer
+from flussdiagramme.model import RiverModel
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.native_model import read_retained_native_publication
 from test_graph_rust import worker, reference
 from test_native_regional_batch import prepare, job
 from test_retained_model_geojson import retained
@@ -63,7 +63,7 @@ def test_file_limit_and_nonfinite_metadata_preserve_session(worker, tmp_path):
             with pytest.raises(ValueError, match=message):
                 writer.write_model_json(model, target, backend='rust', rust_command=session, retained_model_key='held')
             assert session.stats() == before
-    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.riverfahrplan-*'))
+    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.flussdiagramme-*'))
 
 def test_held_writer_requires_owned_session(worker, tmp_path):
     with pytest.raises(ValueError, match='caller-owned'):

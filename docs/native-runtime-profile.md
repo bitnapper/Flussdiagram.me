@@ -1,6 +1,6 @@
 # Installierbarer nativer Einstieg mit eingebettetem Profil
 
-`riverfahrplan-catalogue-geometry --native-build` bereitet seinen Schema-127-Plan
+`flussdiagramme-catalogue-geometry --native-build` bereitet seinen Schema-127-Plan
 selbst vor und führt ihn anschließend direkt aus. Regeln, Unicode-Casefold,
 Whitespace, kompensierter Summier-/Ordnungsvertrag, drei Layouts und SVG-CSS sind im Binary
 enthalten. Der produktive Einstieg benötigt weder Python noch den Quellbaum.
@@ -12,7 +12,7 @@ bleiben erhalten.
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 sh scripts/install-native-runtime.sh /absolute/prefix \
-  rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Der Installer kopiert nur das Binary. osmium, GEOS und PROJ werden mit den
@@ -51,7 +51,7 @@ bereitgestellt. Insbesondere ist dies noch keine FreeBSD-Betriebsabnahme.
 ## Aufruf
 
 ```sh
-/absolute/prefix/bin/riverfahrplan-catalogue-geometry --native-build \
+/absolute/prefix/bin/flussdiagramme-catalogue-geometry --native-build \
   --runtime-config /absolute/runtime.json \
   --pbf-input /absolute/region.osm.pbf --river-id Q701512 \
   --osmium-command /absolute/osmium --output /absolute/new-build \
@@ -93,7 +93,7 @@ und optional `--site-url https://example.org/sub/`. `--website` impliziert
 Website-Modus werden abgewiesen. Der Installer kopiert nur das Binary; die
 statischen Webressourcen werden separat an den gewählten Ressourcenpfad
 übertragen. Beispielsweise kann der mitgelieferte Ordner
-`src/riverfahrplan/resources/web` vollständig in ein eigenes Installations- oder
+`src/flussdiagramme/resources/web` vollständig in ein eigenes Installations- oder
 Konfigurationsverzeichnis kopiert werden. Anpassungen an Impressum, Datenschutz
 und `config.js` gehören in diesen expliziten Ressourcenbestand.
 

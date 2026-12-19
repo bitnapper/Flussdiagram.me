@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import pytest
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.osm import OsmDataset
 from test_native_river_build import worker, osmium, pbf_fixtures, data, execute
 from test_native_runtime_profile import call
 

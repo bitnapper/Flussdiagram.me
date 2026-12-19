@@ -3,8 +3,8 @@ import sys
 
 import pytest
 
-from riverfahrplan.native_build_output import Progress, river_seconds, statistics
-from riverfahrplan.regional_native_cli import _run_native
+from flussdiagramme.native_build_output import Progress, river_seconds, statistics
+from flussdiagramme.regional_native_cli import _run_native
 
 
 def test_default_throttles_progress_but_keeps_completion_and_errors():
@@ -64,7 +64,7 @@ def test_stats_missing_measurements_and_invalid_values():
 
 
 def test_reused_summary_never_claims_rerendering():
-    from riverfahrplan.native_build_output import completion
+    from flussdiagramme.native_build_output import completion
     report = {'summary': {'requested': 122737, 'rendered': 122729, 'failed': 6, 'deferred': 2},
               'cache': {'reused': 122729, 'rebuilt': 0},
               'waterbodies': {'count': 32967, 'cache_status': 'reused'}}
@@ -78,8 +78,8 @@ def test_reused_summary_never_claims_rerendering():
 @pytest.mark.parametrize('flags', [[], ['-v'], ['--stats'], ['--quiet', '--stats']])
 def test_cli_options_and_success_summary(tmp_path, monkeypatch, capsys, flags):
     import subprocess
-    from riverfahrplan.regional_cli import make_parser
-    from riverfahrplan import regional_native_cli as cli
+    from flussdiagramme.regional_cli import make_parser
+    from flussdiagramme import regional_native_cli as cli
     parser = make_parser()
     argv = ['--pbf-input', str(tmp_path/'input.pbf'), '--output', str(tmp_path/'output'),
             '--rust-command', str(tmp_path/'worker'), '--runtime-config', str(tmp_path/'runtime.json'),
@@ -100,8 +100,8 @@ def test_cli_options_and_success_summary(tmp_path, monkeypatch, capsys, flags):
 
 
 def test_cli_rejects_conflicting_output_modes(tmp_path):
-    from riverfahrplan.regional_cli import make_parser
-    from riverfahrplan.regional_native_cli import run
+    from flussdiagramme.regional_cli import make_parser
+    from flussdiagramme.regional_native_cli import run
     parser = make_parser()
     args = parser.parse_args(['--pbf-input', 'in.pbf', '--output', str(tmp_path), '--quiet', '-v'])
     with pytest.raises(SystemExit) as error:
@@ -111,10 +111,10 @@ def test_cli_rejects_conflicting_output_modes(tmp_path):
 
 def test_cli_defers_only_summary_to_wrapper(tmp_path, monkeypatch, capsys):
     import subprocess
-    from riverfahrplan.regional_cli import make_parser
-    from riverfahrplan import regional_native_cli as cli
+    from flussdiagramme.regional_cli import make_parser
+    from flussdiagramme import regional_native_cli as cli
     target = tmp_path/'summary'
-    monkeypatch.setenv('RIVERFAHRPLAN_BUILD_SUMMARY', str(target))
+    monkeypatch.setenv('FLUSSDIAGRAMME_BUILD_SUMMARY', str(target))
     parser = make_parser()
     argv = ['--pbf-input', 'input.pbf', '--output', str(tmp_path/'out'),
             '--rust-command', 'worker', '--runtime-config', 'runtime.json',
@@ -131,12 +131,12 @@ def test_cli_defers_only_summary_to_wrapper(tmp_path, monkeypatch, capsys):
 def test_catchment_output_mode_forwarded_and_missing_helper_reports_summary(tmp_path, monkeypatch, capsys, mode):
     import subprocess
     from pathlib import Path
-    from riverfahrplan.native_build_output import with_catchments
+    from flussdiagramme.native_build_output import with_catchments
     calls = []
     def run(command, **kwargs):
         calls.append(command)
         if len(calls) == 1:
-            Path(kwargs['env']['RIVERFAHRPLAN_BUILD_SUMMARY']).write_text('Build-Abschluss: cached\n')
+            Path(kwargs['env']['FLUSSDIAGRAMME_BUILD_SUMMARY']).write_text('Build-Abschluss: cached\n')
             return subprocess.CompletedProcess(command, 0)
         assert mode in command
         raise FileNotFoundError('helper missing')
@@ -149,7 +149,7 @@ def test_catchment_output_mode_forwarded_and_missing_helper_reports_summary(tmp_
 
 def test_no_old_summary_or_gkz_after_missing_native_summary(monkeypatch, capsys):
     import subprocess
-    from riverfahrplan.native_build_output import with_catchments
+    from flussdiagramme.native_build_output import with_catchments
     calls = []
     def run(command, **kwargs):
         calls.append(command)
@@ -163,13 +163,13 @@ def test_no_old_summary_or_gkz_after_missing_native_summary(monkeypatch, capsys)
 @pytest.mark.parametrize('first,second', [(0, 0), (1, 0), (0, 3), (-9, 0)])
 def test_catchment_wrapper_times_full_run_and_preserves_failure(monkeypatch, capsys, first, second):
     import subprocess
-    from riverfahrplan import native_build_output as output
+    from flussdiagramme import native_build_output as output
     calls = []
     def run(command, **kwargs):
         from pathlib import Path
         calls.append(command)
         if len(calls) == 1 and first == 0:
-            Path(kwargs['env']['RIVERFAHRPLAN_BUILD_SUMMARY']).write_text('Build-Abschluss: cached\n')
+            Path(kwargs['env']['FLUSSDIAGRAMME_BUILD_SUMMARY']).write_text('Build-Abschluss: cached\n')
         elif len(calls) == 2:
             print('GKZ-FORTSCHRITT')
         return subprocess.CompletedProcess(command, first if len(calls) == 1 else second)
@@ -195,8 +195,8 @@ def test_shell_wrapper_dispatch(tmp_path, stats, build_status):
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     build = tmp_path/'fake-build'
-    catchment = tmp_path/'riverfahrplan-catchments'
-    build.write_text(f'#!{sys.executable}\nimport sys,os,pathlib\nprint("BUILD")\npathlib.Path(os.environ["RIVERFAHRPLAN_BUILD_SUMMARY"]).write_text("Build-Abschluss: cached\\n")\nsys.exit({build_status})\n')
+    catchment = tmp_path/'flussdiagramme-catchments'
+    build.write_text(f'#!{sys.executable}\nimport sys,os,pathlib\nprint("BUILD")\npathlib.Path(os.environ["FLUSSDIAGRAMME_BUILD_SUMMARY"]).write_text("Build-Abschluss: cached\\n")\nsys.exit({build_status})\n')
     catchment.write_text(f'#!{sys.executable}\nprint("CATCHMENTS")\n')
     build.chmod(0o755)
     catchment.chmod(0o755)

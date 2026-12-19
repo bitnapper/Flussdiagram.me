@@ -2,13 +2,13 @@
 from copy import deepcopy
 from pathlib import Path
 import pytest
-from riverfahrplan import river_document_rust as native
+from flussdiagramme import river_document_rust as native
 import native_test_api as svg
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker
 from test_river_document_rust import complete_model
 from test_svg_single_plan import options
-from riverfahrplan.river_render_plan_rust import packet
+from flussdiagramme.river_render_plan_rust import packet
 
 @pytest.mark.parametrize('preset', ['compact', 'metro'])
 @pytest.mark.parametrize('failure', ['extra', 'schema', 'boolean', 'owner', 'path', 'bytes_bool',
@@ -39,10 +39,10 @@ def test_bad_file_ack_preserves_existing_svg_and_cleans_staging(preset, failure,
             svg.render_svg(complete_model(), target, backend='rust', rust_command=session, layout_preset=preset)
         assert session.stats() == before
     assert target.read_bytes() == b'previous'
-    assert not list(tmp_path.glob('.riverfahrplan-*'))
+    assert not list(tmp_path.glob('.flussdiagramme-*'))
 
 def test_svg_file_limit_does_not_abort_session(worker, tmp_path):
-    from riverfahrplan.model import RiverModel
+    from flussdiagramme.model import RiverModel
     style = tmp_path/'large.css'; style.write_text('/*'+'x'*100000+'*/')
     target = tmp_path/'river.svg'; target.write_bytes(b'previous')
     with RustWorkerSession(worker, response_limit_bytes=65536) as session:
@@ -51,7 +51,7 @@ def test_svg_file_limit_does_not_abort_session(worker, tmp_path):
             svg.render_svg(RiverModel('Q1', 'Test', 1, 2, 4., []), target,
                            backend='rust', rust_command=session, stylesheet_path=style)
         assert session.stats() == before and session.get('caller') == {'keep': True}
-    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.riverfahrplan-*'))
+    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.flussdiagramme-*'))
 
 @pytest.mark.parametrize('schema,component,path', [(95,'document',False), (95,'branches',True),
                                                  (95,'terminals',True), (94,'document',True), (1,'document',True)])

@@ -5,12 +5,12 @@ import re
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.manifest import MANIFEST_SCHEMA_VERSION, manifest_entry, write_manifest
+from flussdiagramme.manifest import MANIFEST_SCHEMA_VERSION, manifest_entry, write_manifest
 from native_test_api import process
-from riverfahrplan.relation_members import relation_way_ids
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme.relation_members import relation_way_ids
+from flussdiagramme.resources import default_web_dir
 from native_test_api import render_svg
-from riverfahrplan.web_assets import copy_web_assets, prepare_web_site
+from flussdiagramme.web_assets import copy_web_assets, prepare_web_site
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 MULTIWAY_FIXTURE = Path(__file__).parent / "fixtures" / "multiway_side_stream.json"
 WEB_DIR = default_web_dir()
@@ -133,7 +133,7 @@ def test_static_web_app_uses_local_oss_assets_and_generated_indexes():
     assert 'state.debugMode' in app
     assert 'setDebugMode(!state.debugMode)' in app
     assert 'https://www.openstreetmap.org/edit?' in osm_editor
-    assert 'RIVERFAHRPLAN_OSM_EDITOR' in app
+    assert 'FLUSSDIAGRAMME_OSM_EDITOR' in app
     assert 'state.expertMode' in app
     assert 'expertNameEditLinks(records)' in app
     assert 'osmEditor.josmRemoteUrl(record)' in app
@@ -277,7 +277,7 @@ def test_web_asset_copy_adds_content_versions(tmp_path):
 
 def test_darkmode_chevrons_use_a_dedicated_high_contrast_colour():
     css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
-    svg_css = (Path(__file__).parents[1] / "src" / "riverfahrplan" / "styles" / "default.css").read_text(encoding="utf-8")
+    svg_css = (Path(__file__).parents[1] / "src" / "flussdiagramme" / "styles" / "default.css").read_text(encoding="utf-8")
     for stylesheet in (css, svg_css):
         assert "--flow-main:#087ea0" in stylesheet
         assert "--flow-chevron:#fff" in stylesheet
@@ -290,7 +290,7 @@ def test_darkmode_underground_outline_uses_a_high_contrast_colour():
     css = (WEB_DIR / "app.css").read_text(encoding="utf-8")
     svg_css = (
         Path(__file__).parents[1]
-        / "src" / "riverfahrplan" / "styles" / "default.css"
+        / "src" / "flussdiagramme" / "styles" / "default.css"
     ).read_text(encoding="utf-8")
     assert "--diagram-underground-outline: #273744" in css
     assert "--diagram-underground-outline: #d9e5ea" in css

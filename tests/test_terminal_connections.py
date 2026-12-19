@@ -1,6 +1,6 @@
 from pathlib import Path
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from native_test_api import build_graph
 from native_test_api import build_river_model
 from native_test_api import collect_osm_qa_findings

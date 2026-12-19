@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 def test_edit_link_passes_object_position_and_preserves_preferred_editor():
-    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    web = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
     subprocess.run(['node','-e',r'''
 const assert=require('node:assert/strict');
 const fs=require('node:fs');

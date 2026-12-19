@@ -1,7 +1,7 @@
 """Native standing-area veto inside the native terminal-parent proof."""
 import json
 import pytest
-from riverfahrplan.osm import OsmNode,OsmWay,OsmRelation
+from flussdiagramme.osm import OsmNode,OsmWay,OsmRelation
 from native_test_api import build_graph
 from test_passage_nodes_rust import fixtures
 from test_terminal_connections import dataset as full_dataset

@@ -1,10 +1,10 @@
 # Shared local configuration for the operational entry points (POSIX shell).
 # The configuration is trusted shell code owned by the operator.
-project_config=${RIVERFAHRPLAN_CONFIG:-config/build.local.conf}
+project_config=${FLUSSDIAGRAMME_CONFIG:-config/build.local.conf}
 case "$project_config" in /*) ;; *) project_config=$repo_root/$project_config ;; esac
 if [ -f "$project_config" ]; then
     . "$project_config"
-elif [ -n "${RIVERFAHRPLAN_CONFIG-}" ]; then
+elif [ -n "${FLUSSDIAGRAMME_CONFIG-}" ]; then
     echo "Fehler: Konfiguration nicht gefunden: $project_config" >&2
     exit 2
 fi

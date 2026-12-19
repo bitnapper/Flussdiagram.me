@@ -8,17 +8,17 @@ import threading
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from native_test_api import process
-from riverfahrplan.pbf import (
+from flussdiagramme.pbf import (
     OSMIUM_FILTER_EXPRESSIONS,
     REGIONAL_FILTER_EXPRESSIONS,
     load_pbf_dataset,
     osmium_filter_command,
 )
-from riverfahrplan.query_loader import QueryLoader
+from flussdiagramme.query_loader import QueryLoader
 from native_test_api import collect_osm_qa_findings
-from riverfahrplan.resources import default_query_dir, default_web_dir
+from flussdiagramme.resources import default_query_dir, default_web_dir
 from native_test_api import render_svg
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 QUERY_DIR = default_query_dir()

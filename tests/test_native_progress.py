@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from riverfahrplan import regional_native_cli
+from flussdiagramme import regional_native_cli
 
 
 def test_progress_arrives_before_worker_can_exit(tmp_path, monkeypatch, capsys):

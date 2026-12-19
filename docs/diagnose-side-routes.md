@@ -51,7 +51,7 @@ vorliegt. Die bisherige DACH-PBF unverändert verwenden:
 PYTHONPATH=src python scripts/diagnose-side-routes.py run \
   --selection side-route-selection.json \
   --pbf-input var/pbf/dach-latest.osm.pbf \
-  --worker rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --worker rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --native-cache-mib 18830 \
   --runs 2 \
   --work-dir side-route-ab
@@ -118,7 +118,7 @@ werden. Es genügt die vorhandene #542-Binary; die Erweiterung betrifft Python.
 ```sh
 PYTHONPATH=src python scripts/diagnose-side-routes.py profile \
   --previous side-route-ab/comparison.json \
-  --worker rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --worker rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --build-report dist-dach/build-report.json \
   --native-cache-mib 18830 \
   --output-dir side-route-phases

@@ -4,8 +4,8 @@ import json
 import pytest
 import native_test_api as hydrology
 from native_test_api import build_graph
-from riverfahrplan.pbf import load_pbf_dataset,REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.pbf import load_pbf_dataset,REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures
 from test_endpoint_connections_rust import case_data
 from test_terminal_connections import dataset as terminal_data

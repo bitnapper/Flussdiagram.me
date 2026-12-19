@@ -1,8 +1,8 @@
 from pathlib import Path
 from xml.etree import ElementTree
 
-from riverfahrplan.resources import default_web_dir
-from riverfahrplan.web_assets import copy_web_assets
+from flussdiagramme.resources import default_web_dir
+from flussdiagramme.web_assets import copy_web_assets
 
 
 WEB_DIR = default_web_dir()

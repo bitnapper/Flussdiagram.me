@@ -11,8 +11,8 @@ from pathlib import Path
 import platform
 import time
 
-from riverfahrplan.native_model import _restore
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.native_model import _restore
+from flussdiagramme.worker_session import RustWorkerSession
 
 STAGES = ('features','connections','transfers','side_networks','branches','finalize')
 
@@ -85,8 +85,8 @@ def main():
         'command':__import__('sys').argv,'runs':[]}
     root = Path(__file__).resolve().parents[1]
     paths = ['rust/catalogue-geometry/src/worker_batch.rs','rust/catalogue-geometry/src/worker_protocol.rs',
-             'src/riverfahrplan/worker_session.py','src/riverfahrplan/native_model.py',
-             'src/riverfahrplan/native_batch.py','scripts/check-native-model-batch.py']
+             'src/flussdiagramme/worker_session.py','src/flussdiagramme/native_model.py',
+             'src/flussdiagramme/native_batch.py','scripts/check-native-model-batch.py']
     report['source_sha256'] = {path:digest(root/path) for path in paths}
     with RustWorkerSession(args.rust_command,cache_limit_bytes=args.native_cache_mib*1024**2) as session:
         started=time.perf_counter()

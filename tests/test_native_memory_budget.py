@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from riverfahrplan import regional_cli, regional_native_cli, system_memory
-from riverfahrplan.native_memory import parse_budget, resolve_budget
+from flussdiagramme import regional_cli, regional_native_cli, system_memory
+from flussdiagramme.native_memory import parse_budget, resolve_budget
 
 
 @pytest.mark.parametrize('available,expected', [(22528, 16896), (8192, 6144),

@@ -15,8 +15,8 @@ def test_new_item_export_converts_upstream_side_without_changing_model():
     assert 'P3871|Q27834806' not in lines
     assert model == before
 
-from riverfahrplan.model import MouthReceiver, RiverBranch, RiverModel
-from riverfahrplan.wikidata_import import (
+from flussdiagramme.model import MouthReceiver, RiverBranch, RiverModel
+from flussdiagramme.wikidata_import import (
     build_import_proposal,
     main,
     proposal_to_quickstatements,
@@ -222,7 +222,7 @@ def test_quickstatements_contains_new_item_statements_and_sources():
 
 
 def test_cli_writes_review_and_quickstatements(tmp_path, monkeypatch):
-    monkeypatch.setattr("riverfahrplan.wikidata_import.fetch_entities", lambda *args, **kwargs: {
+    monkeypatch.setattr("flussdiagramme.wikidata_import.fetch_entities", lambda *args, **kwargs: {
         "Q300":{"id":"Q300","claims":{"P402":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":"900"}}}]}}})
     model_path = tmp_path / "river.json"
     model_path.write_text(
@@ -234,7 +234,7 @@ def test_cli_writes_review_and_quickstatements(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "sys.argv",
         [
-            "riverfahrplan-wikidata-import",
+            "flussdiagramme-wikidata-import",
             str(model_path),
             "--output", str(output),
             "--quickstatements-output", str(quickstatements),
@@ -249,7 +249,7 @@ def test_cli_writes_review_and_quickstatements(tmp_path, monkeypatch):
 
 
 def test_length_and_distance_serialisation_precision():
-    from riverfahrplan.wikidata_import import _quickstatements_value
+    from flussdiagramme.wikidata_import import _quickstatements_value
     assert _quickstatements_value(6.634, "Q828224", "P2043") == "+6.63U828224"
     assert _quickstatements_value(6.636, "Q828224", "P2148") == "+6.64U828224"
     assert _quickstatements_value(1234.56, "Q11573", "P2043") == "+1.23U828224"
@@ -276,9 +276,9 @@ def test_cli_qid_defaults_to_json_proposal(tmp_path, monkeypatch):
     (tmp_path / "config").mkdir()
     (tmp_path / "config/build.local.conf").write_text("BUILD_OUTPUT=dist\n")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("RIVERFAHRPLAN_CONFIG", raising=False)
-    monkeypatch.setattr("riverfahrplan.wikidata_import.fetch_entities", lambda *args, **kwargs: {})
-    monkeypatch.setattr("sys.argv", ["riverfahrplan-wikidata-import", model.wikidata_id])
+    monkeypatch.delenv("FLUSSDIAGRAMME_CONFIG", raising=False)
+    monkeypatch.setattr("flussdiagramme.wikidata_import.fetch_entities", lambda *args, **kwargs: {})
+    monkeypatch.setattr("sys.argv", ["flussdiagramme-wikidata-import", model.wikidata_id])
 
     assert main() == 0
     proposal = tmp_path / f"{model.wikidata_id}-import.json"
@@ -287,8 +287,8 @@ def test_cli_qid_defaults_to_json_proposal(tmp_path, monkeypatch):
 
 
 def test_confirm_missing_checks_osm_owners_before_allowing_create(monkeypatch):
-    from riverfahrplan import wikidata_relations
-    from riverfahrplan.wikidata_import import _confirm_missing_tributaries
+    from flussdiagramme import wikidata_relations
+    from flussdiagramme.wikidata_import import _confirm_missing_tributaries
 
     proposal = build_import_proposal(model_with_tributaries(), "2026-09-29")
     entry = proposal["tributaries"][0]
@@ -337,8 +337,8 @@ def test_new_item_requires_unique_name_on_exact_osm_object():
 def test_new_tributary_country_is_evidenced_at_the_confluence(
     monkeypatch, second_country, match, verified, expected, queried
 ):
-    from riverfahrplan import wikidata_import, wikidata_relations
-    from riverfahrplan.wikidata_tributaries import _new_tributary_export
+    from flussdiagramme import wikidata_import, wikidata_relations
+    from flussdiagramme.wikidata_tributaries import _new_tributary_export
 
     model = model_with_tributaries()
     if verified:
@@ -372,8 +372,8 @@ def test_new_tributary_country_is_evidenced_at_the_confluence(
 
 @pytest.mark.parametrize("existing", ["missing", "no_reference", "matching", "legacy_url", "different"])
 def test_existing_tributary_country_uses_only_the_missing_osm_reference(monkeypatch, existing):
-    from riverfahrplan import wikidata_import
-    from riverfahrplan.wikidata_tributaries import existing_tributary_countries
+    from flussdiagramme import wikidata_import
+    from flussdiagramme.wikidata_tributaries import existing_tributary_countries
 
     model = model_with_tributaries()
     model.main_path = [9, 6, 1]
@@ -405,8 +405,8 @@ def test_existing_tributary_country_uses_only_the_missing_osm_reference(monkeypa
 
 
 def test_confirmed_tributary_exports_metadata_from_its_own_model_and_official_audit(tmp_path, monkeypatch):
-    from riverfahrplan import wikidata_gkz, wikidata_new_metadata, wikidata_relations
-    from riverfahrplan.wikidata_tributaries import _new_tributary_export
+    from flussdiagramme import wikidata_gkz, wikidata_new_metadata, wikidata_relations
+    from flussdiagramme.wikidata_tributaries import _new_tributary_export
 
     model = model_with_tributaries()
     branch = model.branches[1]
@@ -470,8 +470,8 @@ def test_new_item_exports_both_descriptions_without_changing_label():
 
 
 def test_existing_country_follows_unambiguous_administrative_parent_even_for_canal(monkeypatch):
-    from riverfahrplan import wikidata_import
-    from riverfahrplan.wikidata_tributaries import existing_tributary_countries
+    from flussdiagramme import wikidata_import
+    from flussdiagramme.wikidata_tributaries import existing_tributary_countries
 
     model = model_with_tributaries()
     model.main_path = [9, 6, 1]

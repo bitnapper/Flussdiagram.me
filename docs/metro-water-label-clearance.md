@@ -31,6 +31,6 @@ für diese Modelle überein. Das Issue ist deshalb damit nicht insgesamt erledig
 Gezielter Testlauf:
 
 ```sh
-RIVERFAHRPLAN_TEST_RUST_COMMAND=rust/catalogue-geometry/target/debug/riverfahrplan-catalogue-geometry \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND=rust/catalogue-geometry/target/debug/flussdiagramme-catalogue-geometry \
   python -m pytest -q tests/test_metro_water_label_clearance.py tests/test_metro_render_plan_rust.py
 ```

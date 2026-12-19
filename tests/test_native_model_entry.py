@@ -5,13 +5,13 @@ import pytest
 import native_test_api as hydrology
 import native_test_api as graph
 import native_test_api as qa
-from riverfahrplan.native_model import build_native_river_model,read_native_river_model
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.native_model import build_native_river_model,read_native_river_model
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker,osmium,pbf_fixtures,reference
 
 @pytest.mark.parametrize('name,filename,identity,old', reference.CASES)
 def test_public_direct_pbf_entry(name, filename, identity, old, worker, osmium, tmp_path, monkeypatch):
-    from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+    from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
     source = pbf_fixtures.make_pbf(reference.load_case(filename, old).to_overpass_json(), tmp_path / 'input.pbf', osmium)
     loaded = load_pbf_dataset(source, osmium, REGIONAL_FILTER_EXPRESSIONS)
     expected = hydrology.build_river_model(loaded, graph.build_graph(loaded, identity), identity).as_dict()
@@ -19,13 +19,13 @@ def test_public_direct_pbf_entry(name, filename, identity, old, worker, osmium, 
     def forbidden(*a, **k):
         raise AssertionError('Python dataset/model executed')
     pass
-    monkeypatch.setattr('riverfahrplan.osm.OsmDataset', forbidden)
+    monkeypatch.setattr('flussdiagramme.osm.OsmDataset', forbidden)
     assert read_native_river_model([source], identity, rust_command=worker, osmium_command=osmium).as_dict() == expected
 
 @pytest.mark.parametrize('seed',range(20))
 def test_generated_full_precision_inputs(seed,worker):
     from test_model_side_networks_rust import topology_data
-    from riverfahrplan.osm import OsmNode,OsmWay
+    from flussdiagramme.osm import OsmNode,OsmWay
     import random
     rng=random.Random(seed);d=topology_data('empty');nodes=[1,2,3,*range(10,16)]
     for n in nodes:d.nodes[n]=OsmNode(n,10+rng.random()*.01,51+rng.random()*.01)
@@ -70,7 +70,7 @@ def test_import_failures_keep_existing_dataset(change,worker):
 
 def test_cli_rerenders_existing_model(worker, tmp_path, monkeypatch):
     import sys
-    from riverfahrplan import cli
+    from flussdiagramme import cli
     d = reference.load_case('simple_river.json')
     model = build_native_river_model(d, 'QTEST', rust_command=worker)
     source = tmp_path / 'input.json'
@@ -78,7 +78,7 @@ def test_cli_rerenders_existing_model(worker, tmp_path, monkeypatch):
     outputs = []
     for backend in ('first', 'repeat'):
         path = tmp_path / (backend + '.svg')
-        monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--river-json-input', str(source), '--svg-output', str(path), '--rust-command', str(worker), '--quiet'])
+        monkeypatch.setattr(sys, 'argv', ['flussdiagramme', '--river-json-input', str(source), '--svg-output', str(path), '--rust-command', str(worker), '--quiet'])
         assert cli.main() == 0
         outputs.append(path.read_bytes())
     assert outputs[0] == outputs[1]

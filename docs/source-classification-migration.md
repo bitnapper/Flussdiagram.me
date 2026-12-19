@@ -46,7 +46,7 @@ python3 scripts/check-graph-reference.py \
   --crossings-backend compare --structure-backend compare \
   --dam-backend compare --passages-backend compare --polygons-backend compare \
   --waterbodies-backend compare --sources-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Referenzen dürfen weiterhin nur mit Python aufgezeichnet werden. Lokale Abnahme am 12.10.2026: 2.183 Python-Tests einschließlich 179 neuer Tests, 19 Rust-Tests, rustfmt, Clippy mit Warnungen als Fehler und Wheel-Installation erfolgreich. 36 Quellzusammenflussfälle und 18 Beschreibungsfälle werden jeweils in Rust und im Vergleichsmodus geprüft. Ein zusätzlicher großer Vergleich deckt sämtliche Casefold-Einträge der lokalen Python-Version ab; 100 reproduzierbar gemischte Ast-/Seitenreihenfolgen prüfen die ersten Gruppenmetadaten und die stabile Endreihenfolge. Gesperrte Python-Klassifikatoren belegen native Ausführung, auch innerhalb eines vollständigen Modells.

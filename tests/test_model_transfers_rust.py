@@ -3,10 +3,10 @@ from dataclasses import asdict
 import json
 import pytest
 from native_test_api import build_graph
-from riverfahrplan.model import RiverBranch
-from riverfahrplan.osm import OsmNode, OsmWay
-from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.model import RiverBranch
+from flussdiagramme.osm import OsmNode, OsmWay
+from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures
 from test_transfers_rust import data
 CASES=['base','reverse','missing_inner','duplicate_nodes','duplicate_members','no_name','same_name',

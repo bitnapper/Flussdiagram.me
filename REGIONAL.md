@@ -56,8 +56,8 @@ werden. Andere frühere Backend-Optionen werden nicht mehr akzeptiert.
 
 ```sh
 python scripts/create-native-runtime-config.py config/native-runtime.json
-riverfahrplan-regional-build \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+flussdiagramme-regional-build \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --runtime-config config/native-runtime.json \
   --pbf-input var/pbf/dach-latest.osm.pbf \
   --output dist-dach --layout-preset metro --jobs auto
@@ -84,7 +84,7 @@ Die Wrapper `make build` und `make incremental` können anschließend den
 konfigurierten GKZ-Import ausführen. Dieser Import bleibt ein Python-Helfer
 und gehört nicht zum doppelten Gewässermodell- oder Renderprozess.
 
-Die Admin-Oberfläche (`riverfahrplan-admin`) übernimmt `BUILD_OUTPUT` aus der
+Die Admin-Oberfläche (`flussdiagramme-admin`) übernimmt `BUILD_OUTPUT` aus der
 lokalen Konfiguration. Mit `--output` lässt sich der Pfad überschreiben. Sie kann vollständige
 und inkrementelle Builds sowie gezielte Neuberechnungen starten. SVG-Ausgaben
 aus gespeicherten Modellen laufen ebenfalls über Rust.
@@ -97,7 +97,7 @@ aus gespeicherten Modellen laufen ebenfalls über Rust.
 
 ```sh
 cargo test --locked --manifest-path rust/catalogue-geometry/Cargo.toml
-RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry" pytest -q
+FLUSSDIAGRAMME_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry" pytest -q
 bash scripts/smoke-test-wheel.sh
 ```
 

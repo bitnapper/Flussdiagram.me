@@ -1,5 +1,5 @@
 # Local setup and operational entry points.
-CONFIG ?= $(if $(RIVERFAHRPLAN_CONFIG),$(RIVERFAHRPLAN_CONFIG),config/build.local.conf)
+CONFIG ?= $(if $(FLUSSDIAGRAMME_CONFIG),$(FLUSSDIAGRAMME_CONFIG),config/build.local.conf)
 ARGS ?=
 PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
@@ -19,22 +19,22 @@ setup:
 build incremental website catchments benchmark: export PATH := $(CURDIR)/.venv/bin:$(PATH)
 
 update-pbf:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" sh scripts/update-pbf.sh $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh scripts/update-pbf.sh $(ARGS)
 
 build:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" RIVERFAHRPLAN_BUILD_LOCAL_WORKER=1 sh scripts/build.sh $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" FLUSSDIAGRAMME_BUILD_LOCAL_WORKER=1 sh scripts/build.sh $(ARGS)
 
 incremental:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" RIVERFAHRPLAN_BUILD_LOCAL_WORKER=1 sh scripts/build.sh --incremental $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" FLUSSDIAGRAMME_BUILD_LOCAL_WORKER=1 sh scripts/build.sh --incremental $(ARGS)
 
 website:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./scripts/refresh-website.sh $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./scripts/refresh-website.sh $(ARGS)
 
 catchments:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" sh -ec 'repo_root=$$PWD; . ./scripts/project-config.sh; exec "$$0" -m riverfahrplan.catchments --all --output "$$BUILD_OUTPUT/site" --cache "$$BUILD_CATCHMENT_CACHE" --jobs "$$BUILD_CATCHMENT_JOBS" "$$@"' "$(PYTHON)" $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh -ec 'repo_root=$$PWD; . ./scripts/project-config.sh; exec "$$0" -m flussdiagramme.catchments --all --output "$$BUILD_OUTPUT/site" --cache "$$BUILD_CATCHMENT_CACHE" --jobs "$$BUILD_CATCHMENT_JOBS" "$$@"' "$(PYTHON)" $(ARGS)
 
 upload:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" sh scripts/upload.sh $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh scripts/upload.sh $(ARGS)
 
 benchmark:
-	RIVERFAHRPLAN_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./scripts/benchmark-build.sh $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./scripts/benchmark-build.sh $(ARGS)

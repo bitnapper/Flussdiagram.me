@@ -1,7 +1,7 @@
 import pytest
 
-from riverfahrplan.model import RiverModel, RiverPassage
-from riverfahrplan.wikidata_passages import build_passage_export
+from flussdiagramme.model import RiverModel, RiverPassage
+from flussdiagramme.wikidata_passages import build_passage_export
 
 
 def claim(qid, rank='normal'):

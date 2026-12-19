@@ -5,7 +5,7 @@ import random
 from pathlib import Path
 from xml.etree import ElementTree
 import pytest
-from riverfahrplan import radial_svg_rust as native
+from flussdiagramme import radial_svg_rust as native
 from test_graph_rust import worker
 
 def body(count=1):

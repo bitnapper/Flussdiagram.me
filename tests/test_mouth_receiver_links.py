@@ -2,7 +2,7 @@
 from copy import deepcopy
 import xml.etree.ElementTree as ET
 import pytest
-from riverfahrplan.model import RiverBranch, MouthReceiver, RiverModel
+from flussdiagramme.model import RiverBranch, MouthReceiver, RiverModel
 from native_test_api import SVG_LAYOUT_PRESETS, render_svg
 
 def receiver_model():
@@ -85,7 +85,7 @@ def test_continuation_stays_on_main_axis_with_horizontal_label(tmp_path, preset)
     assert 'id="flow-mouth-receiver"' in target.read_text()
 
 def test_continuation_requires_unambiguous_direct_topology():
-    from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+    from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
     from native_test_api import build_graph
     from native_test_api import build_river_model
     ds = OsmDataset(nodes={1: OsmNode(1, 10, 51), 2: OsmNode(2, 10, 50.999), 3: OsmNode(3, 10, 50.998), 4: OsmNode(4, 10.001, 50.999)}, ways={10: OsmWay(10, [1, 2], {'waterway': 'canal', 'name': 'Rehberger Graben', 'wikidata': 'Q2138905'}), 20: OsmWay(20, [2, 3], {'waterway': 'drain', 'name': 'Gesehr Wasserlauf', 'tunnel': 'yes'})}, relations={3019351: OsmRelation(3019351, {'type': 'waterway', 'waterway': 'drain', 'name': 'Gesehr Wasserlauf'}, [{'type': 'way', 'ref': 20, 'role': 'main_stream'}])})

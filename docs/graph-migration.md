@@ -9,7 +9,7 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 python3 scripts/check-graph-reference.py \
   --check tests/fixtures/graph_reference.json \
   --backend rust \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Die acht eingefrorenen Referenzen werden einschließlich des vollständigen Hydrologiemodells geprüft. `--backend compare` prüft zusätzlich Knoten-, Nachbar-, Vorgänger- und Set-Iteration gegen einen frisch berechneten Python-Graphen und gibt danach den Python-Graphen an die Hydrologie. `--backend python` ist der explizite Fallback. Rust darf die Python-Referenzen nicht neu aufzeichnen. Fehler, fehlendes Binary oder Timeout werden sichtbar abgebrochen; es gibt in diesem Nachweis keine stille Wiederholung mit Python.

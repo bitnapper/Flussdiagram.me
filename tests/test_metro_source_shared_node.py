@@ -7,8 +7,8 @@ import re
 import xml.etree.ElementTree as ET
 import pytest
 from shapely.geometry import Polygon
-from riverfahrplan.model import RiverBranch
-from riverfahrplan.model_io import load_river_model_file
+from flussdiagramme.model import RiverBranch
+from flussdiagramme.model_io import load_river_model_file
 from native_test_api import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
 from test_metro_source_angles import donor_model
 
@@ -53,7 +53,7 @@ def test_explicitly_visible_unnamed_inflow_is_also_separated():
 @pytest.mark.parametrize('direction', ['left', 'right'])
 @pytest.mark.parametrize('long_names', [False, True])
 def test_native_mirrored_source_bank_parity(direction, long_names):
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if not worker:
         pytest.skip('optional Rust worker required')
     model = same_bank_model(direction)

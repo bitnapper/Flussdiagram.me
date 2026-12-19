@@ -6,8 +6,8 @@ import subprocess
 import sys
 import pytest
 import native_test_api as hydrology
-from riverfahrplan.model import MouthReceiver, RiverBranch
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.model import MouthReceiver, RiverBranch
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures
 worker, osmium, reference = fixtures.worker, fixtures.osmium, fixtures.reference
 CASES=["base","empty","no_receiver","relation_receiver","unnamed_receiver","empty_receiver_name","same_node",

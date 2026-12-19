@@ -42,6 +42,6 @@ Deltas und weitere Arbeiten an Höhenrastern bleiben zurückgestellt. Für echte
 
 ## Anwenden
 
-Nach Übernahme des PR `git pull` und `pip install -e '.[dev]'` ausführen. `riverfahrplan-web-assets dist-harz` aktualisiert Ressourcen und SEO-Dateien eines bestehenden Builds ohne PBF-Neuberechnung. Vor einem erneut gemessenen Wheel-Build vorhandene lokale `build/`- und `*.egg-info`-Zwischenstände entfernen, damit gelöschte Ressourcen nicht aus alten Build-Kopien übernommen werden.
+Nach Übernahme des PR `git pull` und `pip install -e '.[dev]'` ausführen. `flussdiagramme-web-assets dist-harz` aktualisiert Ressourcen und SEO-Dateien eines bestehenden Builds ohne PBF-Neuberechnung. Vor einem erneut gemessenen Wheel-Build vorhandene lokale `build/`- und `*.egg-info`-Zwischenstände entfernen, damit gelöschte Ressourcen nicht aus alten Build-Kopien übernommen werden.
 
 Früher durch den entfernten Editable-Installer angelegte Manpage-Links in einer eigenen `.venv/share/man/man1/` werden durch `git pull` nicht automatisch entfernt; dort die zum Projekt gehörenden alten Links entfernen. Neu erzeugte Wheels enthalten keine Manpages mehr. Eigene Änderungen an lokalen Build-/Upload-Skripten vor dem Pull mit dem PR vergleichen; PBFs und Ausgabeordner werden vom Wartungs-PR nicht gelöscht.

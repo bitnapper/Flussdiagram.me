@@ -2,9 +2,9 @@ from pathlib import Path
 from xml.etree import ElementTree
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.osm import OsmDataset
 from native_test_api import render_svg
-from riverfahrplan.model import RiverModel
+from flussdiagramme.model import RiverModel
 
 def test_long_tunnel_and_short_culvert(tmp_path):
     dataset = OsmDataset()

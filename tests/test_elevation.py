@@ -1,6 +1,6 @@
 import pytest
 
-from riverfahrplan.elevation import build_profile, main_stem_coordinates, sample_positions
+from flussdiagramme.elevation import build_profile, main_stem_coordinates, sample_positions
 
 
 GEOJSON = {"features": [{

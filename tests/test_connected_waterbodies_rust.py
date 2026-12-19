@@ -3,9 +3,9 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan import connected_waterbodies as water
-from riverfahrplan.osm import OsmWay,OsmNode,OsmRelation
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme import connected_waterbodies as water
+from flussdiagramme.osm import OsmWay,OsmNode,OsmRelation
+from flussdiagramme.resources import default_web_dir
 from test_connected_waterbodies import fixture
 from test_passage_nodes_rust import fixtures
 worker=fixtures.worker

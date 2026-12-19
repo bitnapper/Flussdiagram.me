@@ -6,8 +6,8 @@ import random
 import subprocess
 import sys
 import pytest
-from riverfahrplan.model import MouthReceiver, RiverBranch, SourceBranch
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.model import MouthReceiver, RiverBranch, SourceBranch
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures, module
 worker, osmium, reference = fixtures.worker, fixtures.osmium, fixtures.reference
 hydrology = module("source_model_fixtures", "test_graph_hydrology.py")

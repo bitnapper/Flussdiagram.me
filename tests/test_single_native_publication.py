@@ -3,9 +3,9 @@ from copy import deepcopy
 import unittest
 from unittest.mock import patch
 
-from riverfahrplan import native_model
-from riverfahrplan.model import RiverModel
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import native_model
+from flussdiagramme.model import RiverModel
+from flussdiagramme.worker_session import RustWorkerSession
 
 
 class Worker(RustWorkerSession):

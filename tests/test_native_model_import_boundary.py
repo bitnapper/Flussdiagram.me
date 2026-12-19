@@ -17,13 +17,13 @@ mode = sys.argv[1]
 if mode != "full":
     class Guard(importlib.abc.MetaPathFinder):
         def find_spec(self, fullname, path=None, target=None):
-            names = ("networkx", "riverfahrplan.graph", "riverfahrplan.graph_rust",
-                     "riverfahrplan.hydrology", "riverfahrplan.svg_renderer")
+            names = ("networkx", "flussdiagramme.graph", "flussdiagramme.graph_rust",
+                     "flussdiagramme.hydrology", "flussdiagramme.svg_renderer")
             if any(fullname == name or fullname.startswith(name + ".") for name in names):
                 raise AssertionError("reference import: " + fullname)
     sys.meta_path.insert(0, Guard())
-from riverfahrplan import native_model
-from riverfahrplan.model import RiverModel
+from flussdiagramme import native_model
+from flussdiagramme.model import RiverModel
 value = RiverModel("QTEST", "Test", 2, 1, 1.0, [1, 2],
                    metadata={"terminal_parent_connection": None}).as_dict()
 reads = []

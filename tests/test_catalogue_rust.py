@@ -4,14 +4,14 @@ from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 import pytest
-from riverfahrplan.catalogue_rust import write_raw_rust_catalogue
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.catalogue_rust import write_raw_rust_catalogue
+from flussdiagramme.osm import OsmDataset
 FIXTURES = Path(__file__).parent/'fixtures'
 CASES = json.loads((FIXTURES/'catalogue_reference.json').read_text())['cases']
 
 @pytest.fixture
 def worker():
-    command = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    command = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if not command:
         pytest.skip('optional Rust binary not configured')
     assert Path(command).is_file(), 'configured Rust worker must exist'
@@ -47,7 +47,7 @@ def test_raw_export_failure_preserves_outputs_and_cleans_transport(failure, tmp_
         Path(command[2]).write_text('partial')
         return SimpleNamespace(returncode=1 if failure == 'exit' else 0,
             stdout='{}',stderr='failed')
-    monkeypatch.setattr('riverfahrplan.catalogue_rust.subprocess.run',run)
+    monkeypatch.setattr('flussdiagramme.catalogue_rust.subprocess.run',run)
     with pytest.raises(ValueError, match='Rust-Katalog'):
         write_raw_rust_catalogue(load(),path,command='worker',phase_times={})
     assert list(tmp_path.glob('catalogue-raw-*')) == []
@@ -55,7 +55,7 @@ def test_raw_export_failure_preserves_outputs_and_cleans_transport(failure, tmp_
     else: assert not path.exists()
 
 def test_json_catalogue_cli_uses_native_fixed_fixture(worker,tmp_path):
-    from riverfahrplan import catalogue_cli
+    from flussdiagramme import catalogue_cli
     output=tmp_path/'catalogue.geojson'
     assert catalogue_cli.main(['--osm-input',str(FIXTURES/'simple_river.json'),'--output',str(output),'--rust-command',str(worker)])==0
     expected=next(case for case in CASES if case['fixture']=='simple_river.json' and not case['diagram_ids'] and case['region_bbox'] is None)
@@ -63,7 +63,7 @@ def test_json_catalogue_cli_uses_native_fixed_fixture(worker,tmp_path):
 
 
 def test_json_catalogue_cli_missing_worker_preserves_output(tmp_path, monkeypatch, capsys):
-    from riverfahrplan import catalogue_cli, cli
+    from flussdiagramme import catalogue_cli, cli
     monkeypatch.setattr(cli, 'project_root', lambda: tmp_path)
     monkeypatch.setenv('PATH', str(tmp_path))
     output = tmp_path / 'catalogue.geojson'

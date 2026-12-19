@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_areas_rust import worker, data, CASES
 from test_area_file_rust import model
 from test_retained_area_index import threads

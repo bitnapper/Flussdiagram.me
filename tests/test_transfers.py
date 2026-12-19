@@ -2,8 +2,8 @@ import json
 import xml.etree.ElementTree as ET
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.query_loader import QueryLoader
-from riverfahrplan.resources import default_query_dir
+from flussdiagramme.query_loader import QueryLoader
+from flussdiagramme.resources import default_query_dir
 from native_test_api import render_svg
 
 def _transfer_data():

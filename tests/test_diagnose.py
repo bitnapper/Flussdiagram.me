@@ -1,6 +1,6 @@
 import json
 
-from riverfahrplan.diagnose import diagnose, main
+from flussdiagramme.diagnose import diagnose, main
 
 
 CATALOGUE = {"features": [{"properties": {

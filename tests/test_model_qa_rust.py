@@ -6,8 +6,8 @@ import pytest
 import native_test_api as qa
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.model import RiverPassage
-from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
+from flussdiagramme.model import RiverPassage
+from flussdiagramme.osm import OsmNode, OsmWay, OsmRelation
 from test_structural_qa_rust import data
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
@@ -277,11 +277,11 @@ def test_default_and_invalid_backends(worker):
     dataset, result, model = prepared('missing')
     assert qa.collect_osm_qa_findings(dataset, result, model, rust_command=worker)
     with pytest.raises(ValueError, match='backend'):
-        __import__('riverfahrplan.model_qa_rust',fromlist=['collect']).collect(dataset,result,model,backend='invalid',rust_command=worker)
+        __import__('flussdiagramme.model_qa_rust',fromlist=['collect']).collect(dataset,result,model,backend='invalid',rust_command=worker)
 
 @pytest.mark.parametrize("corruption", ["schema", "code", "message", "severity", "river", "identity", "node_type", "receiver_type", "details", "extra"])
 def test_invalid_worker_responses(corruption, monkeypatch):
-    from riverfahrplan import model_qa_rust
+    from flussdiagramme import model_qa_rust
     dataset, result, model = prepared("missing")
     finding = {"code": "missing_main_way_nodes", "message": "Evidence", "severity": "error",
                "wikidata_id": "Q1", "object_type": "way", "osm_id": 10, "details": {"node_ids": [99]}}
@@ -304,7 +304,7 @@ def test_invalid_worker_responses(corruption, monkeypatch):
 
 @pytest.mark.parametrize("corruption", ["schema", "node", "way", "relation", "extra", "diagnostic", "diagnostic_type", "reference"])
 def test_invalid_requests(corruption, worker, monkeypatch):
-    from riverfahrplan import model_qa_rust
+    from flussdiagramme import model_qa_rust
     dataset, result, model = prepared("diagnostics")
     payload = {}
     def capture(command, flag, request_data, timeout, *, decoder):

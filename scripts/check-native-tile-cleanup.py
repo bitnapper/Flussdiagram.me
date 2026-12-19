@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 import tempfile
 
-from riverfahrplan.catalogue_tiles import write_web_catalogue
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.catalogue_tiles import write_web_catalogue
+from flussdiagramme.worker_session import RustWorkerSession
 
 
 def sha256(path):
@@ -28,7 +28,7 @@ def observe(report, stage):
             if reference.get(name) != published.get(name)
         )
         remnants = []
-        for directory in sorted(output.glob(".riverfahrplan-*")):
+        for directory in sorted(output.glob(".flussdiagramme-*")):
             if not directory.exists():
                 continue
             records = []
@@ -69,7 +69,7 @@ def run(args, report):
     for root in args.output_root:
         root = root.resolve()
         root.mkdir(parents=True, exist_ok=True)
-        work = Path(tempfile.mkdtemp(prefix="riverfahrplan-tile-check-", dir=root))
+        work = Path(tempfile.mkdtemp(prefix="flussdiagramme-tile-check-", dir=root))
         report["work_directories"].append(str(work))
         save(report, args.report)
         with RustWorkerSession(args.rust_command.resolve()) as session:

@@ -25,7 +25,7 @@ PYTHONPATH=src python scripts/prepare-native-river-build.py \
   --native-cache-mib 18830 \
   --plan finalization-test-plan.json
 
-rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --build-rivers < finalization-test-plan.json \
   > finalization-test-report.json 2> finalization-test.log
 printf 'Replay exit status: %s\n' "$?"

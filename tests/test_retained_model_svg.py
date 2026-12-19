@@ -3,10 +3,10 @@ from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 import pytest
-from riverfahrplan import river_document_rust as document, river_render_plan_rust as planning
+from flussdiagramme import river_document_rust as document, river_render_plan_rust as planning
 import native_test_api as svg
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan.native_model import read_retained_native_publication
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme.native_model import read_retained_native_publication
 from test_graph_rust import worker, reference
 from test_river_document_rust import complete_model
 from test_svg_single_plan import options
@@ -60,7 +60,7 @@ def test_held_svg_requires_caller_owned_session(worker, tmp_path):
         svg.render_svg(complete_model(), tmp_path/'river.svg', backend='rust', rust_command=worker, retained_model_key='held')
 
 def test_held_svg_file_limit_keeps_session_and_target(worker, tmp_path):
-    from riverfahrplan.model import RiverModel
+    from flussdiagramme.model import RiverModel
     model = RiverModel('Q1', 'Test', 1, 2, 4., [])
     style = tmp_path/'large.css'; style.write_text('/*'+'x'*100000+'*/')
     target = tmp_path/'river.svg'; target.write_bytes(b'previous')
@@ -70,4 +70,4 @@ def test_held_svg_file_limit_keeps_session_and_target(worker, tmp_path):
             svg.render_svg(model, target, backend='rust', rust_command=session, stylesheet_path=style,
                            retained_model_key='held')
         assert session.stats() == before and session.get('held') == retained(model)
-    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.riverfahrplan-*'))
+    assert target.read_bytes() == b'previous' and not list(tmp_path.glob('.flussdiagramme-*'))

@@ -25,7 +25,7 @@ Alle Strömungsrichtungen verwenden dasselbe innerhalb der Gewässerlinie beschn
 Eine eigenständige Vorschau aus einem vorhandenen Gewässermodell:
 
 ```sh
-riverfahrplan \
+flussdiagramme \
   --river-json-input dist-germany/rivers/Q130369020/river.json \
   --layout-preset metro \
   --waterway-link-mode none \
@@ -35,7 +35,7 @@ riverfahrplan \
 Für die vorhandene Website nur das SVG des Ellhofner Tobelbach ersetzen:
 
 ```sh
-riverfahrplan \
+flussdiagramme \
   --river-json-input dist-germany/rivers/Q130369020/river.json \
   --layout-preset metro \
   --embedded \

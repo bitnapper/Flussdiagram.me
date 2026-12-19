@@ -4,8 +4,8 @@ import json
 from copy import deepcopy
 from pathlib import Path
 import pytest
-from riverfahrplan import catalogue_tiles, catalogue_tiles_rust as native
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import catalogue_tiles, catalogue_tiles_rust as native
+from flussdiagramme.worker_session import RustWorkerSession
 from test_catalogue_tiles_rust import data, snapshot, worker
 
 def inputs(root, catalogue, manifest):
@@ -58,7 +58,7 @@ def test_python_rejects_inconsistent_input_before_worker(failure, worker, monkey
     with pytest.raises((ValueError, UnicodeEncodeError)):
         catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path, backend='rust', rust_command=worker, input_files=True)
     assert snapshot(tmp_path) == before
-    assert not list(tmp_path.glob('.riverfahrplan-*'))
+    assert not list(tmp_path.glob('.flussdiagramme-*'))
 
 @pytest.mark.parametrize('failure', ['hash', 'bytes', 'limit', 'zero', 'schema', 'relative',
                                     'directory', 'symlink', 'missing', 'mutated', 'json', 'unknown'])
@@ -99,7 +99,7 @@ def test_native_revalidates_inputs_before_publishing(failure, worker, monkeypatc
             catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path, backend='rust', rust_command=command, input_files=True)
     after = snapshot(tmp_path)
     assert all(after[name] == content for name, content in before.items())
-    assert not list(tmp_path.glob('.riverfahrplan-*'))
+    assert not list(tmp_path.glob('.flussdiagramme-*'))
 
 def test_large_published_input_does_not_consume_request_frame_budget(worker, tmp_path):
     catalogue, manifest = data('empty')

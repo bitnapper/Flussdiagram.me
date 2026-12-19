@@ -37,7 +37,7 @@ Die QIDs verknüpfen die Flüsse mit ihren Wikidata-Objekten. Die Schweizer Kenn
 ## CSV-Export
 
 ```sh
-riverfahrplan-waterbody-ids-export --output dist-dach --wikidata > gewaesser-ids.csv
+flussdiagramme-waterbody-ids-export --output dist-dach --wikidata > gewaesser-ids.csv
 ```
 
 Der Befehl liest die vorhandenen Gewässermodelle. Mit `--wikidata` fragt er P7227 für Modelle mit DIBAVOD-Tag und QID ab. Mit `--qid Q854608` lässt sich ein Gewässer im gewählten Bestand gezielt prüfen. Bei gezielter Prüfung erscheinen auch Werte, die ausschließlich in Wikidata vorliegen. Ohne `--wikidata` exportiert der Befehl die gespeicherten OSM-Kennungen offline.

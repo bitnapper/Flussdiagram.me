@@ -2,10 +2,10 @@ import json
 import shutil
 import subprocess
 import pytest
-from riverfahrplan.catalogue_tiles import write_web_catalogue
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme.catalogue_tiles import write_web_catalogue
+from flussdiagramme.resources import default_web_dir
 from native_test_api import render_svg
-from riverfahrplan.web_assets import prepare_web_site
+from flussdiagramme.web_assets import prepare_web_site
 from pathlib import Path
 
 def test_crossing_line_is_clipped_and_deduplicable_across_tiles(tmp_path):
@@ -60,7 +60,7 @@ def test_rebuild_removes_obsolete_tiles(tmp_path):
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js unavailable")
 def test_web_index_resolves_direct_links_without_catalogue():
-    module = Path(__file__).parents[1] / "src/riverfahrplan/resources/web/river-ids.js"
+    module = Path(__file__).parents[1] / "src/flussdiagramme/resources/web/river-ids.js"
     program = """
 const assert = require('node:assert/strict');
 const ids = require(process.argv[1]);

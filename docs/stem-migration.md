@@ -27,7 +27,7 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 python3 scripts/check-graph-reference.py \
   --check tests/fixtures/graph_reference.json \
   --backend rust --path-backend rust --stem-backend rust \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Alle drei Backend-Optionen haben den Standard `python`. Referenzen dürfen nur damit aufgezeichnet werden. `tests/test_stem_rust.py` prüft acht eingefrorene vollständige Modelle in nativen und Vergleichsläufen sowie sechs echte PBF-zu-Modell-Fälle. Dazu kommen alter Rhumekanal, Mühlengraben/Juessee, widersprüchliche Richtungen, zusätzliche Kontakte, alternative Routen, fehlende Nodes, mehrdeutige Eltern, Geometrieveto, sämtliche Fließgewässertypen, große IDs und 50 reproduzierbar variierte Elternrouten mit Gleichständen. Gesperrte Python-Referenzfunktionen belegen die native Ausführung; ungültige Anfragen und Antworten werden gezielt abgelehnt.

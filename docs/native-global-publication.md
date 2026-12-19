@@ -10,7 +10,7 @@ PYTHONPATH=src python scripts/prepare-native-river-build.py \
   --pbf-input /daten/region.osm.pbf --river-id Q701512 \
   --output /daten/build --plan /daten/plan.json \
   --areas --waterbodies --publication
-riverfahrplan-catalogue-geometry --build-rivers < /daten/plan.json
+flussdiagramme-catalogue-geometry --build-rivers < /daten/plan.json
 ```
 
 ## Datenvertrag

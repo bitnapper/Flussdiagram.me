@@ -9,7 +9,7 @@ OpenTopoMap nutzt Rasterkacheln von `https://{s}.tile.opentopomap.org/{z}/{x}/{y
 Nach dem Codeupdate genügt:
 
 ```sh
-riverfahrplan-web-assets dist-germany
+flussdiagramme-web-assets dist-germany
 ```
 
 Danach die aktualisierten Webdateien wie üblich veröffentlichen. Kein Gewässerbuild nötig. `config.js` bleibt erhalten: Die bisherige Standard-OSM-Konfiguration erhält automatisch den OpenTopoMap-Standard und den Umschalter. Ein eigener alter `tileUrl` wird weiterhin als einzelne eigene Hintergrundkarte verwendet.
@@ -18,7 +18,7 @@ Bei einer selbst gesetzten Content-Security-Policy müssen die Bildquellen `http
 
 ## Eigene Hintergrundkarten
 
-Optional kann `window.RIVERFAHRPLAN_CONFIG` in `config.js` eine Liste `baseLayers` enthalten. Diese ersetzt die Standardkarten; die erste ist aktiv. Die übrigen bestehenden Konfigurationseinstellungen beibehalten:
+Optional kann `window.FLUSSDIAGRAMME_CONFIG` in `config.js` eine Liste `baseLayers` enthalten. Diese ersetzt die Standardkarten; die erste ist aktiv. Die übrigen bestehenden Konfigurationseinstellungen beibehalten:
 
 ```js
 baseLayers: [

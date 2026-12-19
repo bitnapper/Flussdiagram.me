@@ -7,7 +7,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures
 worker, osmium, reference = fixtures.worker, fixtures.osmium, fixtures.reference
 

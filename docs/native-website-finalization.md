@@ -11,7 +11,7 @@ PYTHONPATH=src python scripts/prepare-native-river-build.py \
   --output /daten/build --plan /daten/plan.json \
   --areas --waterbodies --website \
   --site-url https://flussdiagram.me/
-riverfahrplan-catalogue-geometry --build-rivers < /daten/plan.json
+flussdiagramme-catalogue-geometry --build-rivers < /daten/plan.json
 ```
 
 `--web-assets /absolute/ressourcen` wählt einen eigenen Ressourcenbestand.

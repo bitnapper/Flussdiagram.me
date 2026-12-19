@@ -6,5 +6,5 @@ native_output=$1
 native_catchment_cache=$2
 native_catchment_jobs=$3
 shift 4
-exec python3 -m riverfahrplan.native_build_output \
+exec python3 -m flussdiagramme.native_build_output \
     "$native_output" "$native_catchment_cache" "$native_catchment_jobs" -- "$@"

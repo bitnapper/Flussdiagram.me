@@ -8,7 +8,7 @@ Python übergibt gemeinsame Laufzeit-/Regelverträge und übernimmt danach die
 Ergebnisse. Es steuert die einzelnen Modellphasen nicht mehr.
 
 Dies ist die erste Batch-Schnittstelle für die Regional-Orchestrierung.
-`riverfahrplan-regional-build` verwendet standardmäßig seinen bisherigen Ablauf;
+`flussdiagramme-regional-build` verwendet standardmäßig seinen bisherigen Ablauf;
 experimentell kann die [Website-Integration](native-regional-model-batch-site.md)
 mit `--native-model-batch-size N` und `--jobs 1` zugeschaltet werden.
 Der neue Exporter erzeugt neutrale Modelle und optional Graphen, keine Website,
@@ -21,15 +21,15 @@ noch nicht:
 
 ```bash
 cargo build --release --manifest-path rust/catalogue-geometry/Cargo.toml
-python -m riverfahrplan.native_batch \
+python -m flussdiagramme.native_batch \
   --pbf-input niedersachsen.osm.pbf \
   --river-id Q1644 --river-id Q701512 --river-id Q89992007 \
-  --rust-command ./rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command ./rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --output-dir ./native-models
 ```
 
 Nach einer erneuten Paketinstallation steht auch
-`riverfahrplan-native-model-batch` zur Verfügung. `osmium` muss im PATH liegen
+`flussdiagramme-native-model-batch` zur Verfügung. `osmium` muss im PATH liegen
 oder über `--osmium-command` angegeben werden. Mehrere `--pbf-input` werden in
 einer nativen Region importiert. Es entsteht kein vollständiger Python-OSM-Datensatz.
 Der native Katalog liefert die Identitäten synthetischer Way-Flüsse für Links;

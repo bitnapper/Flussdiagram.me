@@ -117,10 +117,10 @@ class Tests(unittest.TestCase):
                 self.request = request
                 self.state['side'] = [1, 2]
             def __getattr__(self, key): return lambda *a, **kw: None
-        module = types.ModuleType('riverfahrplan.worker_session')
+        module = types.ModuleType('flussdiagramme.worker_session')
         module.RustWorkerSession = Worker
         module.model_configuration = lambda stage: {'schema_version': 79}
-        with patch.dict('sys.modules', {'riverfahrplan.worker_session': module}):
+        with patch.dict('sys.modules', {'flussdiagramme.worker_session': module}):
             first = m.trial('worker', 'subset', 'Q1', False, 1024, 10)
             phases = []
             second = m.trial('worker', 'subset', 'Q1', True, 1024, 10, phases=phases)
@@ -159,12 +159,12 @@ class Tests(unittest.TestCase):
             self.assertEqual(events[-1], 'closed')
             return dict(reuse_routes=reuse, seconds=1., prefix_sha256='same',
                 side_sha256=str(reuse) if mismatch else 'same', final_sha256='same')
-        module = types.ModuleType('riverfahrplan.worker_session')
+        module = types.ModuleType('flussdiagramme.worker_session')
         module.RustWorkerSession = Worker
         args = types.SimpleNamespace(selection=selection, worker=worker, pbf_input=pbf,
             osmium_command='osmium', work_dir=self.root/'work', native_cache_mib=128,
             timeout=10, runs=2)
-        with patch.dict('sys.modules', {'riverfahrplan.worker_session': module}), \
+        with patch.dict('sys.modules', {'flussdiagramme.worker_session': module}), \
                 patch.object(m.shutil, 'which', return_value=str(worker)), patch.object(m, 'trial', trial):
             if mismatch or bad_counts:
                 with self.assertRaisesRegex(ValueError, 'mismatch|counts differ'):
@@ -297,7 +297,7 @@ class Tests(unittest.TestCase):
                 instances.append(self)
             def __enter__(self): return self
             def __exit__(self, *a): self.closed = True
-        module = types.ModuleType('riverfahrplan.worker_session')
+        module = types.ModuleType('flussdiagramme.worker_session')
         module.RustWorkerSession = Worker
         def trial(worker, subset, identity, *a, phases, session):
             self.assertIs(session, instances[0])
@@ -317,7 +317,7 @@ class Tests(unittest.TestCase):
         args = types.SimpleNamespace(previous=previous, worker=worker, build_report=None,
             output_dir=self.root/'repeat', native_cache_mib=128, timeout=10,
             allow_worker_change=False, repeat_in_worker=3)
-        with patch.dict('sys.modules', {'riverfahrplan.worker_session': module}), patch.object(m, 'trial', trial):
+        with patch.dict('sys.modules', {'flussdiagramme.worker_session': module}), patch.object(m, 'trial', trial):
             if failure:
                 with self.assertRaises(ValueError): m.profile(args)
             else: m.profile(args)

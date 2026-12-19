@@ -10,18 +10,18 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from riverfahrplan.native_contracts import unicode_name_contract
-from riverfahrplan.pbf_filters import REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan import svg_layout as svg
-from riverfahrplan.native_configuration import STAGES, model_configuration
+from flussdiagramme.native_contracts import unicode_name_contract
+from flussdiagramme.pbf_filters import REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme import svg_layout as svg
+from flussdiagramme.native_configuration import STAGES, model_configuration
 
 
 
 def plan(paths, river_ids, output_path, *, osmium_command='osmium', workers=2, batch_size=4,
          retained_limit_bytes=6144*1024**2, file_limit_bytes=512*1024**2,
          layout_preset='metro', vertical_scale='uniform', incremental=False, areas=False, waterbodies=False, publication=False, website=False, web_assets=None, site_url="https://flussdiagram.me/", finalize_from=None):
-    from riverfahrplan.resources import default_web_dir
-    from riverfahrplan.web_assets import _site_url
+    from flussdiagramme.resources import default_web_dir
+    from flussdiagramme.web_assets import _site_url
     publication = publication or website
     web = dict(assets_path=str(Path(web_assets or str(default_web_dir())).resolve(strict=True)), site_url=_site_url(site_url)) if website else None
     folds, spaces = unicode_name_contract()

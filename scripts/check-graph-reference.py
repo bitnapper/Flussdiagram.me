@@ -4,9 +4,9 @@ import math
 import json
 import os
 from pathlib import Path
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.native_model import native_model_result
-from riverfahrplan.cli import resolve_rust_command
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.native_model import native_model_result
+from flussdiagramme.cli import resolve_rust_command
 FIXTURES=Path(__file__).resolve().parents[1]/'tests/fixtures'
 def load_case(filename, old_canal=False):
     dataset = OsmDataset()
@@ -49,7 +49,7 @@ def differences(expected, actual, path="", field=None):
 
 
 def snapshot(dataset,river_id,include_model=True,*,rust_command=None):
-    worker=rust_command or os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND') or resolve_rust_command()
+    worker=rust_command or os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND') or resolve_rust_command()
     graph,model=native_model_result(dataset,river_id,rust_command=worker,include_graph=True)
     graph={k:graph[k] for k in ('node_order','edges','directed_votes','main_way_ids','main_edge_keys')}
     graph['edges']=sorted([{**e,'nodes':sorted(e['nodes']),'way_ids':sorted(e['way_ids'])} for e in graph['edges']],key=lambda e:e['nodes'])

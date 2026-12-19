@@ -17,7 +17,7 @@ Eine bestätigte Anschlussrelation legt die Reihenfolge der Kanalenden fest. Die
 Ein vorhandenes `river.json` enthält bereits die alte hydrologische Klassifikation. Ein reiner SVG-Neurender mit `--river-json-input` kann sie deshalb nicht reparieren. Der Kanal muss aus OSM-Rohdaten beziehungsweise dem vorhandenen PBF neu ausgewertet werden. Für eine isolierte Kontrolle kann der Regional-Build mit `--wikidata-id W202939662` und einem **separaten** Ausgabeordner aufgerufen werden; ein gefilterter Build ist kein sicherer Ersatz für den vollständigen veröffentlichten Katalog:
 
 ```sh
-riverfahrplan-regional-build \
+flussdiagramme-regional-build \
   --pbf-input var/pbf/niedersachsen-latest.osm.pbf \
   --wikidata-id W202939662 \
   --wikidata-id Q521276 \

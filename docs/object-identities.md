@@ -57,7 +57,7 @@ suite was not rerun for schema 113; the earlier full inventory is recorded below
 PYTHONPATH=src python scripts/check-object-identities.py \
   --pbf-input /tmp/niedersachsen-261015.osm.pbf \
   --osmium-command /tmp/osmium-runtime/usr/bin/osmium \
-  --rust-command /absolute/path/to/riverfahrplan-catalogue-geometry
+  --rust-command /absolute/path/to/flussdiagramme-catalogue-geometry
 ```
 
 The verifier runs three fresh builds per variant in alternating paired order.

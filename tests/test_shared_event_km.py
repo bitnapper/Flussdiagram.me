@@ -2,7 +2,7 @@
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import pytest
-from riverfahrplan.model import RiverModel, RiverEvent, MouthReceiver, RiverBranch
+from flussdiagramme.model import RiverModel, RiverEvent, MouthReceiver, RiverBranch
 from native_test_api import render_svg, SVG_LAYOUT_PRESETS
 
 def model():

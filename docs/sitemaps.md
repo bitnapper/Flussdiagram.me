@@ -75,7 +75,7 @@ Der reproduzierbare Sechslaufvergleich steht in `scripts/check-sitemaps.py`:
 PYTHONPATH=src python scripts/check-sitemaps.py \
   --pbf-input /tmp/niedersachsen-261015.osm.pbf \
   --osmium-command /tmp/osmium-runtime/usr/bin/osmium \
-  --rust-command /path/to/riverfahrplan-catalogue-geometry
+  --rust-command /path/to/flussdiagramme-catalogue-geometry
 ```
 
 Er schaltet ausschließlich diesen Schreiber um. Drei frische Builds pro Modus

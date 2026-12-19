@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 import subprocess
 import pytest
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.structural_qa_rust import decode as decode_structural_qa
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.structural_qa_rust import decode as decode_structural_qa
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_native_regional_driver import data
 

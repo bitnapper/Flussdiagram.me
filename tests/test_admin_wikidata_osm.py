@@ -2,7 +2,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from riverfahrplan import admin_wikidata_osm as export
+from flussdiagramme import admin_wikidata_osm as export
 
 
 def create(property_id, osm_id):

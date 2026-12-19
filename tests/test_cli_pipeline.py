@@ -3,8 +3,8 @@ from pathlib import Path
 import subprocess
 import sys
 import pytest
-from riverfahrplan.cache import JsonCache
-from riverfahrplan.cli import (
+from flussdiagramme.cache import JsonCache
+from flussdiagramme.cli import (
     default_cache_dir,
     default_svg_output,
     main,
@@ -12,9 +12,9 @@ from riverfahrplan.cli import (
 )
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.overpass import DEFAULT_ENDPOINTS
-from riverfahrplan.query_loader import QueryLoader
-from riverfahrplan.resources import default_query_dir
+from flussdiagramme.overpass import DEFAULT_ENDPOINTS
+from flussdiagramme.query_loader import QueryLoader
+from flussdiagramme.resources import default_query_dir
 from native_test_api import render_svg
 FIXTURE = Path(__file__).parent / "fixtures" / "simple_river.json"
 QUERY_DIR = default_query_dir()
@@ -51,10 +51,10 @@ def test_render_test_series_script_is_valid_and_has_ten_cases():
     assert "rehberger-graben|Q2138905|Rehberger Graben" in case_lines
     assert "sieberstollen|Q19921168|Sieberstollen" in case_lines
     assert "gruenhirscher-stollen|Q21707224|Grünhirscher Stollen" in case_lines
-    assert 'runner=(uv run --project "$repo_root" riverfahrplan)' in script
-    assert '"$repo_root/.venv/bin/riverfahrplan"' in script
-    assert 'runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)' in script
-    assert script.index("command -v uv") < script.index("command -v riverfahrplan")
+    assert 'runner=(uv run --project "$repo_root" flussdiagramme)' in script
+    assert '"$repo_root/.venv/bin/flussdiagramme"' in script
+    assert 'runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" flussdiagramme)' in script
+    assert script.index("command -v uv") < script.index("command -v flussdiagramme")
     assert '--river-json-output "$case_dir/river.json"' in script
     assert '--osm-output "$case_dir/osm.json"' in script
     assert '--geojson-output "$case_dir/$wikidata_id.geojson"' in script
@@ -83,7 +83,7 @@ def test_wheel_smoke_script_checks_installed_resources():
     assert "default_query_dir" in script
     assert "default_web_dir" in script
     assert "copy_web_assets" in script
-    assert 'distribution("osm-river-fahrplan").entry_points' in script
+    assert 'distribution("flussdiagramme").entry_points' in script
     assert 'entry.group == "console_scripts"' in script
     assert 'app.css?v={versions["app.css"]}' in script
     assert "module_path.is_relative_to(repository)" in script
@@ -212,11 +212,11 @@ def test_default_svg_names_use_wikidata_id_and_render_mode():
 
 def test_cli_uses_model_wikidata_id_for_default_svg_name(tmp_path, monkeypatch, worker):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', 'QTEST', '--osm-input', str(FIXTURE), '--quiet'])
+    monkeypatch.setattr(sys, 'argv', ['flussdiagramme', 'QTEST', '--osm-input', str(FIXTURE), '--quiet'])
     assert main() == 0
     assert (tmp_path / 'QTEST.svg').exists()
     assert (tmp_path / 'river.json').exists()
-    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--river-json-input', 'river.json', '--embedded', '--quiet'])
+    monkeypatch.setattr(sys, 'argv', ['flussdiagramme', '--river-json-input', 'river.json', '--embedded', '--quiet'])
     assert main() == 0
     embedded = tmp_path / 'QTEST-embedded.svg'
     assert embedded.exists()

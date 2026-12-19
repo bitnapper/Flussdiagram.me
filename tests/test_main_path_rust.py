@@ -9,7 +9,7 @@ import networkx as nx
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
+from flussdiagramme.pbf import REGIONAL_FILTER_EXPRESSIONS, load_pbf_dataset
 SPEC = importlib.util.spec_from_file_location("path_graph_fixtures", Path(__file__).with_name("test_graph_rust.py"))
 fixtures = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fixtures)

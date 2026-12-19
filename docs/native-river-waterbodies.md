@@ -9,7 +9,7 @@ behalten ihre bisherigen Dateien.
 PYTHONPATH=src python scripts/prepare-native-river-build.py \
   --pbf-input region.osm.pbf --river-id Q701512 \
   --output /absolute/output --plan /absolute/plan.json --areas --waterbodies
-riverfahrplan-catalogue-geometry --build-rivers < /absolute/plan.json
+flussdiagramme-catalogue-geometry --build-rivers < /absolute/plan.json
 ```
 
 ## Daten und Ausgabe

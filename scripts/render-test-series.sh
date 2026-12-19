@@ -50,25 +50,25 @@ done
 
 if command -v uv >/dev/null 2>&1; then
     # Always use the checked-out project. A global installation may be older.
-    runner=(uv run --project "$repo_root" riverfahrplan)
-    manifest_runner=(uv run --project "$repo_root" riverfahrplan-manifest)
-    catalogue_runner=(uv run --project "$repo_root" riverfahrplan-catalogue)
-    web_runner=(uv run --project "$repo_root" riverfahrplan-web-assets)
-elif [[ -x "$repo_root/.venv/bin/riverfahrplan" ]]; then
+    runner=(uv run --project "$repo_root" flussdiagramme)
+    manifest_runner=(uv run --project "$repo_root" flussdiagramme-manifest)
+    catalogue_runner=(uv run --project "$repo_root" flussdiagramme-catalogue)
+    web_runner=(uv run --project "$repo_root" flussdiagramme-web-assets)
+elif [[ -x "$repo_root/.venv/bin/flussdiagramme" ]]; then
     # A conventional local virtual environment works without uv or a global install.
-    runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/riverfahrplan")
-    manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.manifest)
-    catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.catalogue_cli)
-    web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.web_assets)
-elif command -v riverfahrplan >/dev/null 2>&1; then
+    runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/flussdiagramme")
+    manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m flussdiagramme.manifest)
+    catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m flussdiagramme.catalogue_cli)
+    web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m flussdiagramme.web_assets)
+elif command -v flussdiagramme >/dev/null 2>&1; then
     # The installed command supplies Python and dependencies; PYTHONPATH still
     # ensures that imports come from this checkout.
-    runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan)
-    manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.manifest)
-    catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.catalogue_cli)
-    web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.web_assets)
+    runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" flussdiagramme)
+    manifest_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m flussdiagramme.manifest)
+    catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m flussdiagramme.catalogue_cli)
+    web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m flussdiagramme.web_assets)
 else
-    echo "Fehler: Weder uv noch riverfahrplan wurde gefunden." >&2
+    echo "Fehler: Weder uv noch flussdiagramme wurde gefunden." >&2
     exit 127
 fi
 

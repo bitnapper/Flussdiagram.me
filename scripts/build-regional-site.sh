@@ -30,15 +30,15 @@ if [[ ! -f "$output_dir/manifest.json" ]]; then
   exit 1
 fi
 
-if [[ -x "$repo_root/.venv/bin/riverfahrplan-catalogue" ]]; then
-  catalogue_runner=("$repo_root/.venv/bin/riverfahrplan-catalogue")
-  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m riverfahrplan.web_assets)
-elif command -v riverfahrplan-catalogue >/dev/null 2>&1; then
-  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" riverfahrplan-catalogue)
-  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m riverfahrplan.web_assets)
+if [[ -x "$repo_root/.venv/bin/flussdiagramme-catalogue" ]]; then
+  catalogue_runner=("$repo_root/.venv/bin/flussdiagramme-catalogue")
+  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" "$repo_root/.venv/bin/python" -m flussdiagramme.web_assets)
+elif command -v flussdiagramme-catalogue >/dev/null 2>&1; then
+  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" flussdiagramme-catalogue)
+  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m flussdiagramme.web_assets)
 else
-  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.catalogue_cli)
-  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m riverfahrplan.web_assets)
+  catalogue_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m flussdiagramme.catalogue_cli)
+  web_runner=(env "PYTHONPATH=$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" python -m flussdiagramme.web_assets)
 fi
 
 "${catalogue_runner[@]}" \

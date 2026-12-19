@@ -15,11 +15,11 @@ für Flussmodelle und gezielte Adapterabfragen erhalten.
 Die bestehenden CLI-Optionen reichen aus:
 
 ```sh
-PYTHONPATH=src python -c 'from riverfahrplan.regional import main; raise SystemExit(main())' \
+PYTHONPATH=src python -c 'from flussdiagramme.regional import main; raise SystemExit(main())' \
   --pbf-input niedersachsen.osm.pbf --output dist-native \
   --model-backend native --regional-backend native --jobs 1 \
   --native-cache-mib 6144 \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 ## Datensatzbesitz und Übergaben

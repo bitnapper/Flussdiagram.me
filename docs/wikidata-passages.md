@@ -4,7 +4,7 @@ Der Export prüft gespeicherte Flussmodelle auf fehlende Aussagen zu
 [See im Flusslauf (P469)](https://www.wikidata.org/wiki/Property:P469).
 
 ```sh
-python3 -m riverfahrplan.wikidata_passages dist-dach/site/rivers/Q701512/river.json \
+python3 -m flussdiagramme.wikidata_passages dist-dach/site/rivers/Q701512/river.json \
   --review-json oker-p469-review.json --quickstatements oker-p469.qs
 ```
 

@@ -3,9 +3,9 @@ from copy import deepcopy
 from dataclasses import asdict
 import math
 import pytest
-from riverfahrplan import river_render_plan_rust as planning
+from flussdiagramme import river_render_plan_rust as planning
 import native_test_api as svg
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker
 from test_retained_model_svg import native_model_fixture, request_for
 from test_retained_model_geojson import retained

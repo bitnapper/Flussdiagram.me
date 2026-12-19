@@ -3,7 +3,7 @@ from copy import deepcopy
 import math
 import xml.etree.ElementTree as ET
 import pytest
-from riverfahrplan.model import MouthReceiver, RiverEvent, RiverModel
+from flussdiagramme.model import MouthReceiver, RiverEvent, RiverModel
 from native_test_api import SVG_LAYOUT_PRESETS, _build_render_plan, render_svg
 
 def donor_model(direction="right", name="Radau"):

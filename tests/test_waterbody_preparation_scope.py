@@ -2,9 +2,9 @@
 from copy import deepcopy
 import json
 import pytest
-from riverfahrplan import connected_waterbodies as water
-from riverfahrplan import connected_waterbodies_rust as native
-from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
+from flussdiagramme import connected_waterbodies as water
+from flussdiagramme import connected_waterbodies_rust as native
+from flussdiagramme.osm import OsmNode, OsmWay, OsmRelation
 from test_connected_waterbodies_rust import CASES, data, worker
 
 def add_unrelated_objects(dataset):

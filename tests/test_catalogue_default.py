@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 import pytest
-from riverfahrplan import catalogue_cli, cli, catalogue_rust
+from flussdiagramme import catalogue_cli, cli, catalogue_rust
 
 def test_missing_worker_before_files_and_with_correct_hint(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, 'project_root', lambda: tmp_path)

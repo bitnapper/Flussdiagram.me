@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset, OsmRelation, OsmWay
+from flussdiagramme.osm import OsmDataset, OsmRelation, OsmWay
 from native_test_api import render_svg
 
 def dataset(mouth=(0, 0), water_tags=None):

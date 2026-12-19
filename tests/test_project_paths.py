@@ -5,9 +5,9 @@ import subprocess
 
 import pytest
 
-from riverfahrplan.admin_config import ConfigEditor
-from riverfahrplan.project_paths import default_config_path
-from riverfahrplan.wikidata_export_paths import export_site
+from flussdiagramme.admin_config import ConfigEditor
+from flussdiagramme.project_paths import default_config_path
+from flussdiagramme.wikidata_export_paths import export_site
 
 ROOT = Path(__file__).parents[1]
 
@@ -15,7 +15,7 @@ ROOT = Path(__file__).parents[1]
 @pytest.mark.parametrize('legacy,preferred', [(False, False), (True, False), (False, True), (True, True)])
 def test_config_selection_agrees_for_shell_python_and_exports(tmp_path, monkeypatch, legacy, preferred):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv('RIVERFAHRPLAN_CONFIG', raising=False)
+    monkeypatch.delenv('FLUSSDIAGRAMME_CONFIG', raising=False)
     monkeypatch.delenv('BUILD_OUTPUT', raising=False)
     if legacy:
         (tmp_path / 'build.local.conf').write_text('BUILD_OUTPUT=old-output\n')
@@ -30,7 +30,7 @@ def test_config_selection_agrees_for_shell_python_and_exports(tmp_path, monkeypa
     assert Path(result.stdout) == expected
     make = subprocess.run(['make', '-n', '-f', str(ROOT / 'Makefile'), 'build'],
                           capture_output=True, text=True, check=True)
-    assert f'RIVERFAHRPLAN_CONFIG="{expected.relative_to(tmp_path)}"' in make.stdout
+    assert f'FLUSSDIAGRAMME_CONFIG="{expected.relative_to(tmp_path)}"' in make.stdout
     assert export_site() == tmp_path / ('new-output' if preferred else 'dist-germany')
 
 
@@ -49,5 +49,5 @@ def test_explicit_export_config_still_wins(tmp_path, monkeypatch):
     (tmp_path / 'config/build.local.conf').write_text('BUILD_OUTPUT=default\n')
     explicit = tmp_path / 'custom.conf'
     explicit.write_text('BUILD_OUTPUT=explicit\n')
-    monkeypatch.setenv('RIVERFAHRPLAN_CONFIG', str(explicit))
+    monkeypatch.setenv('FLUSSDIAGRAMME_CONFIG', str(explicit))
     assert export_site() == tmp_path / 'explicit'

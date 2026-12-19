@@ -310,7 +310,7 @@ pub(super) fn publish(
     let phase = memory::Phase::start("catalogue");
     let mut catalogue = crate::raw::retained_catalogue(
         &store.datasets["region"].0,
-        json!({"name":"osm-river-fahrplan","version":env!("CARGO_PKG_VERSION")}),
+        json!({"name":"flussdiagramme","version":env!("CARGO_PKG_VERSION")}),
     )?["catalogue"]
         .take();
     if let Some(bbox) = r

@@ -5,7 +5,7 @@ import networkx as nx
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.model import (
+from flussdiagramme.model import (
     MouthReceiver,
     RiverBranch,
     RiverEvent,

@@ -9,9 +9,9 @@ import sys
 
 import pytest
 
-from riverfahrplan import admin_rebuild as rebuild
-from riverfahrplan.admin_jobs import JobManager
-from riverfahrplan.admin_reports import AdminProject
+from flussdiagramme import admin_rebuild as rebuild
+from flussdiagramme.admin_jobs import JobManager
+from flussdiagramme.admin_reports import AdminProject
 
 
 def write(path, value):
@@ -105,12 +105,12 @@ def preview(tmp_path, build):
 
 @pytest.fixture
 def reference_generators(monkeypatch):
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if not worker: pytest.skip('Rust worker required')
     # Keep filesystem transaction tests on the real native generators.
-    import riverfahrplan.catalogue_tiles as tiles
-    import riverfahrplan.web_assets as web
-    import riverfahrplan.connected_waterbodies as bodies
+    import flussdiagramme.catalogue_tiles as tiles
+    import flussdiagramme.web_assets as web
+    import flussdiagramme.connected_waterbodies as bodies
     for module, name in ((tiles, 'write_web_catalogue'), (web, 'build_object_index'), (web, 'build_seo_files'),
                          (bodies, 'write_waterbody_diagram')):
         original = getattr(module, name)
@@ -264,14 +264,14 @@ def test_job_validation_requires_successful_rebuild(build, tmp_path):
     finally: manager.close()
 
 
-@pytest.mark.skipif(not os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND') or not shutil.which('osmium'),
+@pytest.mark.skipif(not os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND') or not shutil.which('osmium'),
                     reason='installed native worker and osmium-tool required')
 def test_real_pbf_rebuild_and_publish_keeps_second_river(tmp_path):
     """Run on the existing Rust CI matrix, with a real PBF and native serializers."""
     import runpy
     import subprocess
-    from riverfahrplan.resources import default_web_dir
-    worker = Path(os.environ['RIVERFAHRPLAN_TEST_RUST_COMMAND']).resolve()
+    from flussdiagramme.resources import default_web_dir
+    worker = Path(os.environ['FLUSSDIAGRAMME_TEST_RUST_COMMAND']).resolve()
     runtime = tmp_path / 'runtime.json'
     create = runpy.run_path(str(Path(__file__).parents[1] / 'scripts/create-native-runtime-config.py'))['create']
     create(runtime)
@@ -333,7 +333,7 @@ def test_publish_job_marks_preview_as_applied(build, tmp_path, monkeypatch):
 
 
 def test_console_recovers_missing_site_before_loading_project(build, tmp_path, monkeypatch):
-    from riverfahrplan import admin_console
+    from flussdiagramme import admin_console
     stage = tmp_path / '.dist-admin-stage-dead'; (stage / 'old').mkdir(parents=True)
     targets = ['site', 'rivers/Q1', 'build-report.json', '.native-noop-state.json']
     write(rebuild.journal_path(build), dict(root=str(build), stage=str(stage), identity='Q1',

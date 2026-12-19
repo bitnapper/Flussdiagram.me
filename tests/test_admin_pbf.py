@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from riverfahrplan.admin_config import ConfigEditor
-from riverfahrplan.admin_jobs import JobManager, pbf_update_lock
+from flussdiagramme.admin_config import ConfigEditor
+from flussdiagramme.admin_jobs import JobManager, pbf_update_lock
 from test_admin_console import project, wait_for
 
 
@@ -17,10 +17,10 @@ def updates(project, tmp_path):
     (root / 'scripts/project-config.sh').write_text('# fixture\n')
     (root / 'scripts/update-pbf.sh').write_text('''#!/bin/sh
 set -eu
-. "$RIVERFAHRPLAN_CONFIG"
+. "$FLUSSDIAGRAMME_CONFIG"
 printf '%s\\n' "$@"
 printf 'regions=%s\\n' "$PBF_REGIONS"
-printf 'config=%s\\n' "$RIVERFAHRPLAN_CONFIG"
+printf 'config=%s\\n' "$FLUSSDIAGRAMME_CONFIG"
 ''')
     path = root / 'build.local.conf'
     path.write_text("PBF_REGIONS='europe/dach europe/france'\n")

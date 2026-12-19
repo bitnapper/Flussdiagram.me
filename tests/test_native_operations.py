@@ -16,7 +16,7 @@ def project(tmp_path):
     root = tmp_path/'project'; root.mkdir()
     for relative in ['scripts/build.sh', 'scripts/upload.sh', 'scripts/project-config.sh', 'scripts/notify-job.sh',
                      'scripts/native-build-with-catchments.sh', 'scripts/create-native-runtime-config.py',
-                     'src/riverfahrplan/console_progress.py']:
+                     'src/flussdiagramme/console_progress.py']:
         target = root/relative; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(ROOT/relative, target)
     commands = root/'commands'; commands.mkdir(); log = root/'calls.jsonl'
     program = '''#!/usr/bin/env python3
@@ -24,7 +24,7 @@ import json,os,sys
 from pathlib import Path
 name=Path(sys.argv[0]).name;args=sys.argv[1:]
 with Path(os.environ['CALL_LOG']).open('a') as f:f.write(json.dumps([name,args])+'\\n')
-if name=='riverfahrplan-regional-build':
+if name=='flussdiagramme-regional-build':
  output=None
  for i,arg in enumerate(args):
   if arg=='--output':output=args[i+1]
@@ -33,17 +33,17 @@ if name=='riverfahrplan-regional-build':
  if os.environ.get('MOCK_BUILD_FAIL'):raise SystemExit(7)
  (out/'build-report.json').write_text(json.dumps({'summary':{'rendered_rivers':3,'failed_rivers':0,'requested_rivers':3},'cache':{'reused':2}}))
  (out/'site').mkdir(exist_ok=True)
- summary=os.environ.get('RIVERFAHRPLAN_BUILD_SUMMARY')
+ summary=os.environ.get('FLUSSDIAGRAMME_BUILD_SUMMARY')
  if summary:Path(summary).write_text('Build-Abschluss:\\n')
-if name=='riverfahrplan-catchments' and os.environ.get('MOCK_CATCHMENT_FAIL'):raise SystemExit(9)
+if name=='flussdiagramme-catchments' and os.environ.get('MOCK_CATCHMENT_FAIL'):raise SystemExit(9)
 '''
-    for name in ['riverfahrplan-regional-build', 'riverfahrplan-catchments', 'apprise', 'rsync']:
+    for name in ['flussdiagramme-regional-build', 'flussdiagramme-catchments', 'apprise', 'rsync']:
         path = commands/name; path.write_text(program); path.chmod(0o755)
     worker = root/'worker'; worker.write_text('#!/bin/sh\nexit 0\n'); worker.chmod(0o755)
     runtime = root/'runtime.json'; runtime.write_text('{}')
     config = root/'test.conf'; config.write_text("BUILD_OUTPUT='dist-test'\nBUILD_JOBS=auto\n")
     source = root/'input.pbf'; source.write_bytes(b'fixture')
-    env = {**os.environ, 'RIVERFAHRPLAN_CONFIG': str(config), 'PATH': str(commands)+os.pathsep+os.environ['PATH'], 'CALL_LOG': str(log)}
+    env = {**os.environ, 'FLUSSDIAGRAMME_CONFIG': str(config), 'PATH': str(commands)+os.pathsep+os.environ['PATH'], 'CALL_LOG': str(log)}
     return root, config, source, env, log
 
 
@@ -73,10 +73,10 @@ def test_native_operational_build_routes_correctly(project, incremental, catchme
                              *(['--incremental'] if incremental else [])], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     assert (output/'old').exists() == incremental and review.read_text() == 'preserve'
-    invocations = calls(project); name, args = next(c for c in invocations if c[0] == 'riverfahrplan-regional-build')
+    invocations = calls(project); name, args = next(c for c in invocations if c[0] == 'flussdiagramme-regional-build')
     assert args[args.index('--build-engine')+1] == 'rust' and '--catchments' not in args
     assert args[args.index('--rust-command')+1] == str(root/'worker')
-    helper = [a for n,a in invocations if n == 'riverfahrplan-catchments']
+    helper = [a for n,a in invocations if n == 'flussdiagramme-catchments']
     assert bool(helper) == (catchments == 'nlwkn')
     if helper: assert helper[0][helper[0].index('--output')+1] == 'dist-override/site'
     notification = next(a for n,a in invocations if n == 'apprise')
@@ -110,7 +110,7 @@ def test_bad_native_configuration_preserves_existing_output(project, failure):
 @pytest.mark.parametrize('explicit_runtime', [False, True])
 def test_missing_native_runtime_is_created_once(project, explicit_runtime):
     root, config, source, env, _ = project
-    worker = root/'rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry'
+    worker = root/'rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry'
     worker.parent.mkdir(parents=True)
     shutil.copy2(root/'worker', worker)
     (root/'config').mkdir()
@@ -126,7 +126,7 @@ def test_missing_native_runtime_is_created_once(project, explicit_runtime):
     first = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
     assert first.returncode == 0, first.stderr
     assert json.loads((root/runtime).read_text()) == {'schema_version': 1}
-    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
+    args = next(a for n, a in calls(project) if n == 'flussdiagramme-regional-build')
     assert root/args[args.index('--rust-command')+1] == worker
     assert args[args.index('--runtime-config')+1] == runtime
 
@@ -143,7 +143,7 @@ def test_native_stage_errors_propagate(project, failure):
     result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == (7 if failure == 'build' else 9)
     invocations = calls(project)
-    assert bool([c for c in invocations if c[0] == 'riverfahrplan-catchments']) == (failure != 'build')
+    assert bool([c for c in invocations if c[0] == 'flussdiagramme-catchments']) == (failure != 'build')
     assert 'Build fehlgeschlagen' in ' '.join(next(a for n,a in invocations if n == 'apprise'))
 
 
@@ -177,7 +177,7 @@ def test_cli_engine_override_is_honored(project):
     result = subprocess.run(['sh','scripts/build.sh','--build-engine=rust','--rust-command',str(root/'worker'),
         '--runtime-config='+str(root/'runtime.json'),'--pbf-input',str(source),'--jobs=2'], cwd=root, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    args = next(a for n,a in calls(project) if n == 'riverfahrplan-regional-build')
+    args = next(a for n,a in calls(project) if n == 'flussdiagramme-regional-build')
     assert '--build-engine=rust' in args and '--jobs=2' in args and '--catchments' not in args
 
 
@@ -190,7 +190,7 @@ def test_default_rust_jobs_and_memory_are_automatic(project):
     result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source)], cwd=root,
                             env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
+    args = next(a for n, a in calls(project) if n == 'flussdiagramme-regional-build')
     assert args[args.index('--jobs')+1] == 'auto'
     assert args[args.index('--native-cache-mib')+1] == 'auto'
 
@@ -216,7 +216,7 @@ def test_memory_config_and_cli_override(project, override):
     result = subprocess.run(['sh', 'scripts/build.sh', '--pbf-input', str(source), *override], cwd=root,
                             env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    args = next(a for n, a in calls(project) if n == 'riverfahrplan-regional-build')
+    args = next(a for n, a in calls(project) if n == 'flussdiagramme-regional-build')
     # The wrapper's first explicit value already reflects the effective override.
     assert args[args.index('--native-cache-mib')+1] == ('8192' if override else '16384')
 
@@ -279,7 +279,7 @@ from pathlib import Path
 with Path(os.environ['CALL_LOG']).open('a') as out:
     out.write(json.dumps([Path(sys.argv[0]).name, sys.argv[1:]])+'\\n')
 """
-    for name in ('python', 'riverfahrplan-catalogue'):
+    for name in ('python', 'flussdiagramme-catalogue'):
         path = binaries/name; path.write_text(program); path.chmod(0o755)
     selected = public if layout == 'native_site' else build
     result = subprocess.run(['bash', 'scripts/build-regional-site.sh', str(source), str(selected)],

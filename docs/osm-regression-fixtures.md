@@ -31,6 +31,6 @@ letzten Abschnitt innerhalb des Beckens, solange der betroffene Way als
 das Verhalten bei fehlender Mündungsrolle oder fehlendem `destination`.
 
 ```sh
-RIVERFAHRPLAN_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry" \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND="$PWD/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry" \
   python -m pytest -q tests/test_kleine_holtemme_mouth.py
 ```

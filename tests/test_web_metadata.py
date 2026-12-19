@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from riverfahrplan.resources import default_web_dir
+from flussdiagramme.resources import default_web_dir
 
 
 METADATA_JS = default_web_dir() / "metadata.js"
@@ -229,7 +229,7 @@ def test_metadata_helpers_compare_names_conservatively():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         const languages = api.preferredLanguages(["de-DE", "pl"], "de");
         const osm = api.osmNames([{{
           object_type: "relation",
@@ -261,7 +261,7 @@ def test_metadata_helpers_keep_osm_waterbody_id_provenance_and_compare_sources()
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         const records = [
           {{ object_type: "relation", osm_id: 1, roles: ["main"],
              tags: {{ "ref:fgkz": "0042; 0171" }} }},
@@ -312,7 +312,7 @@ def test_metadata_client_caches_inflight_requests_and_allows_retry():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         let calls = 0;
         let fail = true;
         const fetchImpl = async () => {{
@@ -375,7 +375,7 @@ def test_metadata_client_normalises_length_source_and_mouth():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         let calls = 0;
         let relatedProps = null;
         const fetchImpl = async (url) => {{
@@ -546,7 +546,7 @@ def test_commons_client_loads_attribution_and_caches_requests():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         let calls = 0;
         let request = null;
         const fetchImpl = async (url, options) => {{
@@ -650,7 +650,7 @@ def test_commons_client_batches_candidates_and_prefers_landscape():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         let calls = 0;
         const fetchImpl = async (url) => {{
           calls += 1;
@@ -731,7 +731,7 @@ def test_metadata_normalises_and_compares_waterway_counts():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         const statement = (qid) => ({{
           rank: "normal",
           mainsnak: {{
@@ -810,7 +810,7 @@ const context = {
   elements,
   document: {createElement: tag => new Element(tag), createTextNode: value => value},
   state: {manifest: {rivers: []}},
-  metadataApi: globalThis.RIVERFAHRPLAN_METADATA,
+  metadataApi: globalThis.FLUSSDIAGRAMME_METADATA,
   addMetadataRow: (list, label, value) => list.append([label, value]),
   sourceDescription: () => '',
   renderRiverElevations: () => {},
@@ -899,7 +899,7 @@ def test_metadata_compares_p131_only_with_linked_osm_areas():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         const areas = [
           {{ category: "administrative", wikidata_id: "Q10" }},
           {{ category: "administrative", wikidata_id: "Q12" }},
@@ -956,7 +956,7 @@ def test_metadata_client_resolves_p131_labels():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         const statement = (qid) => ({{
           rank: "normal",
           mainsnak: {{
@@ -1015,7 +1015,7 @@ def test_metadata_normalises_area_and_volume_units():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         const quantity = (amount, unit) => ({{
           rank: "normal",
           mainsnak: {{
@@ -1080,7 +1080,7 @@ def test_metadata_normalises_and_compares_tributary_orientation():
     result = _run_node(
         f"""
         require({module});
-        const api = globalThis.RIVERFAHRPLAN_METADATA;
+        const api = globalThis.FLUSSDIAGRAMME_METADATA;
         const statement = (qid) => ({{
           rank: "normal",
           mainsnak: {{
@@ -1163,7 +1163,7 @@ def test_metadata_normalises_and_compares_tributary_orientation():
 def test_winter_image_claims_and_hemisphere_selection():
     result = _run_node(f'''
 require({json.dumps(str(METADATA_JS))});
-const api=globalThis.RIVERFAHRPLAN_METADATA;
+const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const claim=(filename)=>({{rank:'normal',mainsnak:{{snaktype:'value',datavalue:{{value:filename}}}}}});
 const data=api.normaliseEntity({{entities:{{Q1:{{id:'Q1',claims:{{P18:[claim('Normal.jpg')],P5252:[claim('Winter.jpg')]}}}}}}}}, 'Q1', ['de']);
 const facts=data.facts;
@@ -1189,7 +1189,7 @@ console.log(JSON.stringify({{
 def test_waterbody_web_index_has_detail_json_and_no_svg():
     result=_run_node(f'''
 require({json.dumps(str(RIVER_IDS_JS))});
-const api=globalThis.RIVERFAHRPLAN_RIVER_IDS;
+const api=globalThis.FLUSSDIAGRAMME_RIVER_IDS;
 console.log(JSON.stringify(api.entriesFromWebIndex({{rivers:[['Q2','See',[],[20],[],'waterbodies/Q2','waterbody']]}})[0]));
 ''')
     assert result['entity_kind']=='waterbody'
@@ -1255,7 +1255,7 @@ def test_waterbody_properties_preserve_dates_units_and_relation_precedence():
     module=json.dumps(str(METADATA_JS))
     result=_run_node(f'''
 require({module});
-const api=globalThis.RIVERFAHRPLAN_METADATA;
+const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const claim=(value,rank='normal')=>({{rank,mainsnak:{{snaktype:'value',datavalue:{{value}}}}}});
 const date=(time,precision)=>claim({{time,precision,calendarmodel:'http://www.wikidata.org/entity/Q1985727'}});
 const quantity=(amount,unit)=>claim({{amount,unit:'http://www.wikidata.org/entity/'+unit}});
@@ -1292,7 +1292,7 @@ console.log(JSON.stringify({{facts:{{service:data.facts.serviceDates,inception:d
 def test_waterbody_ignores_deprecated_relation_and_capacity_is_not_volume():
     module=json.dumps(str(METADATA_JS))
     result=_run_node(f'''
-require({module});const api=globalThis.RIVERFAHRPLAN_METADATA;
+require({module});const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const claim=(value,rank='normal')=>({{rank,mainsnak:{{snaktype:'value',datavalue:{{value}}}}}});
 const facts=api.normaliseEntity({{entities:{{Q1:{{claims:{{P402:[claim('10','deprecated')],P10689:[claim('20'),claim('invalid')],
  P2234:[claim({{amount:'+100',unit:'http://www.wikidata.org/entity/Q25517'}})]}}}}}}}},'Q1',['de']).facts;
@@ -1314,7 +1314,7 @@ console.log(JSON.stringify({{relation:api.osmRelationFactRow([],facts),ways:fact
 def test_waterbody_related_operator_and_heritage_labels_are_resolved():
     module=json.dumps(str(METADATA_JS))
     result=_run_node(f'''
-require({module});const api=globalThis.RIVERFAHRPLAN_METADATA;
+require({module});const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const claim=(id)=>({{mainsnak:{{datavalue:{{value:{{id}}}}}}}});
 const calls=[];
 const client=api.createClient({{endpoint:'https://www.wikidata.org/w/api.php',languages:['de'],fetchImpl:async url=>{{calls.push(String(url));
@@ -1349,7 +1349,7 @@ class Node {
 }
 const document={createElement:t=>new Node(t),createTextNode:t=>new Node('#text',t),createDocumentFragment:()=>new Node('#fragment')};
 const link=(url,label)=>{const node=new Node('a',label);node.attributes.href=url;return node;};
-const sandbox={document,metadataApi:globalThis.RIVERFAHRPLAN_METADATA,
+const sandbox={document,metadataApi:globalThis.FLUSSDIAGRAMME_METADATA,
  osmRiverNameObjects:r=>r.metadata.osm_objects,
  externalLink:link,wikidataLink:(id,label)=>link('https://www.wikidata.org/wiki/'+id,label),
  osmObjectLink:r=>link('https://www.openstreetmap.org/'+r.object_type+'/'+r.osm_id,String(r.osm_id)),
@@ -1383,7 +1383,7 @@ console.log(JSON.stringify({rows:body.children.map(r=>r.textContent),links}));
 def test_waterbody_unknown_units_calendar_and_invalid_preferred_osm_id_remain_reviewable():
     module=json.dumps(str(METADATA_JS))
     result=_run_node(f'''
-require({module});const api=globalThis.RIVERFAHRPLAN_METADATA;
+require({module});const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const c=(value,rank='normal')=>({{rank,mainsnak:{{datavalue:{{value}}}}}});
 const facts=api.normaliseEntity({{entities:{{Q1:{{claims:{{
  P402:[c('invalid','preferred'),c('10')],P10689:[c('20')],
@@ -1403,7 +1403,7 @@ console.log(JSON.stringify({{date:rows[0],elevation:rows[2],relations:facts.osmR
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_additional_water_measurements_and_perimeter_comparison():
     result = _run_node('''
-require(__MODULE__);const api=globalThis.RIVERFAHRPLAN_METADATA;
+require(__MODULE__);const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const quantity=(amount,unit)=>({mainsnak:{datavalue:{value:{amount,unit:'http://www.wikidata.org/entity/'+unit}}}});
 const data=api.normaliseEntity({entities:{Q1:{claims:{P1183:[{mainsnak:{datavalue:{value:'482'}}}],
  P3020:[quantity('+3','Q5151')],P4511:[quantity('+20','Q11573')],P2547:[quantity('+2','Q828224')],P2053:[quantity('+5','Q712226')]}}}},'Q1',['de']);
@@ -1424,7 +1424,7 @@ def test_measurements_are_added_to_water_data_without_duplicates():
 const fs=require('node:fs'),vm=require('node:vm');const app=fs.readFileSync(__APP__,'utf8');
 const start=app.indexOf('  function renderWikidataMeasurements('),end=app.indexOf('\n  function ',start+10);
 const target={children:[],querySelectorAll(){return this.children.filter(n=>n.marked)}};
-require(__MODULE__);const ctx={metadataApi:globalThis.RIVERFAHRPLAN_METADATA,elements:{riverMetadata:target},document:{createTextNode:text=>text},formatNumber:n=>String(n),roundUpTwo:n=>Math.ceil(n*100)/100,formatWaterArea:n=>n+' m²',formatArea:e=>e.squareMetres+' m²',formatVolume:e=>e.cubicMetres+' m³',metadataValueList:(values,format)=>values.map(format).join(';'),
+require(__MODULE__);const ctx={metadataApi:globalThis.FLUSSDIAGRAMME_METADATA,elements:{riverMetadata:target},document:{createTextNode:text=>text},formatNumber:n=>String(n),roundUpTwo:n=>Math.ceil(n*100)/100,formatWaterArea:n=>n+' m²',formatArea:e=>e.squareMetres+' m²',formatVolume:e=>e.cubicMetres+' m³',metadataValueList:(values,format)=>values.map(format).join(';'),
 addMetadataRow:(node,label,value)=>{for(const text of [label,value]){const child={text,marked:false,classList:{add(){child.marked=true}},remove(){node.children=node.children.filter(n=>n!==child)}};node.children.push(child)}}};
 vm.createContext(ctx);vm.runInContext(app.slice(start,end),ctx);
 const facts={lengths:[{kilometres:2}],residenceTimes:[{amount:3,unitQid:'Q5151'}],depths:[{amount:8,unitQid:'QUNKNOWN',metres:null}],areas:[{squareMetres:10}],volumes:[{cubicMetres:20}]};
@@ -1446,7 +1446,7 @@ console.log(JSON.stringify(target.children.map(n=>n.text)));
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_measurement_precision_deduplication_sort_and_wikidata_ranks():
     result=_run_node(r'''
-require(__MODULE__);const api=globalThis.RIVERFAHRPLAN_METADATA;
+require(__MODULE__);const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const q=(amount,rank='normal',unit='Q828224')=>({rank,mainsnak:{snaktype:'value',datavalue:{value:{amount,unit:'http://www.wikidata.org/entity/'+unit}}}});
 const read=claims=>api.normaliseEntity({entities:{Q1:{claims:{P2043:claims}}}},'Q1',['de']).facts.lengths;
 const preferred=read([q('+100','normal'),q('+10.2','preferred'),q('+10.234','preferred'),q('+10.234','preferred'),q('+2','preferred'),q('+50','deprecated')]);
@@ -1477,7 +1477,7 @@ console.log(JSON.stringify({perimeter:ctx.roundUpTwo(7.378987258),exact:ctx.roun
 @pytest.mark.skipif(NODE is None, reason="Node.js is not available")
 def test_water_area_fact_comparison_uses_model_area_and_wikidata():
     result=_run_node(r'''
-require(__MODULE__);const api=globalThis.RIVERFAHRPLAN_METADATA;
+require(__MODULE__);const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const rows=api.waterbodyFactRows([], {areas:[{amount:1.234567,unitQid:'Q712226',squareMetres:1234567,resolution:.000001}]}, {area_m2:1234567});
 const area=rows.find(row=>row.label==='Wasserfläche');
 const missing=api.waterbodyFactRows([],{},{}).some(row=>row.label==='Wasserfläche');
@@ -1503,7 +1503,7 @@ def test_operator_links_use_browser_language_then_english_then_wikidata(browser,
     related = {'Q2': {'labels': {'en': {'value':'Operator'}}, 'sitelinks': sitelinks}}
     result = _run_node(f'''
       require({json.dumps(str(METADATA_JS))});
-      const api = globalThis.RIVERFAHRPLAN_METADATA;
+      const api = globalThis.FLUSSDIAGRAMME_METADATA;
       const requests = [];
       const client = api.createClient({{endpoint:'https://www.wikidata.org/w/api.php',
         languages:['fr', 'de', 'en'], browserLanguages:{json.dumps(browser)},
@@ -1572,7 +1572,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
 require(__MODULE__);
 const app = fs.readFileSync(__APP__, 'utf8');
-const api = globalThis.RIVERFAHRPLAN_METADATA;
+const api = globalThis.FLUSSDIAGRAMME_METADATA;
 const claim = (id, rank = 'normal') => ({rank, mainsnak: {snaktype: 'value', datavalue: {value: {id}}}});
 const normalise = claims => api.normaliseEntity({entities: {Q1: {claims}}}, 'Q1', ['de']);
 const properties = claims => normalise(claims).missingWaterwayStatements.map(item => item.property);
@@ -1699,7 +1699,7 @@ def test_debug_checks_osm_operator_tags_and_suggests_unique_wikidata_operator():
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
 require(__MODULE__);
-const api = globalThis.RIVERFAHRPLAN_METADATA;
+const api = globalThis.FLUSSDIAGRAMME_METADATA;
 const app = fs.readFileSync(__APP__, 'utf8');
 function extract(name) {
   const start = app.indexOf('  function ' + name + '(');
@@ -1755,7 +1755,7 @@ def test_wikidata_tributary_side_correction_requires_unambiguous_conflict():
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 require(__MODULE__);
-const api = globalThis.RIVERFAHRPLAN_METADATA;
+const api = globalThis.FLUSSDIAGRAMME_METADATA;
 const app = fs.readFileSync(__APP__, 'utf8');
 const receiver = {bank: 'left', wikidata_id: 'Q2'};
 const left = {side: 'left'}, right = {side: 'right'}, unsupported = {side: null};
@@ -1799,7 +1799,7 @@ def test_osm_names_exclude_source_tags():
     result = _run_node(
         f"""
         require({module});
-        const osm = globalThis.RIVERFAHRPLAN_METADATA.osmNames([{{
+        const osm = globalThis.FLUSSDIAGRAMME_METADATA.osmNames([{{
           object_type: "way",
           osm_id: 1,
           tags: {{
@@ -1826,7 +1826,7 @@ def test_osm_names_exclude_source_tags():
 def test_calculated_distances_round_up_consistently_without_changing_comparison():
     result = _run_node(r'''
 require(__MODULE__);
-const api = globalThis.RIVERFAHRPLAN_METADATA;
+const api = globalThis.FLUSSDIAGRAMME_METADATA;
 const values = [0, 0.001, 1, 1.23, 1.23001, 7.371, 1.2300000000000002];
 const model = {perimeter_m: 1230.01};
 const facts = {perimeters: [{kilometres: 1.23001}]};
@@ -1848,7 +1848,7 @@ console.log(JSON.stringify({
 def test_gallery_collects_all_image_types_ranks_and_osm_without_panoramas():
     result = _run_node(r'''
 require(__MODULE__);
-const api=globalThis.RIVERFAHRPLAN_METADATA;
+const api=globalThis.FLUSSDIAGRAMME_METADATA;
 const claim=(filename,rank='normal',datatype='commonsMedia')=>({
     rank,mainsnak:{snaktype:'value',datatype,datavalue:{value:filename}}
 });
@@ -1879,7 +1879,7 @@ def test_river_elevations_discharge_and_drainage_chain():
     source = r'''
 require(__MODULE__);
 const assert = require('node:assert/strict');
-const api = globalThis.RIVERFAHRPLAN_METADATA;
+const api = globalThis.FLUSSDIAGRAMME_METADATA;
 const item = id => ({datavalue: {value: {id}}});
 const quantity = (amount, unit) => ({datavalue: {value: {amount, unit}}});
 const claim = mainsnak => ({rank: 'normal', mainsnak});

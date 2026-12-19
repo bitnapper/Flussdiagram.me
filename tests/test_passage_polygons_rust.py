@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures, indexed, module
 worker, osmium, reference = fixtures.worker, fixtures.osmium, fixtures.reference
 node_fixtures = module("polygon_node_fixtures", "test_passage_nodes_rust.py")

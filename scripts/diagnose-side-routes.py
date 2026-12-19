@@ -250,7 +250,7 @@ def phase_call(session, records, name, operation):
 
 
 def trial(worker, subset, identity, reuse, budget, timeout, phases=None, session=None):
-    from riverfahrplan.worker_session import RustWorkerSession, model_configuration
+    from flussdiagramme.worker_session import RustWorkerSession, model_configuration
     store_after_release = None
     shared_session = session is not None
     if session is not None and phases is None:
@@ -355,7 +355,7 @@ def profile(args):
     save(output, proof)
     try:
         if rounds:
-            from riverfahrplan.worker_session import RustWorkerSession
+            from flussdiagramme.worker_session import RustWorkerSession
             context_manager = RustWorkerSession(worker, cache_limit_bytes=args.native_cache_mib*1024**2)
         else:
             context_manager = nullcontext(None)
@@ -393,7 +393,7 @@ def profile(args):
 
 
 def run(args):
-    from riverfahrplan.worker_session import RustWorkerSession
+    from flussdiagramme.worker_session import RustWorkerSession
     selection = json.loads(args.selection.read_text())
     ids = [r['river_id'] for r in selection['rivers']]
     if not ids or len(ids) != len(set(ids)) or any(not re.fullmatch(r'(Q[0-9A-Za-z_-]+|[RW][1-9][0-9]*)', i) for i in ids):

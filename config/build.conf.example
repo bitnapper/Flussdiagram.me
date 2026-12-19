@@ -16,7 +16,7 @@ BUILD_CATCHMENTS=catchment-de
 # Rust auto budget: available RAM minus 25%, at least 1024 MiB reserve.
 # This is a held-data estimate, not an RSS cap or a DACH memory guarantee.
 # Explicit MiB values remain supported; do not count swap as available RAM.
-# BUILD_RUST_COMMAND=/absolute/prefix/bin/riverfahrplan-catalogue-geometry
+# BUILD_RUST_COMMAND=/absolute/prefix/bin/flussdiagramme-catalogue-geometry
 # BUILD_RUNTIME_CONFIG=config/native-runtime.json
 # BUILD_CATCHMENTS=none  # or catchment-de as a separate Python step after Rust
 # BUILD_CATCHMENT_JOBS=4

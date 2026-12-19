@@ -4,7 +4,7 @@ Die optionale CLI liest die bereits erzeugte `river.geojson` und ein lokal berei
 
 ```sh
 python -m pip install '.[elevation]'
-riverfahrplan-elevation build/Q123/river.geojson \
+flussdiagramme-elevation build/Q123/river.geojson \
   --dem /pfad/zum/dem.tif \
   --source 'Name, Herausgeber, Version und Lizenz der DEM-Datei' \
   --vertical-datum 'Höhenbezug der Datenquelle' \

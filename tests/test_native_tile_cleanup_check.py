@@ -45,7 +45,7 @@ def test_previous_output_is_rechecked_after_next_write(setup, monkeypatch):
     def late_remnant(catalogue, manifest, output, **kwargs):
         publish(catalogue, manifest, output, **kwargs)
         if outputs:
-            stage = outputs[-1] / ".riverfahrplan-tiles-late/catalogue-tiles"
+            stage = outputs[-1] / ".flussdiagramme-tiles-late/catalogue-tiles"
             stage.mkdir(parents=True)
             (stage / "a.geojson").write_bytes(b"tile")
         outputs.append(output)
@@ -62,7 +62,7 @@ def test_later_inspection_finds_new_nonmatching_remnant(setup):
     assert check.main(args) == 0
     report = json.loads(path.read_text())
     output = Path(report["runs"][0]["output"])
-    stage = output / ".riverfahrplan-tiles-later/catalogue-tiles"
+    stage = output / ".flussdiagramme-tiles-later/catalogue-tiles"
     stage.mkdir(parents=True)
     (stage / "a.geojson").write_bytes(b"different")
     assert check.main(["inspect", "--report", str(path)]) == 1
@@ -107,13 +107,13 @@ def test_worker_close_is_a_separate_observation_boundary(setup, monkeypatch):
     def session(command):
         yield None
         report = json.loads(path.read_text())
-        (Path(report["runs"][0]["output"]) / ".riverfahrplan-tiles-close").mkdir()
+        (Path(report["runs"][0]["output"]) / ".flussdiagramme-tiles-close").mkdir()
     monkeypatch.setattr(check, "RustWorkerSession", session)
     assert check.main(args) == 1
     report = json.loads(path.read_text())
     at_close = next(s for s in report["observations"] if s["stage"].startswith("after-worker-close:"))
     assert at_close["outputs"][0]["temporary_directories"] == [
-        {"path": ".riverfahrplan-tiles-close", "files": []}]
+        {"path": ".flussdiagramme-tiles-close", "files": []}]
 
 
 @pytest.mark.parametrize("content", [b"not JSON", b"[]", b'{"schema_version":2}'])

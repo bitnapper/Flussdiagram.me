@@ -10,10 +10,10 @@ und Relationen bleibt erhalten.
 Die bisherigen CLI-Optionen reichen aus:
 
 ```sh
-riverfahrplan-regional-build --pbf-input niedersachsen.osm.pbf \
+flussdiagramme-regional-build --pbf-input niedersachsen.osm.pbf \
   --output dist-native --jobs 1 --model-backend native --regional-backend native \
   --structural-qa-backend rust --native-cache-mib 6144 \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 ## Besitz, Reihenfolge und Speicherbudget

@@ -6,7 +6,7 @@
 
 > Für den aktuellen Betrieb gelten [README.md](README.md), [REGIONAL.md](REGIONAL.md) und [ARCHITECTURE.md](ARCHITECTURE.md). Die [Projektprüfung vom 11. Oktober 2026](docs/project-review-2026-10-11.md) und der [ursprüngliche Rust-Migrationsplan](docs/rust-migration.md) dokumentieren frühere Projektstände. Frühere Designüberlegungen in dieser Übergabe sind keine Liste offener Implementierungsaufgaben.
 
-# Projektübergabe: OSM River Fahrplan
+# Projektübergabe: Flussdiagram.me
 
 Dieses Dokument ist die Übergabe für neue Arbeitskontexte. Es hält **beschlossene Ziele**, den **aktuell implementierten Stand**, **bekannte Grenzen** und **bewusst aufgeschobene Themen** auseinander.
 
@@ -30,7 +30,7 @@ werden Katalogkacheln für den aktuellen Kartenausschnitt geladen. Detail-GeoJSO
 Modell und Diagramm werden erst bei Auswahl geladen; kein GeoJSON-Prefetch.
 Ein regionaler PBF-Adapter
 erzeugt den Catalogue offline über `osmium-tool`.
-`riverfahrplan-regional-build` verarbeitet
+`flussdiagramme-regional-build` verarbeitet
 mehrere PBFs in einem Lauf, rendert Q-/R-/W-Gewässer fehlertolerant aus kleinen
 indizierten Teildatensätzen und erzeugt Manifest, Catalogue, Build-Report und
 den vollständig statischen Webordner. `build-metrics.json` misst separat
@@ -46,7 +46,7 @@ folgen die Gesamtlaufzeit und dieselbe Top-5-Liste. `total_build_seconds` misst
 den eigentlichen Site-Build, `total_run_seconds` schließt beim CLI-Aufruf auch
 den PBF-Import ein.
 Bei direktem Aufruf mit geladenem Datensatz ist die PBF-Zeit `null`.
-Mit `riverfahrplan-regional-build --jobs 2` werden zwei Gewässer zugleich
+Mit `flussdiagramme-regional-build --jobs 2` werden zwei Gewässer zugleich
 in eigenen Prozessen berechnet. Standard ist `--jobs auto`: Der Build lässt
 einen CPU-Kern und 1 GiB verfügbaren Arbeitsspeicher frei, kalkuliert 512 MiB
 je Worker und verwendet höchstens vier Prozesse. Bei unbekanntem RAM gelten
@@ -271,7 +271,7 @@ Wichtige Optionen:
 Besonders wichtig für den OSM-QA-Workflow:
 
 ```bash
-riverfahrplan Q445057 --refresh-cache --debug
+flussdiagramme Q445057 --refresh-cache --debug
 ```
 
 `--refresh-cache` ignoriert vorhandene Query-Caches und fragt Overpass neu ab. Das ist ausdrücklich erwünscht, um nach OSM-Korrekturen einen neuen Datenstand zu prüfen.
@@ -588,7 +588,7 @@ Lineare `waterway=*`-Objekte werden bevorzugt, wenn sie vom Mündungsnode in OSM
 ## 7. Overpass-Aufteilung
 
 Die Abfragen liegen bewusst separat unter
-`src/riverfahrplan/resources/queries/`, derzeit insbesondere:
+`src/flussdiagramme/resources/queries/`, derzeit insbesondere:
 
 ```text
 main_river.overpass
@@ -691,7 +691,7 @@ Realer Referenzfall ist die Oker `Q701512`: Am Node `2331912573` enden die Groß
 
 `scripts/render-test-series.sh` erzeugt für zehn regionale Testfälle jeweils ein gemeinsames `river.json`, ein direkt verlinktes Standalone-SVG, ein Debug-SVG, ein Embedded-/Host-SVG und ein unverlinktes SVG sowie getrennte Logs. Die Dateinamen verwenden die Wikidata-ID: `Q1234-standalone.svg`, `Q1234-debug.svg`, `Q1234.svg` und `Q1234-unlinked.svg`. Das Skript verwendet vorhandene Caches, lädt fehlende Daten und kann mit `--refresh-cache` den Standalone-Lauf jedes Gewässers ausdrücklich aktualisieren; alle drei nachfolgenden Renderläufe verwenden dasselbe soeben berechnete `river.json` direkt als `--river-json-input`. Sie starten daher weder die OSM-Auswertung noch eine weitere Overpass-Abfrage. Schlägt der Standalone-Lauf fehl, werden die anderen Modi übersprungen. Einzelfehler werden in `summary.tsv` festgehalten und stoppen die restliche Serie nicht.
 
-Das Skript bevorzugt `uv run --project "$repo_root" riverfahrplan`. Wenn `uv` fehlt, startet es die installierte Kommandohülle mit `PYTHONPATH=$repo_root/src`, sodass deren Python-Umgebung und Abhängigkeiten, aber der Code aus dem aktuellen Checkout verwendet werden. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
+Das Skript bevorzugt `uv run --project "$repo_root" flussdiagramme`. Wenn `uv` fehlt, startet es die installierte Kommandohülle mit `PYTHONPATH=$repo_root/src`, sodass deren Python-Umgebung und Abhängigkeiten, aber der Code aus dem aktuellen Checkout verwendet werden. Damit rendert es nach einem Git-Update tatsächlich den ausgecheckten Quellstand und nicht versehentlich eine ältere Installation.
 
 Die Liste ist direkt im Skript editierbar. Sie enthält `Q445057`, `Q701512`,
 `Q884175`, `Q728884`, `Q2125403`, `Q1281562`, `Q451537`, `Q2138905`,
@@ -821,7 +821,7 @@ Das sollte später zentral gelöst werden, nicht als verstreute String-Ersetzung
 
 ### Separate CSS-Vorlage – umgesetzt
 
-Das Standard-CSS liegt unter `src/riverfahrplan/styles/default.css` und wird als Paketdatei installiert. Ohne CSS-Option liest der Renderer diese Datei beim Erzeugen automatisch und bettet sie in das Standalone-SVG ein. `--stylesheet DATEI.css` ersetzt die vollständige eingebettete Vorlage für einen Lauf. `--stylesheet-reference PFAD_ODER_URL` erzeugt stattdessen eine XML-Stylesheet-Referenz; dieser Modus ist nicht standalone. Beide Optionen schließen sich gegenseitig aus.
+Das Standard-CSS liegt unter `src/flussdiagramme/styles/default.css` und wird als Paketdatei installiert. Ohne CSS-Option liest der Renderer diese Datei beim Erzeugen automatisch und bettet sie in das Standalone-SVG ein. `--stylesheet DATEI.css` ersetzt die vollständige eingebettete Vorlage für einen Lauf. `--stylesheet-reference PFAD_ODER_URL` erzeugt stattdessen eine XML-Stylesheet-Referenz; dieser Modus ist nicht standalone. Beide Optionen schließen sich gegenseitig aus.
 
 Die Wasserflächendarstellung verwendet dort die zentralen Variablen
 `--water-area-fill`, `--water-area-fill-opacity`, `--water-area-stroke`,
@@ -853,7 +853,7 @@ Siehe `SONDERFAELLE.md`. Diese Datei enthält frühere Überlegungen und ASCII-S
 Aktuell relevant:
 
 ```text
-src/riverfahrplan/
+src/flussdiagramme/
     cache.py
     catalogue.py
     cli.py

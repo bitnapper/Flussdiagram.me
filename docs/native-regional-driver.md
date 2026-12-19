@@ -8,11 +8,11 @@ Der Regional-Build kann die Region samt Auswahlindizes in einem nativen Worker
 halten. Der neue Modus ist ausdrücklich wählbar; Python bleibt Standard:
 
 ```sh
-PYTHONPATH=src python -c 'from riverfahrplan.regional import main; raise SystemExit(main())' \
+PYTHONPATH=src python -c 'from flussdiagramme.regional import main; raise SystemExit(main())' \
   --pbf-input niedersachsen.osm.pbf --output dist-native \
   --model-backend native --regional-backend native --jobs 1 \
   --native-cache-mib 6144 \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Der CLI-Ablauf lädt seine bisherigen Python-Daten für Katalog, QA und Export.

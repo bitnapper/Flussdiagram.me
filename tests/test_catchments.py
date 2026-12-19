@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from shapely.geometry import box, mapping
 
-from riverfahrplan.catchments import prepare_catchment, publish_catchment, download_nlwkn
+from flussdiagramme.catchments import prepare_catchment, publish_catchment, download_nlwkn
 
 
 def feature(code, polygon):
@@ -115,8 +115,8 @@ def test_non_wgs84_or_nonpolygon_data_are_rejected(geometry):
 
 def test_catchment_de_repairs_area_preserving_ring_and_records_change():
     from shapely.geometry import Polygon
-    from riverfahrplan import catchment_de
-    from riverfahrplan.catchments import area_km2
+    from flussdiagramme import catchment_de
+    from flussdiagramme.catchments import area_km2
 
     square = box(10, 51, 10.01, 51.01)
     # A retraced spur gives a GeometryCollection with the original area and a line.
@@ -140,8 +140,8 @@ def test_catchment_de_repairs_area_preserving_ring_and_records_change():
 
 
 def test_catchment_de_unions_only_within_the_same_displayed_part():
-    from riverfahrplan import catchment_de
-    from riverfahrplan.catchments import area_km2
+    from flussdiagramme import catchment_de
+    from flussdiagramme.catchments import area_km2
 
     polygon = box(10, 51, 10.02, 51.01)
     dataset = {'source': catchment_de.SOURCE,
@@ -173,7 +173,7 @@ def test_same_osm_relation_at_two_junctions_has_one_catchment():
 def test_catchment_de_repairs_when_geos_linework_fails(monkeypatch):
     from shapely.errors import GEOSException
     from shapely.geometry import Polygon
-    from riverfahrplan import catchment_de, catchments
+    from flussdiagramme import catchment_de, catchments
 
     polygon = Polygon([(10, 51), (10.01, 51), (10.01, 51.01), (10.005, 51.01),
                        (10.005, 51.02), (10.005, 51.01), (10, 51.01), (10, 51)])
@@ -192,7 +192,7 @@ def test_catchment_de_repairs_when_geos_linework_fails(monkeypatch):
 
 
 def test_catchment_de_uses_official_watercourse_code_for_marked_basin():
-    from riverfahrplan import catchment_de
+    from flussdiagramme import catchment_de
 
     item = feature('48229!', box(10, 51, 10.01, 51.01))
     item['properties']['official_watercourse_code'] = '4822'

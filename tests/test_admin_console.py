@@ -12,9 +12,9 @@ import uuid
 
 import pytest
 
-from riverfahrplan.admin_console import AdminServer
-from riverfahrplan.admin_jobs import JobManager
-from riverfahrplan.admin_reports import AdminProject, JsonStream, catalogue_boxes, safe_file
+from flussdiagramme.admin_console import AdminServer
+from flussdiagramme.admin_jobs import JobManager
+from flussdiagramme.admin_reports import AdminProject, JsonStream, catalogue_boxes, safe_file
 
 
 def write(path, data):
@@ -59,7 +59,7 @@ def manager(project):
 
 
 def test_ctrl_c_closes_server_and_jobs_even_if_pressed_again(project, tmp_path, monkeypatch, capsys):
-    from riverfahrplan import admin_console
+    from flussdiagramme import admin_console
 
     original_close = JobManager.close
     shutdown = []
@@ -248,7 +248,7 @@ def test_http_authorized_job_and_log(http, monkeypatch):
 
 
 def test_export_job_registers_machine_readable_review(manager, monkeypatch):
-    from riverfahrplan.admin_console import public
+    from flussdiagramme.admin_console import public
 
     old = manager.directory / '2026-12-10T09:00:00.000000Z' / 'review.json'
     write(old, {'rows': [{'name': 'Alter Prüfbericht', 'status': 'review'}]})
@@ -365,8 +365,8 @@ def test_watercourse_and_waterbody_sharing_identity(project, tmp_path, ident, wa
         water_job = dict(id=uuid.uuid4().hex, action='svg', identity='waterbody:' + ident, options={})
         (jobs.directory / water_job['id']).mkdir()
         command = jobs.command(water_job)
-        assert 'riverfahrplan.admin_svg' in command
-        assert 'riverfahrplan.cli' not in command
+        assert 'flussdiagramme.admin_svg' in command
+        assert 'flussdiagramme.cli' not in command
         directory = jobs.directory / water_job['id']
         assert json.loads((directory / 'model.json').read_text())['kind'] == 'waterbody'
         assert json.loads((directory / 'geometry.geojson').read_text())['kind'] == 'waterbody'

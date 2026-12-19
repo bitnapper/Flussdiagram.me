@@ -8,13 +8,13 @@ import pytest
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node.js is not available')
 def test_diagram_object_activation_renders_names_links_and_legacy_records():
-    web = Path(__file__).parents[1] / 'src/riverfahrplan/resources/web'
+    web = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
     subprocess.run(['node', '-e', r'''
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm');
 const source = fs.readFileSync(process.argv[1], 'utf8');
 require(process.argv[2]);
-const metadataApi = globalThis.RIVERFAHRPLAN_METADATA;
+const metadataApi = globalThis.FLUSSDIAGRAMME_METADATA;
 class DomNode {
   constructor(tag='fragment') { this.tag=tag; this.children=[]; this.dataset={}; this.listeners={}; this.hidden=false; this.scrolled=0; this.value=''; this.attributes={}; this.classList={toggle(){}}; }
   setAttribute(key,value) {this.attributes[key]=value;}

@@ -69,7 +69,7 @@ Reproduzieren aus dem Repository-Hauptverzeichnis:
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
 PYTHONPATH=src:tests python scripts/check-waterbody-preparation-scope.py
-RIVERFAHRPLAN_TEST_RUST_COMMAND=rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+FLUSSDIAGRAMME_TEST_RUST_COMMAND=rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   PYTHONPATH=src python -m pytest -q tests/test_waterbody_preparation_scope.py \
   tests/test_connected_waterbodies_rust.py tests/test_connected_waterbodies.py \
   tests/test_waterbody_radial.py

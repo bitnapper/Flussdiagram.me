@@ -185,7 +185,7 @@ pub(super) fn reuse(r: &Request, input: &str) -> Option<(Value, Value)> {
     let rows = report["rivers"].as_array()?;
     let count = rows.iter().filter(|r| r["status"] == "ok").count();
     let errors = rows.iter().filter(|r| r["status"] == "error").count();
-    if errors > 0 && std::env::var("RIVERFAHRPLAN_NATIVE_RETRY_ERRORS").as_deref() == Ok("1") {
+    if errors > 0 && std::env::var("FLUSSDIAGRAMME_NATIVE_RETRY_ERRORS").as_deref() == Ok("1") {
         eprintln!("Rust: retrying {errors} known river errors; successful river checkpoints remain eligible");
         return None;
     }

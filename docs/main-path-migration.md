@@ -28,7 +28,7 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 python3 scripts/check-graph-reference.py \
   --check tests/fixtures/graph_reference.json \
   --backend rust --path-backend rust \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 `--backend` wählt weiterhin die Graphkonstruktion, `--path-backend` unabhängig die Hauptauswahl. `compare` prüft die jeweiligen nativen Ergebnisse gegen Python und führt mit dem Python-Ergebnis fort. Beide Optionen haben den Standard `python`; Referenzen dürfen ausschließlich damit neu aufgezeichnet werden. Auf Komponentenebene steht `select_main_path(result, backend=..., rust_command=...)` bereit; für Modellvergleiche `build_river_model(..., path_backend=..., rust_command=...)`. Der reguläre Build bekommt noch keine neue Backend-Option und verwendet weiterhin Python.

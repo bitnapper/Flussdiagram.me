@@ -3,9 +3,9 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from riverfahrplan.catalogue_rust import _finite_number, _run_pbf_worker
-from riverfahrplan.native_contracts import unicode_name_contract
-from riverfahrplan.pbf import REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.catalogue_rust import _finite_number, _run_pbf_worker
+from flussdiagramme.native_contracts import unicode_name_contract
+from flussdiagramme.pbf import REGIONAL_FILTER_EXPRESSIONS
 
 def write_pbf_rust_dataset(paths, path, *, command, osmium_command='osmium',
                            filters=None, timeout=1800):

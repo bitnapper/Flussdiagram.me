@@ -1,9 +1,9 @@
 """Native metro rotated geometry, collisions and byte parity."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverBranch, RiverEvent, MouthReceiver, SourceBranch
+from flussdiagramme.model import RiverBranch, RiverEvent, MouthReceiver, SourceBranch
 from test_graph_rust import worker, reference
 from test_river_render_plan_rust import options, crowded_model
 from test_label_footprint_regression import make_model

@@ -440,7 +440,7 @@ fn build(r: Request) -> Result<Value, String> {
             duplicates.join(", ")
         ));
     }
-    let manifest = json!({"schema_version":1,"generator":{"name":"osm-river-fahrplan","version":r.generator_version},"rivers":entries});
+    let manifest = json!({"schema_version":1,"generator":{"name":"flussdiagramme","version":r.generator_version},"rivers":entries});
     if let Some(path) = &r.output_path {
         crate::artifact_json::write(path, &artifact_json(&manifest))?;
     }

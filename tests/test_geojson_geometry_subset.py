@@ -1,9 +1,9 @@
 """Dependency closure preserves GeoJSON while omitting unrelated geometry."""
 import json
 import pytest
-from riverfahrplan.geojson_geometry_subset import geometry_request
-from riverfahrplan.osm import OsmNode, OsmWay, OsmRelation
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.geojson_geometry_subset import geometry_request
+from flussdiagramme.osm import OsmNode, OsmWay, OsmRelation
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker
 from test_river_geojson_rust import prepared
 from test_retained_model_geojson import retained

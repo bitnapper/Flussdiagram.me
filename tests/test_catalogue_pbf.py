@@ -6,15 +6,15 @@ import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 import pytest
-from riverfahrplan.catalogue_rust import write_pbf_rust_catalogue, unicode_name_contract
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.catalogue_rust import write_pbf_rust_catalogue, unicode_name_contract
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
 FIXTURES=Path(__file__).parent/'fixtures'
 
 @pytest.fixture
 def native_tools():
-    worker=os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
-    osmium=os.environ.get('RIVERFAHRPLAN_TEST_OSMIUM_COMMAND') or shutil.which('osmium')
+    worker=os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
+    osmium=os.environ.get('FLUSSDIAGRAMME_TEST_OSMIUM_COMMAND') or shutil.which('osmium')
     if not worker or not osmium: pytest.skip('optional Rust worker and osmium required')
     assert Path(worker).is_file()
     return str(Path(worker).resolve()),str(Path(osmium).resolve())
@@ -204,7 +204,7 @@ def test_memory_interruption_stops_nested_rust_children(pbf_benchmark,tmp_path,m
     assert not list(tmp_path.glob('catalogue-pbf-*'))
 
 def test_native_catalogue_cli_preserves_merge_order_for_mixed_inputs(native_tools, tmp_path):
-    from riverfahrplan import catalogue_cli
+    from flussdiagramme import catalogue_cli
     worker, osmium = native_tools
     fixture = FIXTURES / 'simple_river.json'
     records = json.loads(fixture.read_text())

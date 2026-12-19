@@ -21,7 +21,7 @@ with pathlib.Path('urls.txt').open('a') as f:f.write(args[-1]+'\\n')
 print('200',end='')
 ''')
     curl.chmod(0o755)
-    env={k:v for k,v in os.environ.items() if k not in {'PBF_REGIONS','RIVERFAHRPLAN_CONFIG'}}
+    env={k:v for k,v in os.environ.items() if k not in {'PBF_REGIONS','FLUSSDIAGRAMME_CONFIG'}}
     env['PATH']=str(bin_path)+os.pathsep+env['PATH']
     subprocess.run(['sh','scripts/update-pbf.sh','--download'],cwd=tmp_path,env=env,check=True,capture_output=True)
     assert (tmp_path/'var/pbf/dach-latest.osm.pbf').is_file()

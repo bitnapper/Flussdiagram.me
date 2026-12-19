@@ -34,7 +34,7 @@ python3 scripts/check-graph-reference.py \
   --crossings-backend compare --structure-backend compare \
   --dam-backend compare --passages-backend compare --polygons-backend compare \
   --waterbodies-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Referenzen dürfen weiterhin ausschließlich mit Python aufgezeichnet werden. Lokale Abnahme am 12.10.2026: 2.004 Python-Tests einschließlich 274 neuer Tests, 17 Rust-Tests, rustfmt, Clippy mit Warnungen als Fehler und Wheel-Installation erfolgreich. 52 Flächenfälle werden für beide Endpunkte in Rust und im Vergleichsmodus geprüft. 100 reproduzierbar variierte Flächenlayouts mit geänderter Objektordnung bleiben gleich. Gesperrte Python-Ring-, Punktlage- und Auswahlfunktionen belegen die native Ausführung, auch innerhalb eines vollständigen Modells. Defekte Protokolle, unzulässige Kandidaten, verlorene Auswahlen und Installationsfehler werden separat geprüft.

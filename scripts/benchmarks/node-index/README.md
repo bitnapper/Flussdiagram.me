@@ -15,7 +15,7 @@ worker and does not measure PBF decoding or coordinate storage.
 osmium cat -t node -f opl extract.osm.pbf -o nodes.opl
 manifest=scripts/benchmarks/node-index/Cargo.toml
 cargo build --release --locked --manifest-path "$manifest"
-bench=scripts/benchmarks/node-index/target/release/riverfahrplan-node-index-bench
+bench=scripts/benchmarks/node-index/target/release/flussdiagramme-node-index-bench
 for iteration in 1 2 3; do
   for index in hash sorted bloomier; do
     "$bench" "$index" nodes.opl 2000000

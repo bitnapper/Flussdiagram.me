@@ -1,8 +1,8 @@
 from copy import deepcopy
 import pytest
 from test_wikidata_tributaries import fixture, claim
-from riverfahrplan.wikidata_tributaries import build_export, export_models
-from riverfahrplan.wikidata_import import build_import_proposal
+from flussdiagramme.wikidata_tributaries import build_export, export_models
+from flussdiagramme.wikidata_import import build_import_proposal
 
 
 def case():
@@ -91,7 +91,7 @@ def test_new_item_proposal_includes_basin_only_for_natural_tributary():
     basin_ops = [op for entry in proposal['tributaries'] for op in entry['operations'] if op.get('property') == 'P4614']
     assert len(basin_ops) == 1
     assert basin_ops[0]['references'] == [{'derived_from': {'property': 'P3452', 'value': 'Q100'}}]
-    from riverfahrplan.wikidata_import import proposal_to_quickstatements
+    from flussdiagramme.wikidata_import import proposal_to_quickstatements
     qs = proposal_to_quickstatements(proposal, allow_unverified=True)
     assert [line for line in qs.splitlines() if '|P4614|' in line] == ['LAST|P4614|Q900|S3452|Q100']
     model.branches[0].waterway_type = 'canal'
@@ -140,7 +140,7 @@ def test_cycles_terminate_and_do_not_export_into_existing_basin():
 
 
 def test_nonrecursive_cli_exports_basin(tmp_path, monkeypatch):
-    from riverfahrplan import wikidata_tributaries as module
+    from flussdiagramme import wikidata_tributaries as module
     model, entities = case()
     monkeypatch.setattr(module, 'load_import_model', lambda *args, **kwargs: model)
     monkeypatch.setattr(module, 'fetch_entities', lambda *args, **kwargs: entities)

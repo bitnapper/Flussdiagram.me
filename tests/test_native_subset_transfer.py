@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker, reference
 
 

@@ -1,9 +1,9 @@
 """Native compact/wide branch paths, tunnels and directional chevrons."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverModel, RiverBranch
+from flussdiagramme.model import RiverModel, RiverBranch
 from test_graph_rust import worker, reference
 from test_metro_render_plan_rust import fixture_model
 from test_river_render_plan_rust import options

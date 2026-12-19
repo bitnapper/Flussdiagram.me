@@ -23,7 +23,7 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 python3 scripts/check-graph-reference.py \
   --check tests/fixtures/graph_reference.json \
   --backend rust --path-backend rust --stem-backend rust --events-backend rust \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Alle Backend-Optionen haben den Standard `python`; Referenzen dürfen ausschließlich damit aufgezeichnet werden. `tests/test_path_events_rust.py` prüft acht eingefrorene vollständige Modelle in nativen und Vergleichsläufen, sechs bestehende echte PBF-Fälle und einen zusätzlichen PBF mit sämtlichen Punktmerkmalen. Weitere Fälle prüfen Unicode-Namen, große IDs, Merkmals-/Variantenpriorität, Anwesenheitsbedingungen, stillgelegte Luftschächte, einzelne Endknoten, Nullabstände, Quellflussbildung und 40 reproduzierbar variierte Tagkombinationen. Eine erweiterte Merkmalsliste funktioniert ohne Änderung des nativen Codes. Gesperrte Python-Klassifikation und Ereigniszuordnung belegen die native Ausführung; ungültige Anfragen/Antworten werden gezielt abgelehnt.

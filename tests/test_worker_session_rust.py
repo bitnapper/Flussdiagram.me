@@ -7,11 +7,11 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 import pytest
-from riverfahrplan.worker_session import RustWorkerSession
-from riverfahrplan import worker_session, river_render_plan_rust as plans
+from flussdiagramme.worker_session import RustWorkerSession
+from flussdiagramme import worker_session, river_render_plan_rust as plans
 import native_test_api as svg
 from native_test_api import build_graph
-from riverfahrplan.pbf import load_pbf_dataset,REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.pbf import load_pbf_dataset,REGIONAL_FILTER_EXPRESSIONS
 from test_graph_rust import worker, osmium, pbf_fixtures, reference
 from test_terminal_svg_rust import model_for
 from test_river_render_plan_rust import options

@@ -382,7 +382,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     waterbodies::recover(&r.output_path)?;
     waterbodies::recover_named(&r.output_path, "site", ".native-site-backup")?;
     let staging = tempfile::Builder::new()
-        .prefix(".riverfahrplan-build-")
+        .prefix(".flussdiagramme-build-")
         .tempdir_in(&r.output_path)
         .map_err(|e| e.to_string())?;
     let rivers = staging.path().join("rivers");

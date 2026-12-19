@@ -76,7 +76,7 @@ PYTHONPATH=src python scripts/check-retained-waterbody-run.py \
   --osmium-command osmium --jobs 1 --layout-preset metro --fail-on-render-error \
   --model-backend native --regional-backend native --structural-qa-backend rust \
   --native-cache-mib 6144 \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --native-model-batch-size 4 --native-model-workers 2 --areas-backend rust --quiet \
   --wikidata-id Q1644 --wikidata-id Q701512 --wikidata-id Q89992007 \
   --wikidata-id Q316186 --wikidata-id Q3346 --wikidata-id Q562356 \

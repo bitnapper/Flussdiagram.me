@@ -28,13 +28,13 @@ Stichprobe aller Gewässer und keine vollständige Harz-/Deutschland-Abnahme.
 ```sh
 PYTHONPATH=src python scripts/profile-native-core.py \
   --pbf-input /tmp/niedersachsen-261015.osm.pbf \
-  --rust-command /path/to/riverfahrplan-catalogue-geometry \
+  --rust-command /path/to/flussdiagramme-catalogue-geometry \
   --osmium-command /path/to/osmium \
   --create-selection /tmp/core-selection.json --count 32
 
 PYTHONPATH=src python scripts/profile-native-core.py \
   --pbf-input /tmp/niedersachsen-261015.osm.pbf \
-  --rust-command /path/to/riverfahrplan-catalogue-geometry \
+  --rust-command /path/to/flussdiagramme-catalogue-geometry \
   --osmium-command /path/to/osmium \
   --selection docs/migration-proofs/native-core-selection-20261019.json \
   --work-dir /tmp/new-core-profile \

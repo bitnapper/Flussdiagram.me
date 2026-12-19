@@ -9,7 +9,7 @@ Der Plan-Helfer setzt das optionale Feld mit `--areas`. Standard ist `false`;
 PYTHONPATH=src python scripts/prepare-native-river-build.py \
   --pbf-input region.osm.pbf --river-id QTEST \
   --output /absolute/output --plan /absolute/plan.json --areas
-riverfahrplan-catalogue-geometry --build-rivers < /absolute/plan.json
+flussdiagramme-catalogue-geometry --build-rivers < /absolute/plan.json
 ```
 
 Die Plan-Vorbereitung bleibt ein Verwaltungshelfer; der Rust-Auftrag startet sie

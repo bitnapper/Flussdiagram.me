@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 import pytest
 import native_test_api as hydrology
-from riverfahrplan.model import RiverBranch, RiverEvent, RiverModel
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay
+from flussdiagramme.model import RiverBranch, RiverEvent, RiverModel
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay
 from native_test_api import SVG_LAYOUT_PRESETS, render_svg
 
 def split_dataset(case="split"):

@@ -6,7 +6,7 @@ import struct
 import subprocess
 from pathlib import Path
 import pytest
-from riverfahrplan import manifest
+from flussdiagramme import manifest
 from test_river_geojson_rust import prepared, CASES
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker

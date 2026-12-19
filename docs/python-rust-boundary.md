@@ -2,11 +2,11 @@
 
 ## Aktueller CLI-Standard
 
-`riverfahrplan` verwendet jetzt standardmäßig `--model-backend native`.
+`flussdiagramme` verwendet jetzt standardmäßig `--model-backend native`.
 Die nachfolgenden Abschnitte beschreiben die einzelnen historischen
 Trennungsschritte; ihre Angaben zum damaligen Python-Standard sind überholt.
 Ein expliziter `--rust-command` hat Vorrang vor dem Release-Binary im
-Quellcheckout und vor `riverfahrplan-catalogue-geometry` in `PATH`.
+Quellcheckout und vor `flussdiagramme-catalogue-geometry` in `PATH`.
 Fehlt ein ausführbarer Worker, endet die CLI vor Akquise und Ausgabe mit
 Exitstatus 2 und einem Hinweis auf Installation bzw. `--model-backend python`.
 Es gibt weder automatisches Kompilieren noch einen stillen Python-Fallback.
@@ -15,12 +15,12 @@ Es gibt weder automatisches Kompilieren noch einen stillen Python-Fallback.
 und regionaler Build ändern sich nicht.
 
 
-The regional default (`riverfahrplan-regional-build`, Rust engine) imports the
+The regional default (`flussdiagramme-regional-build`, Rust engine) imports the
 native CLI wrapper without importing the Python regional build, graph,
 hydrology or SVG renderer. `--build-engine python` explicitly selects the
 reference pipeline.
 
-The single-river CLI (`riverfahrplan`) now loads implementations only after
+The single-river CLI (`flussdiagramme`) now loads implementations only after
 argument validation:
 
 - Help and argument parsing use shared CLI choices only.
@@ -206,7 +206,7 @@ byteweise mit der bisherigen nativen Pipeline verglichen (River-JSON, GeoJSON,
 SVG). Damit werden Importgrenzen und Ausgabeparität gemeinsam geprüft.
 
 Der bestehende CI-Job `catalogue-rust` baut den Worker und setzt
-`RIVERFAHRPLAN_TEST_RUST_COMMAND` für die komplette pytest-Suite unter Python
+`FLUSSDIAGRAMME_TEST_RUST_COMMAND` für die komplette pytest-Suite unter Python
 3.10, 3.12 und 3.14. Der Test läuft dort automatisch mit. Ohne diese Variable
 wird er wie die übrigen optionalen Worker-Tests übersprungen. Er ersetzt keinen
 DACH-Lasttest und misst weder Geschwindigkeit noch Spitzenverbrauch.
@@ -230,7 +230,7 @@ Der CLI-Unterprozess sperrt den Referenzrenderer und die Graph-/Hydrologieimport
 
 ### Separater Katalog-CLI-Einstieg
 
-`riverfahrplan-catalogue` startet jetzt `catalogue_cli.main`. Parser und
+`flussdiagramme-catalogue` startet jetzt `catalogue_cli.main`. Parser und
 Rust-PBF-Ausgabe laden die Python-Katalogimplementierung nicht. Schema und
 Manifestidentitäten liegen in `catalogue_contract`; `catalogue` exportiert die
 bisherigen Namen und `main`/`make_parser` weiter. Der Python-Zweig lädt seine

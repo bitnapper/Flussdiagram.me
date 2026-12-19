@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from riverfahrplan.model_io import load_river_model_file
+from flussdiagramme.model_io import load_river_model_file
 
 
 def test_read_model_and_progress(tmp_path):
@@ -37,12 +37,12 @@ import sys
 class BlockBuild(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split('.')[0] in {'networkx', 'shapely', 'pyproj'} or fullname in {
-            'riverfahrplan.pipeline', 'riverfahrplan.graph',
-            'riverfahrplan.hydrology', 'riverfahrplan.svg_renderer',
-            'riverfahrplan.geojson', 'riverfahrplan.regional'}:
+            'flussdiagramme.pipeline', 'flussdiagramme.graph',
+            'flussdiagramme.hydrology', 'flussdiagramme.svg_renderer',
+            'flussdiagramme.geojson', 'flussdiagramme.regional'}:
             raise AssertionError('Unexpected build dependency: ' + fullname)
 sys.meta_path.insert(0, BlockBuild())
-__import__('riverfahrplan.' + sys.argv[1])
+__import__('flussdiagramme.' + sys.argv[1])
 '''
     env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / 'src'))
     subprocess.run([sys.executable, '-c', code, module], env=env, check=True,

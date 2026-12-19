@@ -43,7 +43,7 @@ def test_way_node_density_does_not_choose_contact_flow_role():
     data = dataset()
     way = data.ways[375671861]
     # Insert a harmless subdivision point on the incoming leg.
-    from riverfahrplan.osm import OsmNode
+    from flussdiagramme.osm import OsmNode
     first, last = data.nodes[1492731040], data.nodes[389688060]
     data.nodes[99999] = OsmNode(99999, (first.lon + last.lon) / 2,
                               (first.lat + last.lat) / 2, {})

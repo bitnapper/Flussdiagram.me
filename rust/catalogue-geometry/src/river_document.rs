@@ -1703,7 +1703,7 @@ impl Document<'_> {
         } else {
             "data-wikidata-id"
         };
-        out.push(format!("<svg id=\"riverfahrplan\" class=\"riverfahrplan\" {identity}=\"{}\" data-embedded=\"{}\" data-waterway-link-mode=\"{}\" data-vertical-scale=\"{}\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {} {}\">",esc(text(m,"wikidata_id")),self.r.embedded,self.mode,self.r.vertical_scale,raw(&self.p["width"]),raw(&self.p["height"])));
+        out.push(format!("<svg id=\"flussdiagramme\" class=\"flussdiagramme\" {identity}=\"{}\" data-embedded=\"{}\" data-waterway-link-mode=\"{}\" data-vertical-scale=\"{}\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {} {}\">",esc(text(m,"wikidata_id")),self.r.embedded,self.mode,self.r.vertical_scale,raw(&self.p["width"]),raw(&self.p["height"])));
         out.push(format!(
             "<title id=\"document-title\">{}</title>",
             esc(text(m, "name"))

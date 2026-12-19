@@ -6,7 +6,7 @@ Die Auswahl verwendet dieselben nativen Gruppen wie der Katalog und sortiert
 die Identitäten lexikografisch wie der bisherige regionale Build.
 
 ```sh
-/absolute/prefix/bin/riverfahrplan-catalogue-geometry --native-build \
+/absolute/prefix/bin/flussdiagramme-catalogue-geometry --native-build \
   --runtime-config /absolute/runtime.json --pbf-input /absolute/region.osm.pbf \
   --osmium-command /absolute/osmium --output /absolute/new-build \
   --all-rivers --region-bbox 9.8,51.5,11.2,52.2 \

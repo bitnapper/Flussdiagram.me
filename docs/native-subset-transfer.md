@@ -24,7 +24,7 @@ noch nicht.
 
 ## Format, Besitz und Grenzen
 
-Die Datei ist ein internes JSON-Format `riverfahrplan-native-subset`, Version
+Die Datei ist ein internes JSON-Format `flussdiagramme-native-subset`, Version
 1, für die kurzlebige Übergabe zwischen Workern desselben Builds. Rust
 serialisiert geordnete Nodes mit Tags, Ways mit bereits normalisiertem
 `name_key` und Relations mit unveränderter Memberreihenfolge. Die Koordinaten

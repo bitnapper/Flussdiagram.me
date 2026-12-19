@@ -9,11 +9,11 @@ import json
 from pathlib import Path
 from dataclasses import asdict
 
-from riverfahrplan.build_deferrals import DEFERRALS
-from riverfahrplan.native_configuration import STAGES, model_configuration
-from riverfahrplan.native_contracts import unicode_name_contract
-from riverfahrplan.pbf_filters import REGIONAL_FILTER_EXPRESSIONS
-from riverfahrplan.svg_layout import DEFAULT_STYLESHEET, SVG_LAYOUT_PRESETS
+from flussdiagramme.build_deferrals import DEFERRALS
+from flussdiagramme.native_configuration import STAGES, model_configuration
+from flussdiagramme.native_contracts import unicode_name_contract
+from flussdiagramme.pbf_filters import REGIONAL_FILTER_EXPRESSIONS
+from flussdiagramme.svg_layout import DEFAULT_STYLESHEET, SVG_LAYOUT_PRESETS
 
 ROOT = Path(__file__).resolve().parents[1]
 

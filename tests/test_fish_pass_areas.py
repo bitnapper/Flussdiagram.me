@@ -4,8 +4,8 @@ import os
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmRelation, OsmWay
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmRelation, OsmWay
+from flussdiagramme.worker_session import RustWorkerSession
 
 def dataset(location='middle', relation=False, named=True):
     data = OsmDataset()
@@ -41,7 +41,7 @@ def test_hole_does_not_create_a_fish_pass_event():
     data=dataset('hole',True)
     model=build_river_model(data,build_graph(data,'Q1'),'Q1')
     assert not model.passages and not any(e.kind=='fish_pass' for e in model.events)
-    worker=os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker=os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if worker:
         with RustWorkerSession(worker) as session:
             session.import_dataset('data',data)
@@ -56,7 +56,7 @@ def test_hole_does_not_create_a_fish_pass_event():
 def test_area_event_uses_fish_symbol_and_existing_visibility_option(tmp_path, backend, shown, location):
     import xml.etree.ElementTree as ET
     from native_test_api import render_svg
-    worker = os.environ.get('RIVERFAHRPLAN_TEST_RUST_COMMAND')
+    worker = os.environ.get('FLUSSDIAGRAMME_TEST_RUST_COMMAND')
     if backend == 'rust' and (not worker):
         pytest.skip('native worker required')
     data = dataset(location)

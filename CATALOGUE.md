@@ -39,7 +39,7 @@ Their geometry may be partial or null, so consumers must check
 One or more Overpass JSON files can be merged without another network request:
 
 ```bash
-riverfahrplan-catalogue \
+flussdiagramme-catalogue \
   --osm-input test-output/oder/osm.json \
   --osm-input test-output/oker/osm.json \
   --manifest test-output/manifest.json \
@@ -58,7 +58,7 @@ one Overpass request per river. The build machine needs the OSS
 the browser or web server.
 
 ```bash
-riverfahrplan-catalogue \
+flussdiagramme-catalogue \
   --pbf-input data/harz.osm.pbf \
   --manifest test-output/manifest.json \
   --output test-output/catalogue.geojson
@@ -81,7 +81,7 @@ The output can be restricted to waterways that actually intersect a
 publication rectangle:
 
 ```bash
-riverfahrplan-catalogue \
+flussdiagramme-catalogue \
   --pbf-input data/niedersachsen-latest.osm.pbf \
   --pbf-input data/sachsen-anhalt-latest.osm.pbf \
   --pbf-input data/thueringen-latest.osm.pbf \
@@ -99,13 +99,13 @@ the same logical catalogue rather than sending one large file.
 
 ## Optional native Rust export
 
-The default is `--backend auto`: PBF-only inputs use Rust; JSON or mixed JSON/PBF inputs use Python. Explicit `--backend python` and `--backend rust` remain available. The Rust worker is resolved from `--rust-command`, then the checkout release binary, then `riverfahrplan-catalogue-geometry` on PATH. Missing workers fail before input processing; no automatic compilation or Python fallback occurs. For a standalone catalogue from PBF files, Rust imports filtered PBF streams directly and builds the complete catalogue natively:
+The default is `--backend auto`: PBF-only inputs use Rust; JSON or mixed JSON/PBF inputs use Python. Explicit `--backend python` and `--backend rust` remain available. The Rust worker is resolved from `--rust-command`, then the checkout release binary, then `flussdiagramme-catalogue-geometry` on PATH. Missing workers fail before input processing; no automatic compilation or Python fallback occurs. For a standalone catalogue from PBF files, Rust imports filtered PBF streams directly and builds the complete catalogue natively:
 
 ```sh
 cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
-riverfahrplan-catalogue \
+flussdiagramme-catalogue \
   --backend rust \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --pbf-input var/pbf/dach-latest.osm.pbf \
   --output build/catalogue-rust.geojson
 ```
@@ -114,7 +114,7 @@ The native path requires POSIX process groups and osmium. It uses exactly the st
 
 JSON or mixed JSON/PBF input uses the Python backend. The older experimental `--geometry-backend rust/compare` options still operate on a Python-loaded dataset and require explicit `--backend python` for PBF-only input and cannot be combined with `--backend rust`. The native CLI reads the completed GeoJSON for the existing summary only after the Rust worker exits; it does not construct a Python OSM dataset or import the PBF again.
 
-This selection applies only to `riverfahrplan-catalogue`. The regional renderer, website generation and hydrology remain unchanged. See the [migration evidence and integration boundary](docs/catalogue-migration.md).
+This selection applies only to `flussdiagramme-catalogue`. The regional renderer, website generation and hydrology remain unchanged. See the [migration evidence and integration boundary](docs/catalogue-migration.md).
 
 ## Deployable static directory
 
@@ -135,7 +135,7 @@ python -m http.server --directory test-output 8000
 ```
 
 For an end-to-end batch that also renders every QID-linked waterway from the
-same PBF data, use `riverfahrplan-regional-build`. Its broader extraction,
+same PBF data, use `flussdiagramme-regional-build`. Its broader extraction,
 per-river scoping, partial-failure report, and deployable output are documented
 in [`REGIONAL.md`](REGIONAL.md).
 

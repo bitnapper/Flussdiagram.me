@@ -34,7 +34,7 @@ cargo build --release --locked \
   --manifest-path rust/catalogue-geometry/Cargo.toml && \
 PYTHONPATH=src python scripts/diagnose-side-routes.py profile \
   --previous side-route-ab/comparison.json \
-  --worker rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --worker rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --allow-worker-change \
   --native-cache-mib 18830 \
   --output-dir side-route-branch-memory

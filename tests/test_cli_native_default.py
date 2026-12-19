@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 import pytest
-from riverfahrplan import cli
+from flussdiagramme import cli
 
 def executable(path):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -17,9 +17,9 @@ def checkout(tmp_path, monkeypatch):
     return tmp_path
 
 def test_resolution_precedence(checkout):
-    installed = executable(checkout/'bin/riverfahrplan-catalogue-geometry')
+    installed = executable(checkout/'bin/flussdiagramme-catalogue-geometry')
     assert cli.resolve_rust_command() == installed
-    release = executable(checkout/'rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry')
+    release = executable(checkout/'rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry')
     assert cli.resolve_rust_command() == release
     explicit = executable(checkout/'chosen-worker')
     assert cli.resolve_rust_command(explicit) == explicit
@@ -34,7 +34,7 @@ def test_relative_path_resolved_before_worker_start(checkout, monkeypatch):
     assert cli.resolve_rust_command(Path('worker')) == expected
 
 def test_invalid_explicit_path_does_not_use_default(checkout):
-    executable(checkout/'bin/riverfahrplan-catalogue-geometry')
+    executable(checkout/'bin/flussdiagramme-catalogue-geometry')
     with pytest.raises(ValueError, match='nicht ausführbar'):
         cli.resolve_rust_command(checkout/'missing')
 
@@ -46,7 +46,7 @@ def test_non_executable_is_rejected(checkout):
         cli.resolve_rust_command(path)
 
 def test_missing_worker_fails_before_acquisition(checkout, monkeypatch, capsys):
-    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--osm-input', str(checkout / 'absent.json')])
+    monkeypatch.setattr(sys, 'argv', ['flussdiagramme', '--osm-input', str(checkout / 'absent.json')])
     with pytest.raises(SystemExit) as exc:
         cli.main()
     assert exc.value.code == 2
@@ -56,7 +56,7 @@ def test_missing_worker_fails_before_acquisition(checkout, monkeypatch, capsys):
     assert not (checkout / 'river.json').exists()
 
 def test_help_does_not_require_worker(checkout, monkeypatch):
-    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', '--help'])
+    monkeypatch.setattr(sys, 'argv', ['flussdiagramme', '--help'])
     with pytest.raises(SystemExit) as exc:
         cli.main()
     assert exc.value.code == 0
@@ -64,15 +64,15 @@ def test_help_does_not_require_worker(checkout, monkeypatch):
 def test_default_raw_input_routes_to_native_publication(checkout, monkeypatch):
     from types import SimpleNamespace
     calls = []
-    worker = executable(checkout/'bin/riverfahrplan-catalogue-geometry')
+    worker = executable(checkout/'bin/flussdiagramme-catalogue-geometry')
     dataset = object()
     def publish(identity, data, *args, **kwargs):
         assert data is dataset
         calls.append(kwargs['rust_command'])
         return SimpleNamespace(name='Test', wikidata_id=identity, main_length_km=1.0)
-    monkeypatch.setitem(sys.modules, 'riverfahrplan.native_publication', SimpleNamespace(process_single=publish))
-    monkeypatch.setitem(sys.modules, 'riverfahrplan.osm_acquisition', SimpleNamespace(
+    monkeypatch.setitem(sys.modules, 'flussdiagramme.native_publication', SimpleNamespace(process_single=publish))
+    monkeypatch.setitem(sys.modules, 'flussdiagramme.osm_acquisition', SimpleNamespace(
         load_dataset_file=lambda *a, **kw: dataset, load_osm_data=None, write_dataset_file=None))
-    monkeypatch.setattr(sys, 'argv', ['riverfahrplan', 'QTEST', '--osm-input', 'fixture.json', '--quiet'])
+    monkeypatch.setattr(sys, 'argv', ['flussdiagramme', 'QTEST', '--osm-input', 'fixture.json', '--quiet'])
     assert cli.main() == 0
     assert calls == [worker]

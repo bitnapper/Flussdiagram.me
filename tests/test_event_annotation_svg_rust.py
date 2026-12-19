@@ -1,9 +1,9 @@
 """Final main-course event text, wrapping, shared kilometres and pointers."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
-from riverfahrplan.model import RiverEvent, RiverModel, MouthReceiver
+from flussdiagramme.model import RiverEvent, RiverModel, MouthReceiver
 from test_graph_rust import worker
 from test_event_symbol_svg_rust import event_model
 from test_passage_label_svg_rust import LABELS

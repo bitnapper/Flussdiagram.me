@@ -7,7 +7,7 @@ Ein Gesamtlauf kann alle vorhandenen Gewässer eines Buildordners gegen den gesa
 Nach `git pull` und `pip install -e '.[dev]'`:
 
 ```sh
-riverfahrplan-catchments \
+flussdiagramme-catchments \
   --output dist-germany \
   --all \
   --audit-only \
@@ -29,7 +29,7 @@ Die amtliche Gewässerliste umfasst Datensätze, in denen `gkz` und `gwz` übere
 Die Belege des Prüflaufs können direkt verwendet werden, auch wenn noch keine Einzugsgebietspolygone importiert sind:
 
 ```sh
-riverfahrplan-wikidata-gkz-export \
+flussdiagramme-wikidata-gkz-export \
   --output dist-germany \
   --audit dist-germany/catchments-report.json \
   --review gkz-review.csv \
@@ -42,7 +42,7 @@ Damit werden die eindeutig bestätigten Zuordnungen und die im amtlichen Bestand
 ## Alle eindeutigen Einzugsgebiete importieren
 
 ```sh
-riverfahrplan-catchments \
+flussdiagramme-catchments \
   --output dist-germany \
   --all \
   --jobs 4 \
@@ -64,7 +64,7 @@ Automatisch importierte Gebiete werden aus dem aktuellen Index entfernt, wenn ih
 Den bestehenden Aufruf ergänzen:
 
 ```sh
-riverfahrplan-regional-build \
+flussdiagramme-regional-build \
   --jobs 14 \
   --pbf-input var/pbf/hamburg-latest.osm.pbf \
   --pbf-input var/pbf/niedersachsen-latest.osm.pbf \

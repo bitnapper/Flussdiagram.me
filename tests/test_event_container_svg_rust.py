@@ -2,7 +2,7 @@
 from copy import deepcopy
 from xml.etree import ElementTree
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
 from test_graph_rust import worker
 from test_event_symbol_svg_rust import event_model

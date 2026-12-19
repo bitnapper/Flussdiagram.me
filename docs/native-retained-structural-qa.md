@@ -7,10 +7,10 @@ Gewässerkennungen. Die vollständigen Python-Listen für Nodes, Ways und
 Relationen werden für diese Prüfung nicht mehr aufgebaut und übertragen.
 
 ```sh
-riverfahrplan-regional-build --pbf-input region.osm.pbf --output dist-native \
+flussdiagramme-regional-build --pbf-input region.osm.pbf --output dist-native \
   --regional-backend native --model-backend native --jobs 1 \
   --structural-qa-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 `compare` führt dieselbe gehaltene native Prüfung aus und vergleicht deren

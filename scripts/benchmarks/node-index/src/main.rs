@@ -118,7 +118,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
     let [_, kind, input, query_count] = args.as_slice() else {
         return Err(
-            "usage: riverfahrplan-node-index-bench hash|sorted|bloomier NODES.opl QUERIES".into(),
+            "usage: flussdiagramme-node-index-bench hash|sorted|bloomier NODES.opl QUERIES".into(),
         );
     };
     let query_count: u64 = query_count.parse()?;

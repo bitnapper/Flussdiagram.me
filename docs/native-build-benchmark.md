@@ -10,7 +10,7 @@ Verzeichnis verwenden, zum Beispiel:
 PYTHONPATH=src python scripts/benchmark-build.py \
   --pbf-input niedersachsen.osm.pbf --wikidata-id Q701512 \
   --jobs 1 --runs 3 --model-backend native \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry \
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry \
   --work-dir build/benchmarks/oker-native
 ```
 

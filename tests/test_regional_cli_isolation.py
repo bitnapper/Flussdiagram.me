@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 import pytest
-from riverfahrplan import regional_cli
+from flussdiagramme import regional_cli
 ROOT = Path(__file__).resolve().parents[1]
 
 def isolated(code, *arguments):
@@ -14,9 +14,9 @@ def isolated(code, *arguments):
 import importlib.abc
 import sys
 sys.path.insert(0, sys.argv[1])
-blocked = {'riverfahrplan.regional', 'riverfahrplan.graph', 'riverfahrplan.hydrology',
-           'riverfahrplan.pipeline', 'riverfahrplan.svg_renderer', 'riverfahrplan.catalogue',
-           'riverfahrplan.worker_session', 'networkx', 'shapely', 'pyproj', 'requests'}
+blocked = {'flussdiagramme.regional', 'flussdiagramme.graph', 'flussdiagramme.hydrology',
+           'flussdiagramme.pipeline', 'flussdiagramme.svg_renderer', 'flussdiagramme.catalogue',
+           'flussdiagramme.worker_session', 'networkx', 'shapely', 'pyproj', 'requests'}
 class Guard(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, *args):
         if any(fullname == name or fullname.startswith(name + '.') for name in blocked):
@@ -29,10 +29,10 @@ sys.meta_path.insert(0, Guard())
 
 def test_help_and_installed_entry_target_without_legacy_imports():
     metadata = (ROOT/'pyproject.toml').read_text()
-    entry = re.search(r'^riverfahrplan-regional-build = "([^"]+)"', metadata, re.M)[1]
-    assert entry == 'riverfahrplan.regional_cli:main'
+    entry = re.search(r'^flussdiagramme-regional-build = "([^"]+)"', metadata, re.M)[1]
+    assert entry == 'flussdiagramme.regional_cli:main'
     result = isolated('''
-from riverfahrplan.regional_cli import main
+from flussdiagramme.regional_cli import main
 raise SystemExit(main(['--help']))
 ''')
     assert result.returncode == 0, result.stderr
@@ -54,7 +54,7 @@ def test_native_command_runs_with_legacy_imports_blocked(tmp_path, budget, worke
                       f'sys.exit({worker_status})\n')
     worker.chmod(0o755)
     result = isolated('''
-from riverfahrplan import regional_cli, regional_native_cli
+from flussdiagramme import regional_cli, regional_native_cli
 regional_native_cli.available_memory_mib = lambda: 8192
 args = ['--pbf-input', 'input.pbf', '--output', sys.argv[2],
         '--rust-command', sys.argv[3], '--runtime-config', 'runtime.json',
@@ -74,7 +74,7 @@ raise SystemExit(regional_cli.main(args))
 
 def test_invalid_options_fail_without_legacy_imports_or_starting_worker():
     result = isolated('''
-from riverfahrplan.regional_cli import main
+from flussdiagramme.regional_cli import main
 raise SystemExit(main(['--pbf-input', 'in.pbf', '--output', 'out', '--jobs', '0']))
 ''')
     assert result.returncode == 2
@@ -97,7 +97,7 @@ def test_native_failures_do_not_fallback_or_modify_output(tmp_path, case, expect
     if case != 'missing_worker':
         worker.write_text(f'#!{sys.executable}\nfrom pathlib import Path\nPath({str(started)!r}).touch()\n')
         worker.chmod(420 if case == 'nonexecutable_worker' else 493)
-    result = isolated("\nfrom riverfahrplan.regional_cli import main\nargs = ['--pbf-input', 'input.pbf', '--output', sys.argv[2],\n        '--rust-command', sys.argv[3], '--native-cache-mib', '2048']\ncase = sys.argv[4]\nif case != 'missing_config':\n    args += ['--runtime-config', 'runtime.json']\nargs += {\n    'unsupported': ['--model-backend=python'],\n    'quiet_verbose': ['--quiet', '--verbose'],\n    'jobs': ['--jobs', '33'],\n    'batch': ['--native-model-batch-size', '1025'],\n}.get(case, [])\nraise SystemExit(main(args))\n", output, worker, case)
+    result = isolated("\nfrom flussdiagramme.regional_cli import main\nargs = ['--pbf-input', 'input.pbf', '--output', sys.argv[2],\n        '--rust-command', sys.argv[3], '--native-cache-mib', '2048']\ncase = sys.argv[4]\nif case != 'missing_config':\n    args += ['--runtime-config', 'runtime.json']\nargs += {\n    'unsupported': ['--model-backend=python'],\n    'quiet_verbose': ['--quiet', '--verbose'],\n    'jobs': ['--jobs', '33'],\n    'batch': ['--native-model-batch-size', '1025'],\n}.get(case, [])\nraise SystemExit(main(args))\n", output, worker, case)
     assert result.returncode == expected, result.stderr
     assert message in result.stderr
     assert 'Traceback' not in result.stderr

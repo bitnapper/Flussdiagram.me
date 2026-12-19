@@ -1,6 +1,6 @@
 """Native area geometry, holes, boundaries, suppression and snapshot parity."""
 import pytest
-from riverfahrplan.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
+from flussdiagramme.osm import OsmDataset, OsmNode, OsmWay, OsmRelation
 from test_passage_nodes_rust import fixtures
 worker = fixtures.worker
 

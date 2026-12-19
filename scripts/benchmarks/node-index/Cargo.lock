@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "riverfahrplan-node-index-bench"
+name = "flussdiagramme-node-index-bench"
 version = "0.1.0"
 dependencies = [
  "oxicuda-sketch",

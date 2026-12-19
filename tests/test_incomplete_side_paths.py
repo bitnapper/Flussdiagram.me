@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmDataset
+from flussdiagramme.osm import OsmDataset
 from native_test_api import collect_osm_qa_findings
 
 def dataset():

@@ -15,11 +15,11 @@ import tempfile
 import time
 import unicodedata
 
-import riverfahrplan
-from riverfahrplan.build_cache import file_digest, generator_digest
-from riverfahrplan.catalogue_rust import unicode_name_contract, write_pbf_rust_catalogue
-from riverfahrplan.osm import OsmDataset
-from riverfahrplan.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
+import flussdiagramme
+from flussdiagramme.build_cache import file_digest, generator_digest
+from flussdiagramme.catalogue_rust import unicode_name_contract, write_pbf_rust_catalogue
+from flussdiagramme.osm import OsmDataset
+from flussdiagramme.pbf import load_pbf_dataset, REGIONAL_FILTER_EXPRESSIONS
 
 
 def run_backend(backend, paths, path, binary, osmium_command, rust_timeout):
@@ -144,7 +144,7 @@ def main(argv=None):
         temporary.write_text(json.dumps(report,indent=2,allow_nan=False)+'\n')
         temporary.replace(args.output)
     try:
-        if Path(riverfahrplan.__file__).resolve() != (Path(__file__).resolve().parents[1]/'src/riverfahrplan/__init__.py').resolve():
+        if Path(flussdiagramme.__file__).resolve() != (Path(__file__).resolve().parents[1]/'src/flussdiagramme/__init__.py').resolve():
             raise ValueError("install this checkout with pip install -e '.[dev]'")
         paths=[p.resolve(strict=True) for p in args.pbf_input]
         binary=args.rust_command.resolve(strict=True)

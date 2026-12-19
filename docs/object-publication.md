@@ -80,7 +80,7 @@ Exact versions, worker/source hashes and commands are in
 PYTHONPATH=src python scripts/check-object-publication.py \
   --pbf-input /tmp/niedersachsen-261015.osm.pbf \
   --osmium-command /tmp/osmium-runtime/usr/bin/osmium \
-  --rust-command /absolute/path/to/riverfahrplan-catalogue-geometry
+  --rust-command /absolute/path/to/flussdiagramme-catalogue-geometry
 ```
 
 This runs three fresh builds per variant, alternating paired order. The

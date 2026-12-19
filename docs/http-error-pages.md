@@ -8,7 +8,7 @@ Schriften werden vom eigenen Server geladen; Systemschriften dienen als Fallback
 
 ## Build und Upload
 
-Die Quelldateien liegen unter `src/riverfahrplan/resources/web/errors/`.
+Die Quelldateien liegen unter `src/flussdiagramme/resources/web/errors/`.
 Rust-Website-Publikation und Python-Webasset-Kopierer übernehmen den Ordner
 rekursiv. Die Paketdaten-Konfiguration enthält HTML, CSS und PNG-Dateien explizit.
 `make upload` überträgt sie mit dem übrigen Webordner; es gibt keinen eigenen

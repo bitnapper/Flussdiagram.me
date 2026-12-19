@@ -8,7 +8,7 @@ use std::io::{BufReader, BufWriter, Write};
 use std::path::Path;
 
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
-const FORMAT: &str = "riverfahrplan-native-subset";
+const FORMAT: &str = "flussdiagramme-native-subset";
 
 #[derive(Serialize)]
 struct NodeView<'a> {

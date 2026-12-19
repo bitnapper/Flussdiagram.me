@@ -3,8 +3,8 @@ import json
 import os
 from pathlib import Path
 import pytest
-from riverfahrplan import web_assets as web, object_index_rust as native
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import web_assets as web, object_index_rust as native
+from flussdiagramme.worker_session import RustWorkerSession
 from test_catalogue_tiles_rust import worker
 
 CASES = [None, [], True, 3, 'See 🦖',

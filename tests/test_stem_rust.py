@@ -10,7 +10,7 @@ import networkx as nx
 import pytest
 from native_test_api import build_graph
 from native_test_api import build_river_model
-from riverfahrplan.osm import OsmNode, OsmRelation, OsmWay
+from flussdiagramme.osm import OsmNode, OsmRelation, OsmWay
 
 def module(name, filename):
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))

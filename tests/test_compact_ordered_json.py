@@ -4,8 +4,8 @@ import math
 import random
 import struct
 import pytest
-from riverfahrplan import json_writer_rust as writer
-from riverfahrplan.worker_session import RustWorkerSession
+from flussdiagramme import json_writer_rust as writer
+from flussdiagramme.worker_session import RustWorkerSession
 from test_graph_rust import worker
 
 def values():
@@ -41,4 +41,4 @@ def test_bad_transport_or_response_preserves_artifact(corruption,worker,tmp_path
     monkeypatch.setattr(writer,'_run',corrupt)
     with pytest.raises(ValueError):writer.write_json(values(),target,backend='rust',rust_command=worker)
     assert target.read_bytes()==b'keep'
-    assert not list(tmp_path.glob('.riverfahrplan-*'))
+    assert not list(tmp_path.glob('.flussdiagramme-*'))

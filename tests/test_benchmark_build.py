@@ -31,7 +31,7 @@ def test_native_runs_are_isolated_and_inputs_verified(setup):
     assert report['status']=='complete' and report['inputs_verified']
     assert report['engine']=='rust' and len(calls)==3
     assert len({c[c.index('--output')+1] for c in calls})==3
-    assert all(c[2]=='riverfahrplan.regional_cli' for c in calls)
+    assert all(c[2]=='flussdiagramme.regional_cli' for c in calls)
     assert all('--model-backend' not in c and '--regional-backend' not in c for c in calls)
     assert report['inputs'][0]['sha256']==benchmark.file_digest(pbf)
 

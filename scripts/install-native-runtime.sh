@@ -13,4 +13,4 @@ if [ ! -f "$runtime_binary" ] || [ ! -x "$runtime_binary" ]; then
     exit 2
 fi
 mkdir -p "$runtime_prefix/bin"
-install -m 755 "$runtime_binary" "$runtime_prefix/bin/riverfahrplan-catalogue-geometry"
+install -m 755 "$runtime_binary" "$runtime_prefix/bin/flussdiagramme-catalogue-geometry"

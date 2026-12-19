@@ -24,7 +24,7 @@ Das eingecheckte `scripts/build.sh` verwendet den Wrapper bereits. `scripts/buil
 set -eu
 
 time bash scripts/notify-job.sh --label Build --report dist-harz/build-report.json -- \
-    riverfahrplan-regional-build \
+    flussdiagramme-regional-build \
     --jobs 14 \
     --pbf-input var/pbf/hamburg-latest.osm.pbf \
     --pbf-input var/pbf/niedersachsen-latest.osm.pbf \

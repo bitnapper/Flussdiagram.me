@@ -2,7 +2,13 @@
 
 Werkzeug mit Rust-Verarbeitung und Python-Hilfsprogrammen zur Erzeugung eines eigenständigen schematischen SVG-Flussfahrplans aus OpenStreetMap-Daten. Standard-Testfall ist die [Oder](https://flussdiagram.me/#wikidata=Q445057) (`Q445057`).
 
-Die veröffentlichte Kartenanwendung heißt **Flussdiagram.me – World Wide Waterways**. Ihre kanonische Adresse ist [flussdiagram.me](https://flussdiagram.me/); [www.flussdiagram.me](https://www.flussdiagram.me/) ist eine gleichwertige Subdomain. Die technischen Paket-, Modul- und CLI-Namen bleiben aus Kompatibilitätsgründen unverändert.
+Die veröffentlichte Kartenanwendung heißt **Flussdiagram.me – World Wide Waterways**. Ihre kanonische Adresse ist [flussdiagram.me](https://flussdiagram.me/); [www.flussdiagram.me](https://www.flussdiagram.me/) ist eine gleichwertige Subdomain. Das Python-Paket und der Hauptbefehl heißen `flussdiagramme`.
+
+### Umstieg von riverfahrplan
+
+In der aktivierten virtuellen Umgebung das bisherige Paket mit `python -m pip uninstall osm-river-fahrplan` entfernen und mit `python -m pip install -e '.[dev]'` neu installieren. Den Rust-Worker mit `cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml` neu bauen.
+
+In eigenen Skripten, Cronjobs und lokalen Konfigurationen `riverfahrplan` durch `flussdiagramme` und `RIVERFAHRPLAN_` durch `FLUSSDIAGRAMME_` ersetzen. Das gilt auch für den Worker `flussdiagramme-catalogue-geometry`. Es gibt keine Aliase für die alten Befehle. Der Cache im Checkout bleibt erhalten. Bei einer Wheel-Installation lässt sich der bisherige Cache mit `--cache-dir` weiterverwenden.
 
 Die technischen Modulgrenzen, Ausgabeformate und die Vorbereitung der
 Karten-Webseite sind in [`ARCHITECTURE.md`](ARCHITECTURE.md) festgehalten.
@@ -21,12 +27,12 @@ The installed wheel contains the default Overpass queries and the complete
 static web client. The commands therefore do not depend on the cloned
 repository after installation. In a source checkout the default cache remains
 `cache/`; an installed wheel uses
-`$XDG_CACHE_HOME/osm-river-fahrplan` or
-`~/.cache/osm-river-fahrplan`.
+`$XDG_CACHE_HOME/flussdiagramme` or
+`~/.cache/flussdiagramme`.
 
 ## Rust-Worker für die Einzelgewässer-CLI
 
-`riverfahrplan` verwendet standardmäßig das native Rust-Backend. Das Python-Wheel
+`flussdiagramme` verwendet standardmäßig das native Rust-Backend. Das Python-Wheel
 enthält das Rust-Binary nicht. Im Quellcheckout bauen:
 
 ```bash
@@ -35,11 +41,11 @@ cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.tom
 
 Die CLI sucht zuerst den mit `--rust-command` angegebenen ausführbaren Worker,
 sonst das Release-Binary im Quellcheckout und danach
-`riverfahrplan-catalogue-geometry` in `PATH`. Für eine pipx-/Wheel-Installation
+`flussdiagramme-catalogue-geometry` in `PATH`. Für eine pipx-/Wheel-Installation
 das Binary in `PATH` installieren oder den Pfad explizit angeben:
 
 ```bash
-riverfahrplan Q445057 --rust-command "$PWD/rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry"
+flussdiagramme Q445057 --rust-command "$PWD/rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry"
 ```
 
 Ohne Worker bricht die CLI vor dem Download ab. Hilfe funktioniert ohne Worker.
@@ -50,8 +56,8 @@ der CLI muss der Worker bereits vorliegen. `make setup`, `make build` und
 
 ## Lokale Verwaltungsoberfläche
 
-`riverfahrplan-admin` liest den Buildordner aus `config/build.local.conf`.
-Mit `riverfahrplan-admin --output dist-dach` kannst du ihn ausdrücklich angeben.
+`flussdiagramme-admin` liest den Buildordner aus `config/build.local.conf`.
+Mit `flussdiagramme-admin --output dist-dach` kannst du ihn ausdrücklich angeben.
 Der Befehl öffnet eine nur lokal erreichbare
 Oberfläche für vorhandene Builds: Fehler und Prüfberichte auf Karte und Liste,
 Gewässeransicht, SVG-Vorschauen sowie Wikidata- und GKZ-Exporte mit
@@ -91,7 +97,7 @@ Die vollständige Einrichtung mit Python-Umgebung, Rust-Worker, lokaler Konfigur
 ## Nutzung
 
 ```bash
-riverfahrplan Q445057
+flussdiagramme Q445057
 ```
 
 Ohne explizites `--svg-output` wird der Dateiname aus der Wikidata-ID gebildet. Der normale Lauf schreibt daher `Q445057.svg`, mit `--debug` entsteht `Q445057-debug.svg`. `--svg-output` bleibt für frei gewählte Namen und Pfade verfügbar. Das neutrale Modell wird weiterhin standardmäßig als `river.json` gespeichert.
@@ -109,25 +115,25 @@ Weitere Endpunkte werden nur als Fallback verwendet.
 Cache neu laden:
 
 ```bash
-riverfahrplan Q445057 --refresh-cache
+flussdiagramme Q445057 --refresh-cache
 ```
 
 Cache vollständig umgehen:
 
 ```bash
-riverfahrplan Q445057 --no-cache
+flussdiagramme Q445057 --no-cache
 ```
 
 Vorhandene Rohdaten ohne Netzwerk verarbeiten:
 
 ```bash
-riverfahrplan Q445057 --osm-input cache/oder-osm.json
+flussdiagramme Q445057 --osm-input cache/oder-osm.json
 ```
 
 Ein bereits berechnetes River-Modell kann ohne OSM-Auswertung, Cachezugriff oder Overpass-Abfrage erneut gerendert werden:
 
 ```bash
-riverfahrplan --river-json-input river.json --debug
+flussdiagramme --river-json-input river.json --debug
 ```
 
 Auch dabei stammt der Standardname des SVG aus der im River-JSON gespeicherten Wikidata-ID.
@@ -140,7 +146,7 @@ Die tatsächlich ermittelte Geometrie des Hauptlaufs kann ohne weitere
 Overpass-Abfrage zusammen mit SVG und River-JSON ausgegeben werden:
 
 ```bash
-riverfahrplan Q445057 --geojson-output Q445057.geojson
+flussdiagramme Q445057 --geojson-output Q445057.geojson
 ```
 
 Der Export verbindet den fachlich ausgewerteten `main_path` mit den bereits im
@@ -159,7 +165,7 @@ Ein reines River-JSON enthält absichtlich keine OSM-Rohkoordinaten. Deshalb kan
 netzwerkfreien Export werden stattdessen gespeicherte Rohdaten verwendet:
 
 ```bash
-riverfahrplan Q445057 \
+flussdiagramme Q445057 \
   --osm-input cache/oder-osm.json \
   --geojson-output Q445057.geojson
 ```
@@ -167,19 +173,19 @@ riverfahrplan Q445057 \
 Unbenannte Zuflüsse werden im SVG standardmäßig nicht gezeichnet. Für die Datenanalyse bleiben sie weiterhin im neutralen River-JSON erhalten. Zum Einblenden:
 
 ```bash
-riverfahrplan Q445057 --show-unnamed-tributaries
+flussdiagramme Q445057 --show-unnamed-tributaries
 ```
 
 Fischpässe (`waterway=fish_pass`) bleiben ebenfalls im River-Modell erhalten, werden aber unabhängig von ihrem Namen standardmäßig nicht gezeichnet. Sie lassen sich mit eigener Linienklasse und einem Vektorsymbol zuschalten:
 
 ```bash
-riverfahrplan Q445057 --show-fish-passes
+flussdiagramme Q445057 --show-fish-passes
 ```
 
 Die Legende ist standardmäßig ausgeschaltet. Sie wird nur auf Wunsch erzeugt:
 
 ```bash
-riverfahrplan Q445057 --legend
+flussdiagramme Q445057 --legend
 ```
 
 ### Quellgewässer
@@ -231,7 +237,7 @@ must be available in the checkout release directory, on PATH, or through
 series of Overpass requests:
 
 ```bash
-riverfahrplan-catalogue \
+flussdiagramme-catalogue \
   --pbf-input data/harz.osm.pbf \
   --manifest test-output/manifest.json \
   --output test-output/catalogue.geojson
@@ -249,8 +255,8 @@ See [`CATALOGUE.md`](CATALOGUE.md) for extraction scope, boundary handling, and
 the optional `--osmium-command` setting.
 
 Wenn `uv` verfügbar ist, startet das Skript ausdrücklich `uv run --project ...`.
-Ohne `uv` verwendet es zuerst `.venv/bin/riverfahrplan` aus dem Repository und
-danach gegebenenfalls ein global installiertes `riverfahrplan`; dabei wird
+Ohne `uv` verwendet es zuerst `.venv/bin/flussdiagramme` aus dem Repository und
+danach gegebenenfalls ein global installiertes `flussdiagramme`; dabei wird
 `PYTHONPATH` auf das lokale `src/`-Verzeichnis gesetzt. In allen Fällen wird der
 ausgecheckte Projektstand ausgeführt und nicht versehentlich der Python-Code
 einer älteren Installation.
@@ -267,7 +273,7 @@ Das versionierte Manifest ist der Einstiegspunkt für eine Karten-Webseite. Es e
 Ein Manifest kann unabhängig von der Testserie aus bereits vollständig gerenderten Fallverzeichnissen erzeugt werden:
 
 ```bash
-riverfahrplan-manifest \
+flussdiagramme-manifest \
   --output test-output/manifest.json \
   test-output/oder \
   test-output/oker
@@ -282,7 +288,7 @@ deliberately separate from the artefact manifest. It can merge any number of
 stored OSM/Overpass JSON files:
 
 ```bash
-riverfahrplan-catalogue \
+flussdiagramme-catalogue \
   --osm-input test-output/oder/osm.json \
   --osm-input test-output/oker/osm.json \
   --manifest test-output/manifest.json \
@@ -301,8 +307,8 @@ QID-linked waterway that can be processed, create the indexes and build report,
 and copy the static browser client:
 
 ```bash
-riverfahrplan-regional-build \
-  --rust-command /absolute/prefix/bin/riverfahrplan-catalogue-geometry \
+flussdiagramme-regional-build \
+  --rust-command /absolute/prefix/bin/flussdiagramme-catalogue-geometry \
   --runtime-config /absolute/runtime.json \
   --pbf-input ../var/pbf/niedersachsen-latest.osm.pbf \
   --pbf-input ../var/pbf/sachsen-anhalt-latest.osm.pbf \
@@ -347,7 +353,7 @@ flow, and dependency choices are documented in [`WEB.md`](WEB.md).
 Der Renderer verwendet standardmäßig das kompaktere Preset `compact`. Das bisherige breite Layout bleibt als `wide` verfügbar:
 
 ```bash
-riverfahrplan Q445057 --layout-preset wide
+flussdiagramme Q445057 --layout-preset wide
 ```
 
 | Preset | SVG-Breite | Hauptachse x | normale Astlänge | kurzer Seitenarm | halbe Breite Mündungsgewässer |
@@ -355,7 +361,7 @@ riverfahrplan Q445057 --layout-preset wide
 | `compact` (Standard) | 800 | 400 | 75 | 35 | 90 |
 | `wide` | 1500 | 750 | 150 | 70 | 120 |
 
-Die Werte sind zentral in `SVG_LAYOUT_PRESETS` in `src/riverfahrplan/svg_renderer.py` definiert. Dort kann ein Preset angepasst oder ein weiteres benanntes Preset ergänzt werden; die CLI übernimmt die verfügbaren Namen automatisch. Die vertikale Diagrammhöhe und die metrische `y(km)`-Skalierung werden von diesen horizontalen Presets nicht verändert.
+Die Werte sind zentral in `SVG_LAYOUT_PRESETS` in `src/flussdiagramme/svg_renderer.py` definiert. Dort kann ein Preset angepasst oder ein weiteres benanntes Preset ergänzt werden; die CLI übernimmt die verfügbaren Namen automatisch. Die vertikale Diagrammhöhe und die metrische `y(km)`-Skalierung werden von diesen horizontalen Presets nicht verändert.
 
 ### Vertikale Punktverteilung
 
@@ -364,7 +370,7 @@ Standardmäßig verwendet der Renderer eine fahrplanartige gleichmäßige Vertei
 Die frühere längenproportionale Darstellung bleibt verfügbar:
 
 ```bash
-riverfahrplan Q445057 --vertical-scale proportional
+flussdiagramme Q445057 --vertical-scale proportional
 ```
 
 | Wert | Wirkung |
@@ -376,7 +382,7 @@ Das SVG dokumentiert den gewählten Modus zusätzlich mit `data-vertical-scale="
 
 ### CSS-Vorlage
 
-Das vollständige Standard-Stylesheet liegt separat unter `src/riverfahrplan/styles/default.css`. Der Renderer liest diese Datei erst beim Erzeugen und bettet ihren Inhalt in das SVG ein. Farben, Linienbreiten, Chevron-Verhältnis, Infobox und übrige Darstellung können damit direkt im Repository geändert werden, während die erzeugte Datei weiterhin ein eigenständiges Standalone-SVG bleibt.
+Das vollständige Standard-Stylesheet liegt separat unter `src/flussdiagramme/styles/default.css`. Der Renderer liest diese Datei erst beim Erzeugen und bettet ihren Inhalt in das SVG ein. Farben, Linienbreiten, Chevron-Verhältnis, Infobox und übrige Darstellung können damit direkt im Repository geändert werden, während die erzeugte Datei weiterhin ein eigenständiges Standalone-SVG bleibt.
 
 Die Darstellung von Seen, Talsperren und anderen Wasserflächen wird am Anfang
 der Vorlage über die Variablen `--water-area-fill`,
@@ -389,7 +395,7 @@ davon nicht überschrieben.
 Eine alternative Vorlage wird mitgegeben über:
 
 ```bash
-riverfahrplan Q445057 --stylesheet mein-stil.css
+flussdiagramme Q445057 --stylesheet mein-stil.css
 ```
 
 Eine alternative Datei ersetzt das vollständige Standard-Stylesheet und sollte daher alle benötigten Klassen definieren. Die Standardvorlage wird als Paketdatei mitinstalliert.
@@ -398,8 +404,8 @@ Alternativ kann das SVG mit einem Pfad oder einer URL auf ein externes Styleshee
 verweisen, ohne dessen Inhalt einzubetten:
 
 ```bash
-riverfahrplan Q445057 --stylesheet-reference river.css
-riverfahrplan Q445057 --stylesheet-reference https://example.org/river.css
+flussdiagramme Q445057 --stylesheet-reference river.css
+flussdiagramme Q445057 --stylesheet-reference https://example.org/river.css
 ```
 
 `--stylesheet` und `--stylesheet-reference` schließen sich gegenseitig aus. Im
@@ -412,7 +418,7 @@ eigenständig.
 Zum Abgleich der Darstellung mit OpenStreetMap kann das SVG mit OSM-IDs erzeugt werden:
 
 ```bash
-riverfahrplan Q445057 --debug
+flussdiagramme Q445057 --debug
 ```
 
 Im Debug-Modus erhält jedes Ereignis- und Astlabel ein kleines anklickbares `ⓘ`. Der Klick öffnet eine Infobox über dem Diagramm. Sie enthält die OSM-Node-/Way-/Relations-IDs, bei Seitennetzen alle Hauptlaufanschlüsse mit der Rolle `outlet` oder `inlet` sowie Rohinformationen wie `waterway=*`, `ref=*`, Namensherkunft und vorhandene QA-Kennzeichen. Ein Klick auf `×` oder den abgedunkelten Hintergrund schließt die Box wieder.
@@ -434,9 +440,9 @@ Der Debug-Modus verändert weder Klassifikation noch Geometrie. Er ergänzt auss
 Der normale Modus zeigt die Überschrift und verlinkt Namen von Zu-, Abflüssen, Seitennetzen und Quellflüssen mit bekannter Wikidata-ID direkt relativ auf `Q1234.svg`. Der Linkmodus wird mit `--waterway-link-mode direct|host|none` gewählt; ohne Option gilt `direct`.
 
 ```bash
-riverfahrplan Q445057 --waterway-link-mode direct
-riverfahrplan Q445057 --waterway-link-mode host
-riverfahrplan Q445057 --waterway-link-mode none
+flussdiagramme Q445057 --waterway-link-mode direct
+flussdiagramme Q445057 --waterway-link-mode host
+flussdiagramme Q445057 --waterway-link-mode none
 ```
 
 `host` erzeugt kein direktes SVG-`href`. Stattdessen tragen die interaktiven Gruppen `data-wikidata-id`, `data-svg-href`, `role="link"` und `tabindex="0"`, sodass eine umgebende Webseite Klick und Tastaturereignisse per Event-Delegation behandeln kann. `none` erzeugt weder Link noch interaktive Linkgruppe; die Objektgruppen behalten ihre Wikidata- und OSM-Datenattribute für eine rein maschinenlesbare Zuordnung.
@@ -444,7 +450,7 @@ riverfahrplan Q445057 --waterway-link-mode none
 `--embedded` blendet die sichtbare Überschrift aus, reduziert den oberen Leerraum und verwendet ohne ausdrückliche Linkoption automatisch `host`. Das semantische Wurzel-`<title>` bleibt erhalten. Der Standarddateiname lautet dann `Q445057-embedded.svg`.
 
 ```bash
-riverfahrplan Q445057 --embedded
+flussdiagramme Q445057 --embedded
 ```
 
 Beide Einstellungen sind absichtlich getrennt: Beispielsweise erzeugt `--embedded --waterway-link-mode none` ein eingebettetes SVG ohne Interaktion. Das SVG-Wurzelelement dokumentiert die Auswahl mit `data-embedded` und `data-waterway-link-mode`. Für die Kartenanwendung ist eine Inline-Einbindung in ein DIV vorgesehen; die Webseite verwendet die Wikidata-ID, um Kartengeometrie und nächstes SVG selbst zu laden.
@@ -510,7 +516,7 @@ Die Fließmarkierung ist von der eigentlichen Gewässerlinie getrennt und besitz
 
 Alle übrigen Fließmarkierungen lassen sich entsprechend über `.flow-indicator`, `.flow-indicator-tributary`, `.flow-indicator-distributary`, `.flow-indicator-side-stream` und `.flow-indicator-mouth-receiver` anpassen. Seitennetze besitzen zusätzlich `.flow-indicator-side-stream-outlet`, `.flow-indicator-side-stream-inlet` und `.flow-indicator-side-stream-spine`.
 
-Die Richtungspalette wird in `src/riverfahrplan/styles/default.css` über CSS-Variablen festgelegt: Blau für den Hauptlauf, Grün für Zuflüsse und Quellgewässer sowie Ocker für Abflüsse und Mündungsgewässer. Fließgewässer und stehende Gewässer verwenden dieselbe Palette. Die vollständige Zuordnung beschreibt [Farben der Gewässerdiagramme](docs/diagram-colors.md).
+Die Richtungspalette wird in `src/flussdiagramme/styles/default.css` über CSS-Variablen festgelegt: Blau für den Hauptlauf, Grün für Zuflüsse und Quellgewässer sowie Ocker für Abflüsse und Mündungsgewässer. Fließgewässer und stehende Gewässer verwenden dieselbe Palette. Die vollständige Zuordnung beschreibt [Farben der Gewässerdiagramme](docs/diagram-colors.md).
 
 Eigene Stylesheets können die Farben für Hell- und Dunkelmodus überschreiben:
 
@@ -623,7 +629,7 @@ Die sichtbaren Objekte liegen in vier expliziten SVG-Ebenen: `#passage-layer` en
 
 Die Legende wird nur mit `--legend` gerendert. Sie verwendet für ihre Symbole dieselben Ereignis- und Gewässerklassen wie der eigentliche Verlauf und führt die tatsächlich vorkommenden Objektarten einzeln auf.
 
-Das eingebettete CSS stammt standardmäßig aus `src/riverfahrplan/styles/default.css` oder aus der mit `--stylesheet` gewählten Datei. Änderungen an der Vorlage wirken auf anschließend erzeugte SVGs; bestehende SVG-Dateien bleiben vollständig eigenständig. Nur `--stylesheet-reference` erzeugt stattdessen eine externe CSS-Abhängigkeit.
+Das eingebettete CSS stammt standardmäßig aus `src/flussdiagramme/styles/default.css` oder aus der mit `--stylesheet` gewählten Datei. Änderungen an der Vorlage wirken auf anschließend erzeugte SVGs; bestehende SVG-Dateien bleiben vollständig eigenständig. Nur `--stylesheet-reference` erzeugt stattdessen eine externe CSS-Abhängigkeit.
 
 ## Architektur
 
@@ -641,21 +647,21 @@ River-JSON
 Standalone-SVG
 ```
 
-Die Overpass-Abfragen liegen separat unter `src/riverfahrplan/resources/queries/` und werden mit dem Python-Paket installiert. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository und wird standardmäßig beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript und keine externen Daten; nur bei ausdrücklich gewähltem `--stylesheet-reference` hängt sie zusätzlich von der angegebenen CSS-Ressource ab.
+Die Overpass-Abfragen liegen separat unter `src/flussdiagramme/resources/queries/` und werden mit dem Python-Paket installiert. Der Cache enthält die Rohantworten und ist von den Queries getrennt. Die CSS-Quelle liegt separat im Repository und wird standardmäßig beim Erzeugen eingebettet. Die fertige SVG benötigt kein JavaScript und keine externen Daten; nur bei ausdrücklich gewähltem `--stylesheet-reference` hängt sie zusätzlich von der angegebenen CSS-Ressource ab.
 
 ## Wikidata-Abgleich und Gewässerkennungen
 
 | Aufgabe | Befehl und Anleitung |
 | --- | --- |
-| Zuflüsse, Gewässeraussagen und freigegebene Neuanlagen als QuickStatements ausgeben | `riverfahrplan-wikidata-tributaries-export` · [Zufluss-Export](docs/wikidata-tributaries.md) |
-| Fehlende LAWA-Kennzahlen mit amtlichem Beleg prüfen | `riverfahrplan-wikidata-gkz-export` · [LAWA-Export](docs/wikidata-gkz.md) |
-| Gewässerkennungen und Quellenvergleich als CSV ausgeben | `riverfahrplan-waterbody-ids-export` · [Gewässerkennungen](docs/waterbody-identifiers.md) |
+| Zuflüsse, Gewässeraussagen und freigegebene Neuanlagen als QuickStatements ausgeben | `flussdiagramme-wikidata-tributaries-export` · [Zufluss-Export](docs/wikidata-tributaries.md) |
+| Fehlende LAWA-Kennzahlen mit amtlichem Beleg prüfen | `flussdiagramme-wikidata-gkz-export` · [LAWA-Export](docs/wikidata-gkz.md) |
+| Gewässerkennungen und Quellenvergleich als CSV ausgeben | `flussdiagramme-waterbody-ids-export` · [Gewässerkennungen](docs/waterbody-identifiers.md) |
 
 Der Zufluss-Export verwendet vorhandene Gewässermodelle und schreibt
 QuickStatements und eine Prüfliste. Die Befehle lesen Wikidata und erzeugen
 lokale Dateien. Wikidata-Änderungen werden anschließend in QuickStatements
 ausgeführt. Für vorhandene Aufrufe und ausführliche JSON-Importvorschläge steht
-`riverfahrplan-wikidata-import` weiterhin zur Verfügung.
+`flussdiagramme-wikidata-import` weiterhin zur Verfügung.
 
 ## Tests
 

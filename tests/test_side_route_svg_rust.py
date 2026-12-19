@@ -1,7 +1,7 @@
 """Native inner side-route paths, clamped elbows, lane offsets and chevrons."""
 from copy import deepcopy
 import pytest
-from riverfahrplan import river_render_plan_rust as native
+from flussdiagramme import river_render_plan_rust as native
 import native_test_api as svg
 from test_graph_rust import worker
 from test_side_event_svg_rust import side_model

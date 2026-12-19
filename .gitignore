@@ -1,5 +1,6 @@
 *.egg-info/
 *.py[cod]
+*.json.lock
 .dist-*
 .pytest_cache/
 .venv/

@@ -2,8 +2,8 @@
 from copy import deepcopy
 import pytest
 import native_test_api as svg
-from riverfahrplan import river_render_plan_rust as native
-from riverfahrplan.model import RiverModel
+from flussdiagramme import river_render_plan_rust as native
+from flussdiagramme.model import RiverModel
 from test_graph_rust import worker, reference
 from test_metro_render_plan_rust import fixture_model
 from test_river_render_plan_rust import options

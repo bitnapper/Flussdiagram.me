@@ -50,7 +50,7 @@ python3 scripts/check-graph-reference.py \
   --backend compare --path-backend compare --stem-backend compare \
   --events-backend compare --projection-backend compare \
   --crossings-backend compare --structure-backend compare --dam-backend compare \
-  --rust-command rust/catalogue-geometry/target/release/riverfahrplan-catalogue-geometry
+  --rust-command rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
 ```
 
 Referenzen dürfen weiterhin nur mit Python aufgezeichnet werden. Die neue
