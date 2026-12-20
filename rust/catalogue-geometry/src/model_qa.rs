@@ -657,6 +657,10 @@ fn build(r: Request) -> Result<Value, String> {
         }
     }
     let mut geos = None;
+    // A single flowline can traverse adjacent water polygons without being
+    // split at their common shore. Never extend coverage across a dry edge.
+    let mut water_edges = vec![false; m.main_path.len().saturating_sub(1)];
+    let mut passages = Vec::new();
     for passage in &m.passages {
         if !matches!(passage.kind.as_deref(), Some("lake" | "pond" | "reservoir" | "basin" | "water"))
             || !matches!((passage.downstream_km, passage.upstream_km), (Some(lo), Some(hi)) if hi > lo)
@@ -695,6 +699,12 @@ fn build(r: Request) -> Result<Value, String> {
         };
         let boundary_nodes: HashSet<_> = boundary_ways.iter()
             .flat_map(|way| way.nodes.iter().copied()).collect();
+        if boundary_nodes.contains(&downstream) && boundary_nodes.contains(&upstream) {
+            water_edges[start..end].fill(true);
+        }
+        passages.push((passage, downstream, upstream, start, end, boundary_ways, boundary_nodes));
+    }
+    for (passage, downstream, upstream, start, end, boundary_ways, boundary_nodes) in passages {
         let mouth_inside = start == 0 && !boundary_nodes.contains(&downstream);
         let confluence_overlap = mouth_inside && m.mouth_node_id == Some(downstream)
             && m.mouth_receiver.as_ref().is_some_and(|receiver| {
@@ -707,21 +717,57 @@ fn build(r: Request) -> Result<Value, String> {
             continue;
         }
         let endpoints = [downstream, upstream];
-        // A reservoir can drain through a submerged intake before the pipe reaches the dam.
-        let submerged_outlet = passage.kind.as_deref() == Some("reservoir")
-            && !boundary_nodes.contains(&downstream)
-            && start > 0
-            && main_ids.iter().filter_map(|id| ways.get(id)).any(|way| {
-                raw::tag(&way.tags, "waterway") == "pressurised"
-                    && raw::tag(&way.tags, "usage") == "penstock"
-                    && (way.nodes.starts_with(&[downstream, m.main_path[start - 1]])
-                        || way.nodes.ends_with(&[m.main_path[start - 1], downstream]))
-            });
-        let missing: Vec<_> = endpoints.iter().copied()
-            .filter(|id| !boundary_nodes.contains(id) && !(*id == downstream && submerged_outlet))
-            .collect();
         let segment = &m.main_path[start..=end];
         let mut flowline_edges = vec![false; end - start];
+        let mut missing = Vec::new();
+        // A submerged connection can cross the shoreline in the middle of
+        // a tunnel. Require the actual exterior path edge, in either direction.
+        for (position, outside) in [
+            (start, start.checked_sub(1)),
+            (end, (end + 1 < m.main_path.len()).then_some(end + 1)),
+        ] {
+            let node = m.main_path[position];
+            let mut connected = false;
+            if let Some(outside) = outside {
+                let neighbour = m.main_path[outside];
+                for way in main_ids.iter().filter_map(|id| ways.get(id)) {
+                    let underground = crate::underground_runs::tagged_values(
+                        way.tags.get("tunnel").map(String::as_str),
+                        way.tags.get("covered").map(String::as_str),
+                        way.tags.get("location").map(String::as_str),
+                        " \t\n\r",
+                    );
+                    let penstock = passage.kind.as_deref() == Some("reservoir")
+                        && raw::tag(&way.tags, "waterway") == "pressurised"
+                        && raw::tag(&way.tags, "usage") == "penstock";
+                    if !underground && !penstock {
+                        continue;
+                    }
+                    for (i, pair) in way.nodes.windows(2).enumerate() {
+                        let inward = if pair == [neighbour, node] {
+                            way.nodes[i + 1..].iter().copied().collect::<Vec<_>>()
+                        } else if pair == [node, neighbour] {
+                            way.nodes[..=i].iter().rev().copied().collect()
+                        } else {
+                            continue;
+                        };
+                        connected = true;
+                        // Only the contiguous underground prefix is exempt.
+                        for (offset, id) in inward.iter().skip(1).take(end - start).enumerate() {
+                            let edge = if position == start { offset } else { end - start - 1 - offset };
+                            let next = if position == start { edge + 1 } else { edge };
+                            if *id != segment[next] {
+                                break;
+                            }
+                            flowline_edges[edge] = true;
+                        }
+                    }
+                }
+            }
+            if !connected && !boundary_nodes.contains(&node) {
+                missing.push(node);
+            }
+        }
         if missing.is_empty() {
             for way in main_ids.iter().filter_map(|id| ways.get(id)) {
                 if raw::tag(&way.tags, "waterway") != "flowline" || way.nodes.len() < 2 {
@@ -731,12 +777,17 @@ fn build(r: Request) -> Result<Value, String> {
                     continue;
                 };
                 let (lo, hi) = (*first.min(last), *first.max(last));
-                if lo < start || hi > end {
+                let from = lo.max(start);
+                let to = hi.min(end);
+                if from >= to
+                    || !water_edges[lo..from].iter().all(|edge| *edge)
+                    || !water_edges[to..hi].iter().all(|edge| *edge)
+                {
                     continue;
                 }
                 let route = &m.main_path[lo..=hi];
                 if way.nodes.as_slice() == route || way.nodes.iter().rev().eq(route.iter()) {
-                    flowline_edges[lo - start..hi - start].fill(true);
+                    flowline_edges[from - start..to - start].fill(true);
                 }
             }
         }

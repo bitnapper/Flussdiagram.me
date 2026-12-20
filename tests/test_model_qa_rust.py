@@ -334,3 +334,54 @@ def test_invalid_requests(corruption, worker, monkeypatch):
     if corruption == "reference": payload["relations"][0]["members"][0]["reference"] = "invalid"
     process = subprocess.run([str(worker), "--model-qa"], input=json.dumps(payload), text=True, capture_output=True)
     assert process.returncode != 0
+
+
+@pytest.mark.parametrize("inlet", [True, False])
+@pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("tag", [{"tunnel": "yes"}, {"location": "underground"}])
+def test_submerged_shore_crossing_only_exempts_connected_tunnel(inlet, reverse, tag):
+    dataset, result, model = prepared("flowline_valid")
+    # Innerstetalsperre: the last contained node lies inside the tunnel way.
+    dataset.ways[30].node_ids = [1, 6, 7, 1] if inlet else [5, 3, 7, 5]
+    dataset.ways[10].node_ids = [1, 2] if inlet else [2, 3]
+    tunnel = [2, 3, 6] if inlet else [2, 1, 5]
+    dataset.ways[41] = OsmWay(41, tunnel[::-1] if reverse else tunnel,
+                              {"waterway": "river", **tag})
+    result.main_way_ids.add(41)
+
+    def warnings():
+        return [f.details["missing_boundary_node_ids"]
+                for f in qa.collect_osm_qa_findings(dataset, result, model)
+                if f.code == "standing_water_passage_flowline"]
+
+    assert warnings() == []
+    dataset.ways[10].tags["waterway"] = "river"
+    assert warnings() == [[]]
+    dataset.ways[41].node_ids = [2, tunnel[1], 7]
+    assert warnings() == [[3 if inlet else 1]]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_one_flowline_across_adjacent_pond_and_basin(reverse):
+    dataset, result, model = prepared("flowline_multipolygon")
+    # Grane: one flowline crosses the Hüttenteich and the adjacent basin.
+    dataset.ways[30].node_ids = [1, 2, 7, 1]
+    dataset.ways[32] = OsmWay(32, [2, 3, 7, 2], {"natural": "water", "water": "basin"})
+    model.passages = [
+        RiverPassage("relation", 31, "pond", None, 1, 2, 1., 2.),
+        RiverPassage("way", 32, "basin", None, 2, 3, 2., 3.),
+    ]
+    if reverse:
+        dataset.ways[10].node_ids.reverse()
+        model.passages.reverse()
+
+    def warnings():
+        return {f.osm_id for f in qa.collect_osm_qa_findings(dataset, result, model)
+                if f.code == "standing_water_passage_flowline"}
+
+    assert warnings() == set()
+    dataset.ways[10].tags["waterway"] = "river"
+    assert warnings() == {31, 32}
+    dataset.ways[10].tags["waterway"] = "flowline"
+    model.passages = [p for p in model.passages if p.osm_id == 31]
+    assert warnings() == {31}
