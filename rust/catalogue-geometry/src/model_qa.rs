@@ -271,6 +271,31 @@ fn build(r: Request) -> Result<Value, String> {
         _ => None,
     };
     let main_ids: BTreeSet<_> = r.main_way_ids.iter().copied().collect();
+    if qid.starts_with('Q') && target.is_empty() && main_ids.len() > 1 {
+        let mut missing = Vec::new();
+        let mut tagged = Vec::new();
+        for id in &main_ids {
+            let Some(way) = ways.get(id) else { continue };
+            if raw::tag(&way.tags, "name").trim().is_empty() {
+                continue;
+            }
+            match raw::tag(&way.tags, "wikidata") {
+                "" => missing.push(*id),
+                value if value == qid => tagged.push(*id),
+                _ => (),
+            }
+        }
+        if !missing.is_empty() && !tagged.is_empty() {
+            let mut affected = tagged;
+            affected.extend(&missing);
+            out.push(finding(
+                "incomplete_waterway_wikidata",
+                format!("Nur ein Teil des Hauptlaufs trägt wikidata={qid}. Bei folgenden Wegen fehlt die Kennung: {}. Alternativ eine gemeinsame Wasserweg-Relation mit dieser Kennung verwenden.", ids(missing.iter().copied())),
+                "error", qid, None, None,
+                json!({"way_ids":affected, "missing_way_ids":missing}),
+            ));
+        }
+    }
     if let Some((receiver, kind)) = m.mouth_receiver.as_ref().and_then(|receiver| {
         let kind = receiver.kind.as_deref()?;
         (receiver.connection_kind.as_deref() != Some("continuation")
@@ -307,6 +332,27 @@ fn build(r: Request) -> Result<Value, String> {
         }
     }
     if let Some(rel) = role_relation {
+        // Only include ways sharing a main-path edge at the reported node.
+        // A tributary or another branch can meet the same node.
+        let role_ways = |targets: &BTreeSet<i64>| {
+            let edges: HashSet<_> = m
+                .main_path
+                .windows(2)
+                .filter(|pair| targets.contains(&pair[0]) || targets.contains(&pair[1]))
+                .map(|pair| (pair[0].min(pair[1]), pair[0].max(pair[1])))
+                .collect();
+            main_ids
+                .iter()
+                .copied()
+                .filter(|id| {
+                    ways.get(id).is_some_and(|way| {
+                        way.nodes.windows(2).any(|pair| {
+                            edges.contains(&(pair[0].min(pair[1]), pair[0].max(pair[1])))
+                        })
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
         if let Some(receiver) = &m.mouth_receiver {
             let tags = match receiver.object_type.as_str() {
                 "way" => ways.get(&receiver.osm_id).map(|object| &object.tags),
@@ -334,7 +380,8 @@ fn build(r: Request) -> Result<Value, String> {
                     qid,
                     Some("relation"),
                     Some(rel.id),
-                    json!({"mouth_node_id":mouth_id}),
+                    json!({"mouth_node_id":mouth_id,
+                           "way_ids":role_ways(&BTreeSet::from([mouth_id]))}),
                 ));
             }
         }
@@ -367,7 +414,8 @@ fn build(r: Request) -> Result<Value, String> {
                 qid,
                 Some("relation"),
                 Some(rel.id),
-                json!({"spring_node_ids":missing_springs}),
+                json!({"spring_node_ids":missing_springs,
+                       "way_ids":role_ways(&missing_springs)}),
             ));
         }
     }

@@ -94,58 +94,20 @@ pub(crate) fn main_ids(
     id: &str,
     order: &pbf::DatasetOrder,
 ) -> (BTreeSet<i64>, Option<MainWayParts>) {
-    if way_identity(id) {
-        let related: HashSet<_> = data
-            .relations
-            .values()
+    let mut named = BTreeSet::new();
+    if way_identity(id) || id.starts_with('Q') {
+        let related = data.relations.values()
             .filter(|r| raw::waterway(r))
             .flat_map(|r| raw::walk(r.id, &data.relations, false).0)
             .collect();
-        let candidates: HashMap<_, _> = data
-            .ways
-            .iter()
-            .filter(|(wid, w)| {
-                !related.contains(wid)
-                    && tag(&w.tags, "wikidata").is_empty()
-                    && raw::catalogue(tag(&w.tags, "waterway"))
-                    && !w.name_key.is_empty()
-                    && w.nodes.len() >= 2
-            })
-            .map(|(wid, w)| (*wid, w))
-            .collect();
-        let mut ports: HashMap<(&str, i64), Vec<i64>> = HashMap::new();
-        for (wid, w) in &candidates {
-            for n in &w.nodes {
-                ports.entry((&w.name_key, *n)).or_default().push(*wid);
+        for (identity, ids) in raw::named_components(&data.ways, &related) {
+            if identity == id {
+                named.extend(ids);
             }
         }
-        let mut visited = HashSet::new();
-        for wid in candidates.keys() {
-            if visited.contains(wid) {
-                continue;
-            }
-            let mut pending = vec![*wid];
-            let mut component = BTreeSet::new();
-            while let Some(wid) = pending.pop() {
-                if !visited.insert(wid) {
-                    continue;
-                }
-                component.insert(wid);
-                let w = candidates[&wid];
-                for n in &w.nodes {
-                    pending.extend(
-                        ports[&(w.name_key.as_str(), *n)]
-                            .iter()
-                            .copied()
-                            .filter(|w| !visited.contains(w)),
-                    );
-                }
-            }
-            if id == format!("W{}", component.first().unwrap()) {
-                return (component, None);
-            }
+        if way_identity(id) {
+            return (named, None);
         }
-        return (BTreeSet::new(), None);
     }
     let mut parts = MainWayParts {
         direct: order
@@ -156,6 +118,7 @@ pub(crate) fn main_ids(
             .collect(),
         ..MainWayParts::default()
     };
+    parts.direct.extend(named);
     let mut direct: BTreeSet<_> = parts.direct.iter().copied().collect();
     let (mut included, mut excluded) = (BTreeSet::new(), BTreeSet::new());
     for r in order

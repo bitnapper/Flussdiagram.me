@@ -179,6 +179,70 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
     })
 }
 
+/// Resolve connected, named ways outside waterway relations. A partial
+/// Wikidata tag identifies the component only when all matching contacts agree.
+pub(super) fn named_components(
+    ways: &HashMap<i64, RawWay>,
+    related: &HashSet<i64>,
+) -> Vec<(String, BTreeSet<i64>)> {
+    let mut way_ids: Vec<_> = ways.keys().copied().collect();
+    way_ids.sort_unstable();
+    let mut parent = HashMap::new();
+    let mut node_ways: HashMap<(&str, i64), i64> = HashMap::new();
+    for &id in &way_ids {
+        let w = &ways[&id];
+        if !catalogue(tag(&w.tags, "waterway")) {
+            continue;
+        }
+        if !tag(&w.tags, "wikidata").is_empty() {
+            continue;
+        }
+        if related.contains(&id) || w.name_key.is_empty() || w.nodes.len() < 2 {
+            continue;
+        }
+        parent.insert(id, id);
+        for &node in &w.nodes {
+            if let Some(&first) = node_ways.get(&(w.name_key.as_str(), node)) {
+                let a = find(&mut parent, id);
+                let b = find(&mut parent, first);
+                parent.insert(a, b);
+            } else {
+                node_ways.insert((w.name_key.as_str(), node), id);
+            }
+        }
+    }
+    let mut components: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
+    for &id in &way_ids {
+        if parent.contains_key(&id) {
+            let root = find(&mut parent, id);
+            components.entry(root).or_default().insert(id);
+        }
+    }
+    let mut anchors = HashMap::new();
+    for w in ways.values() {
+        let qid = tag(&w.tags, "wikidata");
+        if !qid.strip_prefix('Q').is_some_and(|n| !n.starts_with('0') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) || related.contains(&w.id)
+            || !catalogue(tag(&w.tags, "waterway")) || w.nodes.len() < 2 {
+            continue;
+        }
+        for &node in &w.nodes {
+            if let Some(&id) = node_ways.get(&(w.name_key.as_str(), node)) {
+                let root = find(&mut parent, id);
+                let anchor = anchors.entry(root).or_insert(Some(qid));
+                if *anchor != Some(qid) {
+                    *anchor = None;
+                }
+            }
+        }
+    }
+    components.into_iter().map(|(root, ids)| {
+        let identity = anchors.get(&root).copied().flatten()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("W{}", ids.first().unwrap()));
+        (identity, ids)
+    }).collect()
+}
+
 /// Group retained records without cloning tags or node sequences.
 pub(super) fn groups(
     nodes: &HashSet<i64>,
@@ -210,57 +274,23 @@ pub(super) fn groups(
         g.ways.extend(members);
         g.missing.extend(missing);
     }
-    let mut way_ids: Vec<_> = ways.keys().copied().collect();
-    way_ids.sort_unstable();
-    let mut parent = HashMap::new();
-    let mut node_ways: HashMap<(&str, i64), i64> = HashMap::new();
-    for &id in &way_ids {
-        let w = &ways[&id];
-        if !catalogue(tag(&w.tags, "waterway")) {
-            continue;
-        }
-        let wd = tag(&w.tags, "wikidata");
-        if !wd.is_empty() {
-            let g = groups.entry(wd.into()).or_default();
-            g.direct.push(id);
-            g.ways.insert(id);
-            continue;
-        }
-        if related.contains(&id) || w.name_key.is_empty() || w.nodes.len() < 2 {
-            continue;
-        }
-        parent.insert(id, id);
-        for &node in &w.nodes {
-            if let Some(&first) = node_ways.get(&(w.name_key.as_str(), node)) {
-                let a = find(&mut parent, id);
-                let b = find(&mut parent, first);
-                parent.insert(a, b);
-            } else {
-                node_ways.insert((w.name_key.as_str(), node), id);
-            }
-        }
-    }
-    let mut components: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
-    for &id in &way_ids {
-        if parent.contains_key(&id) {
-            let root = find(&mut parent, id);
-            components.entry(root).or_default().insert(id);
-        }
+    let mut tagged: Vec<_> = ways.values().filter(|w| {
+        catalogue(tag(&w.tags, "waterway")) && !tag(&w.tags, "wikidata").is_empty()
+    }).collect();
+    tagged.sort_unstable_by_key(|w| w.id);
+    for w in tagged {
+        let g = groups.entry(tag(&w.tags, "wikidata").into()).or_default();
+        g.direct.push(w.id);
+        g.ways.insert(w.id);
     }
     let mut way_river_ids = BTreeMap::new();
-    for ids in components.into_values() {
-        let first = ids.first().unwrap();
+    for (identity, ids) in named_components(ways, &related) {
         for id in &ids {
-            way_river_ids.insert(*id, format!("W{first}"));
+            way_river_ids.insert(*id, identity.clone());
         }
-        groups.insert(
-            format!("W{first}"),
-            RawGroup {
-                direct: ids.iter().copied().collect(),
-                ways: ids,
-                ..Default::default()
-            },
-        );
+        let group = groups.entry(identity).or_default();
+        group.direct.extend(ids.iter().copied());
+        group.ways.extend(ids);
     }
     let groups = groups.into_iter().map(|(id,g)| {
         let mut names=Vec::new(); let mut types=BTreeSet::new();

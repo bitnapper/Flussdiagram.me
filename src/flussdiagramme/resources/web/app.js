@@ -578,6 +578,11 @@
       }
     };
     add(finding.object_type, finding.osm_id);
+    if (finding.code === "missing_mouth_relation_member") {
+      add("node", finding.details?.mouth_node_id);
+    } else if (finding.code === "missing_spring_relation_members") {
+      (finding.details?.spring_node_ids || []).forEach(id => add("node", id));
+    }
     [
       ["node_ids", "node"],
       ["way_ids", "way"],

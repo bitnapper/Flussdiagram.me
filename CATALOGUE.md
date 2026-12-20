@@ -8,7 +8,7 @@ It is deliberately separate from `manifest.json`:
 - the manifest answers which validated diagram artefacts are available and
   where they can be loaded.
 
-The catalogue contains one GeoJSON feature per `river_id`: a Wikidata QID where available, otherwise an OSM-only `R<relation ID>` or `W<lowest connected Way ID>` identity. Disconnected named Way components remain separate. A feature combines
+The catalogue contains one GeoJSON feature per `river_id`: a Wikidata QID where available, otherwise an OSM-only `R<relation ID>` or `W<lowest connected Way ID>` identity. Outside waterway relations, a connected group of named ways without a QID inherits the QID of a same-name waterway sharing a node if all such tagged neighbours agree. Conflicting QIDs leave the group under its local W identity. Disconnected named Way components remain separate. A partially tagged main course without a matching waterway relation produces one `incomplete_waterway_wikidata` error listing the missing ways. Fully untagged courses do not trigger this error. A feature combines
 all matching waterway relations and directly tagged waterway ways found across
 the input files. Nested waterway relations are followed recursively, while
 members with `role=tributary` are excluded from the parent geometry.

@@ -32,9 +32,13 @@ def inferred_main_way_ids(dataset, river_id):
    if way and untyped_waterway_member(way.tags): ids.add(way.osm_id)
  return ids
 def determine_main_way_ids(dataset,wikidata_id):
- if OSM_WAY_ID.fullmatch(wikidata_id):
-  return way_only_components(dataset,CATALOGUE_WATERWAYS).get(wikidata_id,set())
+ named = set()
+ if OSM_WAY_ID.fullmatch(wikidata_id) or wikidata_id.startswith("Q"):
+  named = way_only_components(dataset,CATALOGUE_WATERWAYS).get(wikidata_id,set())
+  if OSM_WAY_ID.fullmatch(wikidata_id):
+   return named
  direct_ids={w.osm_id for w in dataset.ways.values() if w.tags.get("wikidata")==wikidata_id}
+ direct_ids.update(named)
  included_relation_ids=set(); excluded_relation_ids=set()
  for rel in dataset.relations.values():
   if not matching_relation(rel,wikidata_id) or not is_waterway_relation(rel): continue

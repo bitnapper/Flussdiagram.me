@@ -1960,7 +1960,7 @@ console.log(JSON.stringify(true));
 
 
 @pytest.mark.skipif(not NODE, reason="Node.js required")
-def test_incomplete_waterway_josm_groups_old_findings_by_relation():
+def test_waterway_josm_groups_old_findings_and_loads_role_segments():
     source = r"""
 const app = require('fs').readFileSync(__APP__, 'utf8');
 const editor = require(__EDITOR__);
@@ -1977,6 +1977,12 @@ const legacy = (relation, way) => ({
 const groups = context.groupWaterwayFindings([
   legacy(42, 9), legacy(43, 7), legacy(42, 8), legacy(42, 9)
 ]);
+groups.push(
+  {code: 'missing_mouth_relation_member', object_type: 'relation', osm_id: 44,
+   details: {mouth_node_id: 11, way_ids: [12]}},
+  {code: 'missing_spring_relation_members', object_type: 'relation', osm_id: 45,
+   details: {spring_node_ids: [21, 22], way_ids: [23, 24]}}
+);
 console.log(JSON.stringify(groups.map(group => context.findingJosmUrl(
   group, context.findingIdentities(group)
 ))));
@@ -1985,4 +1991,6 @@ console.log(JSON.stringify(groups.map(group => context.findingJosmUrl(
                            .replace("__EDITOR__", json.dumps(str(OSM_EDITOR_JS)))) == [
         "http://127.0.0.1:8111/load_object?objects=r42%2Cw8%2Cw9&relation_members=true",
         "http://127.0.0.1:8111/load_object?objects=r43%2Cw7&relation_members=true",
+        "http://127.0.0.1:8111/load_object?objects=r44%2Cn11%2Cw12&relation_members=false",
+        "http://127.0.0.1:8111/load_object?objects=r45%2Cn21%2Cn22%2Cw23%2Cw24&relation_members=false",
     ]

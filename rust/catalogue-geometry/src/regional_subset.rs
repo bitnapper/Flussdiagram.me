@@ -395,48 +395,12 @@ impl Index {
             .filter(|id| raw::waterway(&data.relations[id]))
             .flat_map(|id| raw::walk(*id, &data.relations, false).0)
             .collect();
-        let mut parent = HashMap::new();
-        let mut ports: HashMap<(&str, i64), i64> = HashMap::new();
-        fn find(parent: &mut HashMap<i64, i64>, id: i64) -> i64 {
-            let mut n = id;
-            while parent[&n] != n {
-                let p = parent[&n];
-                let root = parent[&p];
-                parent.insert(n, root);
-                n = root;
+        for (identity, ids) in raw::named_components(&data.ways, &related) {
+            if identity.starts_with('W') {
+                direct.insert(identity, Ids::from_iter(ids).copied());
+            } else {
+                merge_iter(direct.entry(identity).or_default(), ids);
             }
-            n
-        }
-        for id in &order.ways {
-            let w = &data.ways[id];
-            if !related.contains(id)
-                && raw::tag(&w.tags, "wikidata").is_empty()
-                && raw::catalogue(raw::tag(&w.tags, "waterway"))
-                && !w.name_key.is_empty()
-                && w.nodes.len() >= 2
-            {
-                parent.insert(*id, *id);
-                for node in &w.nodes {
-                    if let Some(first) = ports.get(&(w.name_key.as_str(), *node)) {
-                        let a = find(&mut parent, *id);
-                        let b = find(&mut parent, *first);
-                        parent.insert(a, b);
-                    } else {
-                        ports.insert((w.name_key.as_str(), *node), *id);
-                    }
-                }
-            }
-        }
-        let mut candidates: Vec<_> = parent.keys().copied().collect();
-        candidates.sort_unstable();
-        let mut components: HashMap<i64, Ids> = HashMap::new();
-        for id in candidates {
-            let root = find(&mut parent, id);
-            components.entry(root).or_default().insert(id);
-        }
-        for ids in components.into_values() {
-            let first = ids.iter().min().unwrap();
-            direct.insert(format!("W{first}"), ids.copied());
         }
         for id in &order.ways {
             let w = &data.ways[id];

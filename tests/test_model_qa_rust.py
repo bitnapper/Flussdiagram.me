@@ -228,7 +228,7 @@ def test_mouth_role_finding(case):
         assert len(findings) == 1
         finding = findings[0]
         assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "relation", 20)
-        assert finding.details == {"mouth_node_id": 1}
+        assert finding.details == {"mouth_node_id": 1, "way_ids": [10]}
     else:
         assert not findings
 
@@ -243,7 +243,19 @@ def test_waterway_spring_members(case):
         finding, = findings
         assert (finding.severity, finding.object_type, finding.osm_id) == ("warning", "relation", 20)
         expected = [2] if case == "spring_role_partial" else [2, 3]
-        assert finding.details == {"spring_node_ids": expected}
+        assert finding.details == {"spring_node_ids": expected, "way_ids": [10]}
+
+def test_role_findings_only_load_adjacent_main_path_segments():
+    dataset, result, model = prepared("spring_role_missing")
+    model.mouth_node_id = 1
+    dataset.ways[10].node_ids = [1, 2]
+    dataset.ways[12] = OsmWay(12, [2, 4], {"waterway": "river"})
+    result.main_way_ids.update({11, 12})
+    result.main_edge_keys.add((2, 4))
+    findings = {f.code: f.details for f in qa.collect_osm_qa_findings(dataset, result, model)}
+    assert findings["missing_mouth_relation_member"]["way_ids"] == [10]
+    assert findings["missing_spring_relation_members"]["way_ids"] == [10, 11]
+
 
 @pytest.mark.parametrize("case", FLOWLINE_CASES)
 def test_standing_water_passage_flowline(case):

@@ -268,6 +268,67 @@ mod tests {
     }
 
     #[test]
+    fn barschenkulk_uses_one_identity_and_reports_only_partial_tags() {
+        let mut data = dataset(
+            &[
+                (1134062277, [1, 2], "Barschenkulk"),
+                (1148626803, [2, 3], "Barschenkulk"),
+                (1148626802, [3, 4], "Barschenkulk"),
+            ],
+            None,
+        );
+        let qid = "Q142776010";
+        let check = |data: &pbf::Imported, identity: &str, count: usize| {
+            let graph = graph::build(data, identity, None).unwrap();
+            assert_eq!(graph.main_way_ids.len(), 3);
+            let qa = findings(data, &graph, identity, &[4, 3, 2, 1]);
+            let errors: Vec<_> = qa
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|f| f["code"] == "incomplete_waterway_wikidata")
+                .collect();
+            assert_eq!(errors.len(), count);
+            if count > 0 {
+                assert_eq!(
+                    errors[0]["details"]["missing_way_ids"],
+                    json!([1134062277, 1148626803])
+                );
+                assert_eq!(errors[0]["severity"], "error");
+            }
+        };
+        check(&data, "W1134062277", 0);
+        data.ways
+            .get_mut(&1148626802)
+            .unwrap()
+            .tags
+            .insert("wikidata".into(), qid.into());
+        check(&data, qid, 1);
+        let (groups, links) = raw::groups(
+            &data.nodes.keys().copied().collect(),
+            &data.ways,
+            &data.relations,
+            None,
+        );
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].id, qid);
+        assert_eq!(links[&1134062277], qid);
+        data.ways
+            .get_mut(&1134062277)
+            .unwrap()
+            .tags
+            .insert("wikidata".into(), "Q99".into());
+        assert_eq!(
+            graph::build(&data, qid, None).unwrap().main_way_ids.len(),
+            1
+        );
+        for way in data.ways.values_mut() {
+            way.tags.insert("wikidata".into(), qid.into());
+        }
+        check(&data, qid, 0);
+    }
+
+    #[test]
     fn wurmbach_relation_recovers_omitted_ways_as_part_of_the_main_course() {
         let relation = 3860013;
         let data = dataset(
