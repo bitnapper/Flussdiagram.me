@@ -618,9 +618,38 @@
     });
   }
 
+  // Older exports contain one finding per missing way.
+  function groupWaterwayFindings(findings) {
+    const groups = new Map();
+    const result = [];
+    for (const finding of findings) {
+      const relation = finding.details?.relation_ids?.[0];
+      if (finding.code !== "incomplete_waterway_relation" ||
+          finding.object_type !== "way" || !relation) {
+        result.push(finding);
+        continue;
+      }
+      if (!groups.has(relation)) {
+        const grouped = { ...finding, object_type: "relation", osm_id: relation,
+          details: { relation_ids: [relation], way_ids: [] } };
+        groups.set(relation, grouped);
+        result.push(grouped);
+      }
+      groups.get(relation).details.way_ids.push(finding.osm_id);
+    }
+    for (const group of groups.values()) {
+      const ways = [...new Set(group.details.way_ids)].sort((a, b) => a - b);
+      group.details.way_ids = ways;
+      group.message = ways.length === 1
+        ? `In Wasserweg-Relation ${group.osm_id} fehlt ein gleichnamiger Weg des Hauptlaufs.`
+        : `In Wasserweg-Relation ${group.osm_id} fehlen ${ways.length} gleichnamige Wege des Hauptlaufs.`;
+    }
+    return result;
+  }
+
   function riverQaFindings(river) {
     const findings = Array.isArray(river.metadata?.qa_findings)
-      ? river.metadata.qa_findings.slice()
+      ? groupWaterwayFindings(river.metadata.qa_findings)
       : [];
     if (river === state.selectedRiver) {
       findings.push(...state.wikidataQaFindings);
@@ -2692,6 +2721,12 @@
     });
   }
 
+  function findingJosmUrl(finding, identities) {
+    return osmEditor.josmRemoteUrl(identities, {
+      relationMembers: finding.code === "incomplete_waterway_relation"
+    });
+  }
+
   function renderDebugFindings(river) {
     const findings = riverQaFindings(river);
     elements.debugFindings.replaceChildren();
@@ -2795,7 +2830,7 @@
           josmButton.disabled = true;
           status.textContent = " Verbindung zu JOSM …";
           try {
-            const response = await fetch(osmEditor.josmRemoteUrl(identities), {
+            const response = await fetch(findingJosmUrl(finding, identities), {
               cache: "no-store",
               credentials: "omit",
               redirect: "error"

@@ -1037,20 +1037,34 @@ fn build_dataset(
     if !repairs.is_empty() {
         let path_edges: HashSet<_> = path.windows(2).map(|p| (p[0].min(p[1]), p[0].max(p[1]))).collect();
         let repairs: HashMap<_, _> = repairs.into_iter().map(|repair| (repair.way_id, repair)).collect();
+        let mut missing = BTreeMap::<i64, BTreeSet<i64>>::new();
         for way in &dataset.ways {
             let Some(repair) = repairs.get(&way.key) else { continue };
             if !way.nodes.windows(2).any(|p| path_edges.contains(&(p[0].min(p[1]), p[0].max(p[1])))) {
                 continue;
             }
-            let (code, message) = if repair.unnamed {
-                ("unnamed_waterway_gap", format!("Unbenannter OSM-Way {} verbindet gleichnamige Abschnitte des Hauptlaufs.", way.key))
+            if repair.unnamed {
+                repaired_findings.push(finding(
+                    "unnamed_waterway_gap",
+                    format!("Unbenannter OSM-Way {} verbindet gleichnamige Abschnitte des Hauptlaufs.", way.key),
+                    "error", river_id, Some("way"), Some(way.key),
+                    json!({"relation_ids":repair.relation_id.into_iter().collect::<Vec<_>>()}),
+                ));
             } else if let Some(relation_id) = repair.relation_id {
-                ("incomplete_waterway_relation", format!("Gleichnamige Fortsetzung OSM-Way {} fehlt in Wasserweg-Relation {relation_id}.", way.key))
+                missing.entry(relation_id).or_default().insert(way.key);
+            }
+        }
+        for (relation_id, ways) in missing {
+            let message = if ways.len() == 1 {
+                format!("In Wasserweg-Relation {relation_id} fehlt ein gleichnamiger Weg des Hauptlaufs.")
             } else {
-                continue;
+                format!("In Wasserweg-Relation {relation_id} fehlen {} gleichnamige Wege des Hauptlaufs.", ways.len())
             };
-            repaired_findings.push(finding(code, message, "error", river_id, Some("way"), Some(way.key),
-                json!({"relation_ids":repair.relation_id.into_iter().collect::<Vec<_>>()})));
+            repaired_findings.push(finding(
+                "incomplete_waterway_relation", message, "error", river_id,
+                Some("relation"), Some(relation_id),
+                json!({"relation_ids":[relation_id], "way_ids":ways}),
+            ));
         }
     }
     let mut result = build(Request {

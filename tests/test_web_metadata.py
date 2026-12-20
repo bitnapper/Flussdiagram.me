@@ -1624,7 +1624,7 @@ function extract(name) {
   return app.slice(start, app.indexOf('\n  function ', start + 10));
 }
 vm.createContext(context);
-vm.runInContext(['operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects', 'osmRiverNameObjects',
+vm.runInContext(['groupWaterwayFindings', 'operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects', 'osmRiverNameObjects',
   'displayedOsmWayIds', 'wikidataWayFinding', 'tributarySideLabel', 'renderWikidataResult'].map(extract).join('\n'), context);
 const result = normalise({P31: [claim('Q2')], P17: [claim('Q3')]});
 assert.equal(context.riverQaFindings(river).length, 1);
@@ -1721,7 +1721,7 @@ const lake = {entity_kind: 'waterbody', metadata: {osm_objects: [
 const state = {selectedRiver: river, wikidataQaFindings: [], wikidataOperators: []};
 const context = {state};
 vm.createContext(context);
-vm.runInContext(['operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects',
+vm.runInContext(['groupWaterwayFindings', 'operatorQaFindings', 'riverQaFindings', 'osmMetadataObjects',
   'osmRiverNameObjects'].map(extract).join('\n'), context);
 
 const finding = context.riverQaFindings(river);
@@ -1957,3 +1957,32 @@ assert.equal(calculated.children[2].children[2].children[0].children[1], 'Quellh
 console.log(JSON.stringify(true));
 '''
     assert _run_node(source.replace("__APP__", json.dumps(str(APP_JS)))) is True
+
+
+@pytest.mark.skipif(not NODE, reason="Node.js required")
+def test_incomplete_waterway_josm_groups_old_findings_by_relation():
+    source = r"""
+const app = require('fs').readFileSync(__APP__, 'utf8');
+const editor = require(__EDITOR__);
+const vm = require('vm');
+const context = {osmEditor: editor};
+for (const name of ['groupWaterwayFindings', 'findingIdentities', 'findingJosmUrl']) {
+  const start = app.indexOf('  function ' + name + '(');
+  vm.runInNewContext(app.slice(start, app.indexOf('\n  function ', start + 10)), context);
+}
+const legacy = (relation, way) => ({
+  code: 'incomplete_waterway_relation', object_type: 'way', osm_id: way,
+  details: {relation_ids: [relation]}
+});
+const groups = context.groupWaterwayFindings([
+  legacy(42, 9), legacy(43, 7), legacy(42, 8), legacy(42, 9)
+]);
+console.log(JSON.stringify(groups.map(group => context.findingJosmUrl(
+  group, context.findingIdentities(group)
+))));
+"""
+    assert _run_node(source.replace("__APP__", json.dumps(str(APP_JS)))
+                           .replace("__EDITOR__", json.dumps(str(OSM_EDITOR_JS)))) == [
+        "http://127.0.0.1:8111/load_object?objects=r42%2Cw8%2Cw9&relation_members=true",
+        "http://127.0.0.1:8111/load_object?objects=r43%2Cw7&relation_members=true",
+    ]

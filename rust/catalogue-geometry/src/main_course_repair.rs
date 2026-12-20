@@ -291,14 +291,19 @@ mod tests {
             "R3860013",
             &[2392988559, 690857109, 6549529303, 6549529331],
         );
-        assert!(qa
+        let incomplete: Vec<_> = qa
             .as_array()
             .unwrap()
             .iter()
-            .any(|f| f["code"] == "incomplete_waterway_relation"
-                && f["severity"] == "error"
-                && f["osm_id"] == 697350903
-                && f["details"]["relation_ids"] == json!([relation])));
+            .filter(|f| f["code"] == "incomplete_waterway_relation")
+            .collect();
+        assert_eq!(incomplete.len(), 1);
+        let finding = incomplete[0];
+        assert_eq!(finding["severity"], "error");
+        assert_eq!(finding["object_type"], "relation");
+        assert_eq!(finding["osm_id"], relation);
+        assert_eq!(finding["details"]["relation_ids"], json!([relation]));
+        assert_eq!(finding["details"]["way_ids"], json!([697350902, 697350903]));
     }
 
     #[test]
