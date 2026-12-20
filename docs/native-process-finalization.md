@@ -30,12 +30,15 @@ are applied after finalization, as before.
 
 ## Locking and failure recovery
 
-A persistent `.native-run-<hash>.lock` next to the output directory protects the
-whole invocation, including the gaps between stages. Its parent directory must
-be writable. The existing output lock
-also protects each child stage and the final report replacement. The sibling
+A persistent `var/locks/.native-run-<hash>.lock` relative to the output's parent
+protects the whole invocation, including the gaps between stages. The supervisor
+creates the lock directory as needed. The existing output lock
+also protects each child stage and the final report replacement. The supervisor
 lock is intentionally not deleted: keeping its inode avoids races between
 waiting and newly arriving builders. An unlocked leftover lock file is harmless.
+For an output named `var`, the lock stays directly in its parent so rollback
+cannot remove it. Stop existing builds and restart admin processes when
+upgrading because older versions use a different lock location.
 
 If either child fails or is killed, the invocation fails and catchment/notification
 wrappers receive that failure through their existing command contract. A failed

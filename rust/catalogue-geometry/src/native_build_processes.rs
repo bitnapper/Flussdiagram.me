@@ -55,7 +55,7 @@ fn read_checkpoint<T: serde::de::DeserializeOwned>(
     parsed.map_err(|e| e.to_string())
 }
 
-// A stable sibling lock survives the gap between child processes and a new
+// A stable external lock survives the gap between child processes and a new
 // output's rollback. Keep its inode after unlocking to avoid split-lock races.
 fn lock(root: &Path) -> Result<fs::File, String> {
     let absolute = if root.is_absolute() {
@@ -75,7 +75,25 @@ fn lock(root: &Path) -> Result<fs::File, String> {
         "{:x}",
         Sha256::digest(normalized.to_string_lossy().as_bytes())
     );
-    let path = parent.join(format!(".native-run-{key}.lock"));
+    // Keep the lock outside the output even when the output itself is named var.
+    let mut directory = parent.clone();
+    if normalized != parent.join("var") {
+        for component in ["var", "locks"] {
+            directory.push(component);
+            match fs::create_dir(&directory) {
+                Ok(()) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+                Err(e) => return Err(e.to_string()),
+            }
+            if !fs::symlink_metadata(&directory)
+                .map_err(|e| e.to_string())?
+                .is_dir()
+            {
+                return Err(format!("invalid lock directory: {}", directory.display()));
+            }
+        }
+    }
+    let path = directory.join(format!(".native-run-{key}.lock"));
     if fs::symlink_metadata(&path).is_ok() {
         ordinary(&path)?;
     }
@@ -392,6 +410,22 @@ fn write_result(
 mod cached_finalization_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn run_lock_survives_release_outside_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap().join("output");
+        let key = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
+        let path = temp
+            .path()
+            .join(format!("var/locks/.native-run-{key}.lock"));
+        let held = lock(&root).unwrap();
+        assert!(path.is_file());
+        assert!(lock(&root).is_err());
+        drop(held);
+        assert!(path.is_file());
+        assert!(lock(&root).is_ok());
+    }
 
     fn hash(value: &Value) -> String {
         format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))

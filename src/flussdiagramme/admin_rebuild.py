@@ -14,6 +14,7 @@ import signal
 import subprocess
 import tempfile
 
+from .build_locks import build_lock_paths
 from .admin_reports import entry_key, identity, read_json, safe_file
 
 
@@ -53,8 +54,7 @@ def input_state(paths):
 @contextmanager
 def build_lock(root, exclusive=False):
     with ExitStack() as stack:
-        key = sha256(str(root).encode()).hexdigest()
-        for path in (root.parent / f'.native-run-{key}.lock', root / '.native-build.lock'):
+        for path in build_lock_paths(root):
             if path.is_symlink():
                 raise ValueError('Build-Sperre darf kein Symlink sein')
             stream = stack.enter_context(path.open('a+b'))
