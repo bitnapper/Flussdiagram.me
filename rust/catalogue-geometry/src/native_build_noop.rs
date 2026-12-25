@@ -183,6 +183,9 @@ pub(super) fn reuse(
     }
     report["cache"] = json!({"incremental":true,"reused":count,"rebuilt":0,"whole_build_reused":true,
             "known_errors_reused":errors});
+    if report.get("cleanup").is_some() {
+        report["cleanup"] = json!({"removed":0,"freed_bytes":0,"skipped":0});
+    }
     report["batches"] = json!([]);
     report["live_timings"] = json!({});
     report["timings"] = json!({"import_seconds":0.0,"index_seconds":0.0,

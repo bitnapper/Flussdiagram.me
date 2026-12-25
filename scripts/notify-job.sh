@@ -33,6 +33,9 @@ for argument in "$@"; do
     progress_flags=(--verbose)
   fi
 done
+if (( pbf_summary )) && [[ ${FLUSSDIAGRAMME_PBF_COMPACT:-0} == 1 ]]; then
+  progress_flags+=(--compact-pbf)
+fi
 FLUSSDIAGRAMME_PROGRESS_RELAY=1 "$@" 2>&1 | python3 "$progress_script" "$log_file" ${progress_flags[@]+"${progress_flags[@]}"}
 status=${PIPESTATUS[0]}
 elapsed=$((SECONDS - started))
@@ -63,6 +66,10 @@ print(f"{new} neu gebaut, {reused} wiederverwendet, "
 if summary.get("deferred_rivers") or summary.get("review_required_rivers"):
     print(f"{summary.get('deferred_rivers', 0)} zurückgestellt, "
           f"{summary.get('review_required_rivers', 0)} erneut prüfen")
+cleanup = report.get("cleanup")
+if cleanup:
+    print(f"Fluss-Cache: {cleanup['removed']} Verzeichnisse entfernt, "
+          f"{cleanup['freed_bytes'] / 1024:.1f} KiB freigegeben")
 phase = report.get("slowest_phase")
 if phase:
     print(f"Langsamste Phase: {phase['name']} ({phase['seconds']:.1f} s)")
@@ -139,5 +146,7 @@ else
   printf 'Warnung: Apprise-Benachrichtigung fehlgeschlagen (Exit %s); Auftragsstatus unverändert.\n' "$notification_status" >&2
 fi
 # Keep the actual result visible as the last line, including in the admin log.
-printf 'Abschluss: %s\n' "$title"
+if (( ! pbf_summary || status != 0 )) || [[ ${FLUSSDIAGRAMME_PBF_COMPACT:-0} != 1 ]]; then
+  printf 'Abschluss: %s\n' "$title"
+fi
 exit "$status"

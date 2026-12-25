@@ -53,7 +53,7 @@ pub(crate) fn tagged(tags: &HashMap<String, String>, spaces: &str) -> bool {
         spaces,
     )
 }
-fn tagged_values(
+pub(crate) fn tagged_values(
     tunnel: Option<&str>,
     covered: Option<&str>,
     location: Option<&str>,

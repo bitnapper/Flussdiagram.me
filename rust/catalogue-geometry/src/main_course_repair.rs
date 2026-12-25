@@ -279,6 +279,65 @@ mod tests {
     }
 
     #[test]
+    fn barschenkulk_uses_one_identity_and_reports_only_partial_tags() {
+        let mut data = dataset(
+            &[
+                (1134062277, [1, 2], "Barschenkulk"),
+                (1148626803, [2, 3], "Barschenkulk"),
+                (1148626802, [3, 4], "Barschenkulk"),
+            ],
+            None,
+        );
+        let qid = "Q142776010";
+        let check = |data: &pbf::Imported, identity: &str, count: usize| {
+            let graph = graph::build(data, identity, None).unwrap();
+            assert_eq!(graph.main_way_ids.len(), 3);
+            let qa = findings(data, &graph, identity, &[4, 3, 2, 1]);
+            let errors: Vec<_> = qa
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|f| f["code"] == "incomplete_waterway_wikidata")
+                .collect();
+            assert_eq!(errors.len(), count);
+            if count > 0 {
+                assert_eq!(
+                    errors[0]["details"]["missing_way_ids"],
+                    json!([1134062277, 1148626803])
+                );
+                assert_eq!(errors[0]["severity"], "error");
+            }
+        };
+        check(&data, "W1134062277", 0);
+        std::sync::Arc::make_mut(&mut data.ways.get_mut(&1148626802).unwrap().tags)
+            .insert("wikidata".into(), qid.into());
+        check(&data, qid, 1);
+        let (groups, links) = raw::groups(
+            |id| data.nodes.contains_key(id),
+            &data.ways,
+            &data.relations,
+            None,
+            true,
+        );
+        let groups: Vec<_> = groups.collect();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].id, qid);
+        assert!(links
+            .iter()
+            .any(|(id, target)| *id == 1134062277 && target.as_ref() == qid));
+        std::sync::Arc::make_mut(&mut data.ways.get_mut(&1134062277).unwrap().tags)
+            .insert("wikidata".into(), "Q99".into());
+        assert_eq!(
+            graph::build(&data, qid, None).unwrap().main_way_ids.len(),
+            1
+        );
+        for way in data.ways.values_mut() {
+            std::sync::Arc::make_mut(&mut way.tags).insert("wikidata".into(), qid.into());
+        }
+        check(&data, qid, 0);
+    }
+
+    #[test]
     fn wurmbach_relation_recovers_omitted_ways_as_part_of_the_main_course() {
         let relation = 3860013;
         let data = dataset(
@@ -302,14 +361,19 @@ mod tests {
             "R3860013",
             &[2392988559, 690857109, 6549529303, 6549529331],
         );
-        assert!(qa
+        let incomplete: Vec<_> = qa
             .as_array()
             .unwrap()
             .iter()
-            .any(|f| f["code"] == "incomplete_waterway_relation"
-                && f["severity"] == "error"
-                && f["osm_id"] == 697350903
-                && f["details"]["relation_ids"] == json!([relation])));
+            .filter(|f| f["code"] == "incomplete_waterway_relation")
+            .collect();
+        assert_eq!(incomplete.len(), 1);
+        let finding = incomplete[0];
+        assert_eq!(finding["severity"], "error");
+        assert_eq!(finding["object_type"], "relation");
+        assert_eq!(finding["osm_id"], relation);
+        assert_eq!(finding["details"]["relation_ids"], json!([relation]));
+        assert_eq!(finding["details"]["way_ids"], json!([697350902, 697350903]));
     }
 
     #[test]

@@ -147,7 +147,12 @@ controls next to differing OSM names, for example
 user's OSM account. The optional JOSM control points to the local Remote
 Control endpoint at `127.0.0.1:8111`; it is a normal link and no request to
 JOSM is made until the user activates it. JOSM Remote Control must be enabled
-locally. The expert flag is preserved when selecting another river or returning
+locally. For `incomplete_waterway_relation`, the QA panel groups missing ways
+by relation. One JOSM request loads that relation, its members and all missing
+ways. Missing mouth and spring roles load the relation, the affected nodes and
+only the main-course ways sharing a path segment at those nodes. Older exports
+without way IDs need a river rebuild to include those segments.
+The expert flag is preserved when selecting another river or returning
 to the overview.
 
 When an OSM object is opened, Wikimedia Commons file references in its

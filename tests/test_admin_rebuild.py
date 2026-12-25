@@ -425,3 +425,30 @@ def test_restart_reconciles_committed_publish_with_interrupted_job(build, tmp_pa
         assert manager.jobs[publish_id]['status'] == 'completed'
         assert manager.listing()[0]['can_publish'] is False
     finally: manager.close()
+
+
+def test_rebuild_refuses_way_moving_to_another_river(build, preview):
+    directory, command = preview
+    path = build / 'site/manifest.json'
+    manifest = json.loads(path.read_text())
+    manifest['rivers'].append({'river_id': 'W101', 'osm_way_ids': [101]})
+    write(path, manifest)
+    proof = json.loads((directory / 'rebuild.json').read_text())
+    proof['base'] = rebuild.base_state(build)
+    write(directory / 'rebuild.json', proof)
+    before = tree_hashes(build)
+    with pytest.raises(ValueError, match='Q1 und W101.*make incremental'):
+        rebuild.publish(build, directory, 'Q1', command)
+    assert tree_hashes(build) == before
+    assert not rebuild.journal_path(build).exists()
+
+
+def test_single_rebuild_detects_split_and_ignores_waterbody_identity():
+    old = {'rivers': [{'river_id': 'W1', 'osm_way_ids': [1, 2]}]}
+    fresh = {'river_id': 'W1', 'osm_way_ids': [1]}
+    props = {'river_id': 'R2', 'osm_way_ids': [2]}
+    catalogue = {'features': [{'properties': props}]}
+    with pytest.raises(ValueError, match='W1 und R2'):
+        rebuild.check_river_identity('W1', fresh, old, catalogue)
+    props['entity_kind'] = 'waterbody'
+    rebuild.check_river_identity('W1', fresh, old, catalogue)

@@ -106,42 +106,22 @@ pub(crate) fn main_ids(
     id: &str,
     order: &pbf::DatasetOrder,
 ) -> (BTreeSet<i64>, Option<MainWayParts>) {
-    if way_identity(id) {
-        // A W identity names the smallest way ID in a connected group
-        // with one normalized name. Other names cannot contribute.
-        let Some((first, seed)) = id[1..]
-            .parse::<i64>()
-            .ok()
-            .and_then(|wid| data.ways.get(&wid).map(|w| (wid, w)))
-        else {
-            return (BTreeSet::new(), None);
-        };
-        if seed.name_key.is_empty() {
-            return (BTreeSet::new(), None);
-        }
-        let related: HashSet<_> = data
+    let mut named = BTreeSet::new();
+    if way_identity(id) || id.starts_with('Q') {
+        let related = data
             .relations
             .values()
             .filter(|r| raw::waterway(r))
             .flat_map(|r| raw::walk(r.id, &data.relations, false).0)
             .collect();
-        let named = data
-            .ways
-            .iter()
-            .filter(|(wid, w)| {
-                w.name_key.as_str() == seed.name_key.as_str()
-                    && !related.contains(wid)
-                    && tag(&w.tags, "wikidata").is_empty()
-                    && raw::catalogue(tag(&w.tags, "waterway"))
-                    && w.nodes.len() >= 2
-            })
-            .map(|(wid, w)| (w.name_key.as_str(), *wid))
-            .collect();
-        let component = raw::named_components(&data.ways, named)
-            .into_values()
-            .find(|group| group.first() == Some(&first))
-            .unwrap_or_default();
-        return (component, None);
+        for (identity, ids) in raw::named_components(&data.ways, &related) {
+            if identity == id {
+                named.extend(ids);
+            }
+        }
+        if way_identity(id) {
+            return (named, None);
+        }
     }
     let mut parts = MainWayParts {
         direct: order
@@ -152,6 +132,7 @@ pub(crate) fn main_ids(
             .collect(),
         ..MainWayParts::default()
     };
+    parts.direct.extend(named);
     let mut direct: BTreeSet<_> = parts.direct.iter().copied().collect();
     let (mut included, mut excluded) = (BTreeSet::new(), BTreeSet::new());
     for r in order

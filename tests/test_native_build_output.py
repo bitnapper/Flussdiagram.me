@@ -212,3 +212,9 @@ def test_shell_wrapper_dispatch(tmp_path, stats, build_status):
     assert ('Gesamtlaufzeit einschließlich' in result.stdout) == (build_status == 0)
     if build_status == 0:
         assert result.stdout.index('CATCHMENTS') < result.stdout.index('Build-Abschluss:')
+
+
+def test_cleanup_summary():
+    from flussdiagramme.native_build_output import overview
+    report = {'cleanup': {'removed': 2, 'freed_bytes': 12288, 'skipped': 1}}
+    assert '2 Verzeichnisse entfernt, 12.0 KiB freigegeben, 1 ungeprüfte' in '\n'.join(overview(report))

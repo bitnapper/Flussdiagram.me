@@ -167,7 +167,7 @@ pub(super) fn prepare_retained(
             })
             .map(|(id, w)| (w.name_key.as_str(), *id))
             .collect();
-        for group in raw::named_components(&data.ways, named).into_values() {
+        for (_, group) in raw::components_by_name(&data.ways, named) {
             if group.iter().any(|id| uncovered.contains(id)) {
                 targets.insert(format!("W{}", group.first().unwrap()));
             }

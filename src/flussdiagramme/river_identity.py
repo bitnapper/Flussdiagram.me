@@ -26,8 +26,8 @@ def way_only_components(dataset, waterway_types):
     """Group named, connected Ways not covered by a waterway relation.
 
     A name alone is never an identity: disconnected waterways of the same
-    name receive different IDs.  The lowest member Way ID is a stable local
-    identifier for each connected component.
+    name receive different IDs. A single adjacent QID takes precedence over
+    the local ID derived from the lowest member Way ID.
     """
     related = set()
     for relation in dataset.relations.values():
@@ -65,4 +65,21 @@ def way_only_components(dataset, waterway_types):
     groups = {}
     for way_id in sorted(candidates):
         groups.setdefault(find(way_id), set()).add(way_id)
-    return {f"W{min(ids)}": ids for ids in groups.values()}
+    anchors = {}
+    for way in dataset.ways.values():
+        qid = way.tags.get("wikidata") or ""
+        if (way.osm_id in related or not re.fullmatch(r"Q[1-9][0-9]*", qid)
+                or way.tags.get("waterway") not in waterway_types or len(way.node_ids) < 2):
+            continue
+        name = (way.tags.get("name") or "").strip().casefold()
+        for node in way.node_ids:
+            adjacent = node_ways.get((name, node))
+            if adjacent:
+                anchors.setdefault(find(adjacent[0]), set()).add(qid)
+
+    components = {}
+    for root, ids in groups.items():
+        matches = anchors.get(root, set())
+        identity = next(iter(matches)) if len(matches) == 1 else f"W{min(ids)}"
+        components.setdefault(identity, set()).update(ids)
+    return components

@@ -280,6 +280,31 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
         _ => None,
     };
     let main_ids: BTreeSet<_> = r.main_way_ids.iter().copied().collect();
+    if qid.starts_with('Q') && target.is_empty() && main_ids.len() > 1 {
+        let mut missing = Vec::new();
+        let mut tagged = Vec::new();
+        for id in &main_ids {
+            let Some(way) = ways.get(id) else { continue };
+            if raw::tag(&way.tags, "name").trim().is_empty() {
+                continue;
+            }
+            match raw::tag(&way.tags, "wikidata") {
+                "" => missing.push(*id),
+                value if value == qid => tagged.push(*id),
+                _ => (),
+            }
+        }
+        if !missing.is_empty() && !tagged.is_empty() {
+            let mut affected = tagged;
+            affected.extend(&missing);
+            out.push(finding(
+                "incomplete_waterway_wikidata",
+                format!("Nur ein Teil des Hauptlaufs trägt wikidata={qid}. Bei folgenden Wegen fehlt die Kennung: {}. Alternativ eine gemeinsame Wasserweg-Relation mit dieser Kennung verwenden.", ids(missing.iter().copied())),
+                "error", qid, None, None,
+                json!({"way_ids":affected, "missing_way_ids":missing}),
+            ));
+        }
+    }
     if let Some((receiver, kind)) = m.mouth_receiver.as_ref().and_then(|receiver| {
         let kind = receiver.kind.as_deref()?;
         (receiver.connection_kind.as_deref() != Some("continuation")
@@ -316,6 +341,27 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
         }
     }
     if let Some(rel) = role_relation {
+        // Only include ways sharing a main-path edge at the reported node.
+        // A tributary or another branch can meet the same node.
+        let role_ways = |targets: &BTreeSet<i64>| {
+            let edges: HashSet<_> = m
+                .main_path
+                .windows(2)
+                .filter(|pair| targets.contains(&pair[0]) || targets.contains(&pair[1]))
+                .map(|pair| (pair[0].min(pair[1]), pair[0].max(pair[1])))
+                .collect();
+            main_ids
+                .iter()
+                .copied()
+                .filter(|id| {
+                    ways.get(id).is_some_and(|way| {
+                        way.nodes.windows(2).any(|pair| {
+                            edges.contains(&(pair[0].min(pair[1]), pair[0].max(pair[1])))
+                        })
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
         if let Some(receiver) = &m.mouth_receiver {
             let tags = match receiver.object_type.as_str() {
                 "way" => ways.get(&receiver.osm_id).map(|object| object.tags.as_ref()),
@@ -343,7 +389,8 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
                     qid,
                     Some("relation"),
                     Some(rel.id),
-                    json!({"mouth_node_id":mouth_id}),
+                    json!({"mouth_node_id":mouth_id,
+                           "way_ids":role_ways(&BTreeSet::from([mouth_id]))}),
                 ));
             }
         }
@@ -376,7 +423,8 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
                 qid,
                 Some("relation"),
                 Some(rel.id),
-                json!({"spring_node_ids":missing_springs}),
+                json!({"spring_node_ids":missing_springs,
+                       "way_ids":role_ways(&missing_springs)}),
             ));
         }
     }
@@ -618,6 +666,10 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
         }
     }
     let mut geos = None;
+    // A single flowline can traverse adjacent water polygons without being
+    // split at their common shore. Never extend coverage across a dry edge.
+    let mut water_edges = vec![false; m.main_path.len().saturating_sub(1)];
+    let mut passages = Vec::new();
     for passage in &m.passages {
         if !matches!(passage.kind.as_deref(), Some("lake" | "pond" | "reservoir" | "basin" | "water"))
             || !matches!((passage.downstream_km, passage.upstream_km), (Some(lo), Some(hi)) if hi > lo)
@@ -656,6 +708,12 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
         };
         let boundary_nodes: HashSet<_> = boundary_ways.iter()
             .flat_map(|way| way.nodes.iter().copied()).collect();
+        if boundary_nodes.contains(&downstream) && boundary_nodes.contains(&upstream) {
+            water_edges[start..end].fill(true);
+        }
+        passages.push((passage, downstream, upstream, start, end, boundary_ways, boundary_nodes));
+    }
+    for (passage, downstream, upstream, start, end, boundary_ways, boundary_nodes) in passages {
         let mouth_inside = start == 0 && !boundary_nodes.contains(&downstream);
         let confluence_overlap = mouth_inside && m.mouth_node_id == Some(downstream)
             && m.mouth_receiver.as_ref().is_some_and(|receiver| {
@@ -668,21 +726,57 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
             continue;
         }
         let endpoints = [downstream, upstream];
-        // A reservoir can drain through a submerged intake before the pipe reaches the dam.
-        let submerged_outlet = passage.kind.as_deref() == Some("reservoir")
-            && !boundary_nodes.contains(&downstream)
-            && start > 0
-            && main_ids.iter().filter_map(|id| ways.get(id)).any(|way| {
-                raw::tag(&way.tags, "waterway") == "pressurised"
-                    && raw::tag(&way.tags, "usage") == "penstock"
-                    && (way.nodes.starts_with(&[downstream, m.main_path[start - 1]])
-                        || way.nodes.ends_with(&[m.main_path[start - 1], downstream]))
-            });
-        let missing: Vec<_> = endpoints.iter().copied()
-            .filter(|id| !boundary_nodes.contains(id) && !(*id == downstream && submerged_outlet))
-            .collect();
         let segment = &m.main_path[start..=end];
         let mut flowline_edges = vec![false; end - start];
+        let mut missing = Vec::new();
+        // A submerged connection can cross the shoreline in the middle of
+        // a tunnel. Require the actual exterior path edge, in either direction.
+        for (position, outside) in [
+            (start, start.checked_sub(1)),
+            (end, (end + 1 < m.main_path.len()).then_some(end + 1)),
+        ] {
+            let node = m.main_path[position];
+            let mut connected = false;
+            if let Some(outside) = outside {
+                let neighbour = m.main_path[outside];
+                for way in main_ids.iter().filter_map(|id| ways.get(id)) {
+                    let underground = crate::underground_runs::tagged_values(
+                        way.tags.get("tunnel").map(|v| v.as_str()),
+                        way.tags.get("covered").map(|v| v.as_str()),
+                        way.tags.get("location").map(|v| v.as_str()),
+                        " \t\n\r",
+                    );
+                    let penstock = passage.kind.as_deref() == Some("reservoir")
+                        && raw::tag(&way.tags, "waterway") == "pressurised"
+                        && raw::tag(&way.tags, "usage") == "penstock";
+                    if !underground && !penstock {
+                        continue;
+                    }
+                    for (i, pair) in way.nodes.windows(2).enumerate() {
+                        let inward = if pair == [neighbour, node] {
+                            way.nodes[i + 1..].iter().copied().collect::<Vec<_>>()
+                        } else if pair == [node, neighbour] {
+                            way.nodes[..=i].iter().rev().copied().collect()
+                        } else {
+                            continue;
+                        };
+                        connected = true;
+                        // Only the contiguous underground prefix is exempt.
+                        for (offset, id) in inward.iter().skip(1).take(end - start).enumerate() {
+                            let edge = if position == start { offset } else { end - start - 1 - offset };
+                            let next = if position == start { edge + 1 } else { edge };
+                            if *id != segment[next] {
+                                break;
+                            }
+                            flowline_edges[edge] = true;
+                        }
+                    }
+                }
+            }
+            if !connected && !boundary_nodes.contains(&node) {
+                missing.push(node);
+            }
+        }
         if missing.is_empty() {
             for way in main_ids.iter().filter_map(|id| ways.get(id)) {
                 if raw::tag(&way.tags, "waterway") != "flowline" || way.nodes.len() < 2 {
@@ -692,12 +786,17 @@ fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> 
                     continue;
                 };
                 let (lo, hi) = (*first.min(last), *first.max(last));
-                if lo < start || hi > end {
+                let from = lo.max(start);
+                let to = hi.min(end);
+                if from >= to
+                    || !water_edges[lo..from].iter().all(|edge| *edge)
+                    || !water_edges[to..hi].iter().all(|edge| *edge)
+                {
                     continue;
                 }
                 let route = &m.main_path[lo..=hi];
                 if way.nodes.as_ref() == route || way.nodes.iter().rev().eq(route.iter()) {
-                    flowline_edges[lo - start..hi - start].fill(true);
+                    flowline_edges[from - start..to - start].fill(true);
                 }
             }
         }
@@ -1043,20 +1142,34 @@ fn build_dataset(
     if !repairs.is_empty() {
         let path_edges: HashSet<_> = path.windows(2).map(|p| (p[0].min(p[1]), p[0].max(p[1]))).collect();
         let repairs: HashMap<_, _> = repairs.into_iter().map(|repair| (repair.way_id, repair)).collect();
+        let mut missing = BTreeMap::<i64, BTreeSet<i64>>::new();
         for way in &dataset.ways {
             let Some(repair) = repairs.get(&way.key) else { continue };
             if !way.nodes.windows(2).any(|p| path_edges.contains(&(p[0].min(p[1]), p[0].max(p[1])))) {
                 continue;
             }
-            let (code, message) = if repair.unnamed {
-                ("unnamed_waterway_gap", format!("Unbenannter OSM-Way {} verbindet gleichnamige Abschnitte des Hauptlaufs.", way.key))
+            if repair.unnamed {
+                repaired_findings.push(finding(
+                    "unnamed_waterway_gap",
+                    format!("Unbenannter OSM-Way {} verbindet gleichnamige Abschnitte des Hauptlaufs.", way.key),
+                    "error", river_id, Some("way"), Some(way.key),
+                    json!({"relation_ids":repair.relation_id.into_iter().collect::<Vec<_>>()}),
+                ));
             } else if let Some(relation_id) = repair.relation_id {
-                ("incomplete_waterway_relation", format!("Gleichnamige Fortsetzung OSM-Way {} fehlt in Wasserweg-Relation {relation_id}.", way.key))
+                missing.entry(relation_id).or_default().insert(way.key);
+            }
+        }
+        for (relation_id, ways) in missing {
+            let message = if ways.len() == 1 {
+                format!("In Wasserweg-Relation {relation_id} fehlt ein gleichnamiger Weg des Hauptlaufs.")
             } else {
-                continue;
+                format!("In Wasserweg-Relation {relation_id} fehlen {} gleichnamige Wege des Hauptlaufs.", ways.len())
             };
-            repaired_findings.push(finding(code, message, "error", river_id, Some("way"), Some(way.key),
-                json!({"relation_ids":repair.relation_id.into_iter().collect::<Vec<_>>()})));
+            repaired_findings.push(finding(
+                "incomplete_waterway_relation", message, "error", river_id,
+                Some("relation"), Some(relation_id),
+                json!({"relation_ids":[relation_id], "way_ids":ways}),
+            ));
         }
     }
     let mut result = build_with_nodes(Request {

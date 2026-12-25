@@ -353,25 +353,47 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
     })
 }
 
-/// Group retained records without cloning tags or node sequences.
+/// Resolve connected, named ways outside waterway relations. A partial
+/// Wikidata tag identifies the component only when all matching contacts agree.
 pub(super) fn named_components(
     ways: &crate::way_map::WayMap,
+    related: &HashSet<i64>,
+) -> Vec<(String, BTreeSet<i64>)> {
+    let named = ways
+        .values()
+        .filter(|w| {
+            !related.contains(&w.id)
+                && !w.name_key.is_empty()
+                && w.nodes.len() >= 2
+                && catalogue(tag(&w.tags, "waterway"))
+        })
+        .map(|w| (w.name_key.as_str(), w.id))
+        .collect();
+    components_by_name(ways, named)
+}
+
+pub(super) fn components_by_name(
+    ways: &crate::way_map::WayMap,
     mut named: Vec<(&str, i64)>,
-) -> BTreeMap<i64, BTreeSet<i64>> {
+) -> Vec<(String, BTreeSet<i64>)> {
+    // Match main's root order while discarding node contacts after each name.
     let mut components: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
-    // Only ways of the same normalized name can be connected. Keep the
-    // original ID order inside each name, and release its node index immediately.
+    let mut anchors = HashMap::new();
     named.sort_unstable();
     let mut scratch = [0i64; 512];
     for group in named.chunk_by(|a, b| a.0 == b.0) {
         let mut parent = HashMap::new();
         let mut node_ways = HashMap::new();
         for &(_, id) in group {
+            let w = &ways[&id];
+            if !tag(&w.tags, "wikidata").is_empty() {
+                continue;
+            }
             parent.insert(id, id);
             if group.len() == 1 {
                 continue;
             }
-            ways[&id].nodes.visit_buffered(&mut scratch, |node| {
+            w.nodes.visit_buffered(&mut scratch, |node| {
                 let first = *node_ways.entry(node).or_insert(id);
                 if first != id {
                     let a = find(&mut parent, id);
@@ -381,11 +403,43 @@ pub(super) fn named_components(
             });
         }
         for &(_, id) in group {
-            let root = find(&mut parent, id);
-            components.entry(root).or_default().insert(id);
+            if parent.contains_key(&id) {
+                let root = find(&mut parent, id);
+                components.entry(root).or_default().insert(id);
+                continue;
+            }
+            let w = &ways[&id];
+            let qid = tag(&w.tags, "wikidata");
+            if node_ways.is_empty()
+                || !qid.strip_prefix('Q').is_some_and(|n| {
+                    !n.starts_with('0') && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+                })
+            {
+                continue;
+            }
+            w.nodes.visit_buffered(&mut scratch, |node| {
+                if let Some(&first) = node_ways.get(&node) {
+                    let root = find(&mut parent, first);
+                    let anchor = anchors.entry(root).or_insert(Some(qid));
+                    if *anchor != Some(qid) {
+                        *anchor = None;
+                    }
+                }
+            });
         }
     }
     components
+        .into_iter()
+        .map(|(root, ids)| {
+            let identity = anchors
+                .get(&root)
+                .copied()
+                .flatten()
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("W{}", ids.first().unwrap()));
+            (identity, ids)
+        })
+        .collect()
 }
 
 // Each named way belongs to one component. Keep its target once and
@@ -442,48 +496,30 @@ pub(super) fn groups_with_trace<'a>(
         g.missing.extend(missing);
     }
     trace("regional_relations_grouped");
-    let mut way_ids: Vec<_> = ways.keys().copied().collect();
-    way_ids.sort_unstable();
-    let mut named = Vec::new();
-    for &id in &way_ids {
-        let w = &ways[&id];
-        if !catalogue(tag(&w.tags, "waterway")) {
-            continue;
-        }
-        let wd = tag(&w.tags, "wikidata");
-        if !wd.is_empty() {
-            let g = groups.entry(wd.into()).or_default();
-            g.direct.push(id);
-            g.ways.insert(id);
-            continue;
-        }
-        if related.contains(&id) || w.name_key.is_empty() || w.nodes.len() < 2 {
-            continue;
-        }
-        named.push((w.name_key.as_str(), id));
+    let mut tagged: Vec<_> = ways
+        .values()
+        .filter(|w| catalogue(tag(&w.tags, "waterway")) && !tag(&w.tags, "wikidata").is_empty())
+        .collect();
+    tagged.sort_unstable_by_key(|w| w.id);
+    for w in tagged {
+        let g = groups.entry(tag(&w.tags, "wikidata").into()).or_default();
+        g.direct.push(w.id);
+        g.ways.insert(w.id);
     }
     trace("regional_ways_classified");
-    drop(way_ids);
-    drop(related);
     trace("regional_named_components_start");
-    let link_count = if include_identities { named.len() } else { 0 };
-    let components = named_components(ways, named);
+    let components = named_components(ways, &related);
+    drop(related);
     trace("regional_named_components_ready");
-    let mut way_river_ids = WayLinks::with_capacity(link_count);
-    for ids in components.into_values() {
-        let target = format!("W{}", ids.first().unwrap());
+    let mut way_river_ids = WayLinks::new();
+    for (identity, ids) in components {
         if include_identities {
-            let shared = std::sync::Arc::<str>::from(target.as_str());
+            let shared = std::sync::Arc::<str>::from(identity.as_str());
             way_river_ids.extend(ids.iter().map(|&id| (id, shared.clone())));
         }
-        groups.insert(
-            target,
-            RawGroup {
-                direct: ids.iter().copied().collect(),
-                ways: ids,
-                ..Default::default()
-            },
-        );
+        let group = groups.entry(identity).or_default();
+        group.direct.extend(ids.iter().copied());
+        group.ways.extend(ids);
     }
     way_river_ids.sort_unstable_by_key(|row| row.0);
     let groups = groups.into_iter().map(move |(id,g)| {
@@ -659,9 +695,9 @@ fn named_components_join_transitively_but_never_cross_names() {
     })
     .collect::<crate::way_map::WayMap>();
     let named = ways.values().map(|w| (w.name_key.as_str(), w.id)).collect();
-    let mut groups = named_components(&ways, named)
-        .into_values()
-        .map(|ids| ids.into_iter().collect::<Vec<_>>())
+    let mut groups = components_by_name(&ways, named)
+        .into_iter()
+        .map(|(_, ids)| ids.into_iter().collect::<Vec<_>>())
         .collect::<Vec<_>>();
     groups.sort();
     assert_eq!(groups, vec![vec![1, 3, 5], vec![2], vec![4]]);

@@ -432,22 +432,12 @@ impl Index {
             .filter(|id| raw::waterway(&data.relations[id]))
             .flat_map(|id| raw::walk(*id, &data.relations, false).0)
             .collect();
-        let mut named = Vec::new();
-        for id in &order.ways {
-            let w = &data.ways[id];
-            if !related.contains(id)
-                && raw::tag(&w.tags, "wikidata").is_empty()
-                && raw::catalogue(raw::tag(&w.tags, "waterway"))
-                && !w.name_key.is_empty()
-                && w.nodes.len() >= 2
-            {
-                named.push((w.name_key.as_str(), *id));
+        for (identity, ids) in raw::named_components(&data.ways, &related) {
+            if identity.starts_with('W') {
+                direct.insert(identity, Ids::from_iter(ids).copied());
+            } else {
+                merge_iter(direct.entry(identity).or_default(), ids);
             }
-        }
-        drop(related);
-        for ids in raw::named_components(&data.ways, named).into_values() {
-            let first = *ids.first().unwrap();
-            direct.insert(format!("W{first}"), Ids::from_iter(ids).copied());
         }
         for id in &order.ways {
             let w = &data.ways[id];

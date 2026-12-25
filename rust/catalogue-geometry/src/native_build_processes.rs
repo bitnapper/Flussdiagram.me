@@ -65,7 +65,7 @@ pub(super) fn verified_read<T>(
     parsed.map_err(|e| e.to_string())
 }
 
-// A stable sibling lock survives the gap between child processes and a new
+// A stable external lock survives the gap between child processes and a new
 // output's rollback. Keep its inode after unlocking to avoid split-lock races.
 fn lock(root: &Path) -> Result<fs::File, String> {
     let absolute = if root.is_absolute() {
@@ -85,7 +85,25 @@ fn lock(root: &Path) -> Result<fs::File, String> {
         "{:x}",
         Sha256::digest(normalized.to_string_lossy().as_bytes())
     );
-    let path = parent.join(format!(".native-run-{key}.lock"));
+    // Keep the lock outside the output even when the output itself is named var.
+    let mut directory = parent.clone();
+    if normalized != parent.join("var") {
+        for component in ["var", "locks"] {
+            directory.push(component);
+            match fs::create_dir(&directory) {
+                Ok(()) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+                Err(e) => return Err(e.to_string()),
+            }
+            if !fs::symlink_metadata(&directory)
+                .map_err(|e| e.to_string())?
+                .is_dir()
+            {
+                return Err(format!("invalid lock directory: {}", directory.display()));
+            }
+        }
+    }
+    let path = directory.join(format!(".native-run-{key}.lock"));
     if fs::symlink_metadata(&path).is_ok() {
         ordinary(&path)?;
     }
@@ -241,6 +259,12 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
     }
     report["completed"] = json!(true);
     fs::remove_file(result_path).map_err(|e| e.to_string())?;
+    // Publication has committed. Hold both locks until the new cache tree
+    // and its whole-build receipt have been recorded.
+    let cleanup = cache::prune(&r, report, &streamed.river_ids, streamed.successful)?;
+    if !cleanup.is_null() {
+        report["cleanup"] = cleanup;
+    }
     let review_digest = report["review_state_sha256"].clone();
     let output = streamed.persist(&r.output_path)?;
     // A failed receipt write must not turn a completed build into a failure.
@@ -706,6 +730,22 @@ mod cached_finalization_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
+    #[test]
+    fn run_lock_survives_release_outside_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap().join("output");
+        let key = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
+        let path = temp
+            .path()
+            .join(format!("var/locks/.native-run-{key}.lock"));
+        let held = lock(&root).unwrap();
+        assert!(path.is_file());
+        assert!(lock(&root).is_err());
+        drop(held);
+        assert!(path.is_file());
+        assert!(lock(&root).is_ok());
+    }
+
     fn hash(value: &Value) -> String {
         format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
     }
@@ -799,6 +839,72 @@ mod cached_finalization_tests {
         .unwrap();
         let report_hash = cache::digest(&output.join("build-report.json")).unwrap();
         (root, json!({"plan":plan,"report_sha256":report_hash}))
+    }
+
+    #[test]
+    fn regional_cleanup_requires_complete_selection_and_intact_owned_files() {
+        fn prune(r: &Request, report: &Value) -> Result<Value, String> {
+            let rows = report["rivers"].as_array().unwrap();
+            let ids: Vec<_> = rows
+                .iter()
+                .map(|row| row["river_id"].as_str().unwrap().to_owned())
+                .collect();
+            cache::prune(
+                r,
+                report,
+                &ids,
+                rows.iter().filter(|row| row["status"] == "ok").count(),
+            )
+        }
+        let (_root, input) = fixture();
+        let mut r: Request = serde_json::from_value(input["plan"].clone()).unwrap();
+        let rivers = r.output_path.join("rivers");
+        for id in ["W1", "W2", "W3", "W4", "W5", "W6", "W7"] {
+            let path = rivers.join(id);
+            fs::create_dir(&path).unwrap();
+            let files: Vec<_> = ["river.json", "river.geojson", "river.svg"]
+                .iter()
+                .map(|name| {
+                    fs::write(path.join(name), name).unwrap();
+                    file(&path.join(name), &format!("rivers/{id}/{name}"), 1024).unwrap()
+                })
+                .collect();
+            cache::save(
+                &path,
+                "signature",
+                None,
+                id,
+                &json!({
+                    "status":"ok","river_id":id,"facts":{},"qa":{},"files":files
+                }),
+            )
+            .unwrap();
+        }
+        fs::write(rivers.join("W5/manual"), "keep").unwrap();
+        fs::write(rivers.join("W6/river.json"), "modified").unwrap();
+        std::os::unix::fs::symlink(rivers.join("W5"), rivers.join("W8")).unwrap();
+        let report = json!({"completed":true,"publication":{"enabled":true},
+            "selection":{"mode":"catalogue","river_ids":["QTEST","W2","W3","W4"],"requested_exclusions":["W7"]},
+            "rivers":[{"river_id":"QTEST","status":"ok"},{"river_id":"W2","status":"error"},
+                {"river_id":"W3","status":"deferred"},{"river_id":"W4","status":"review_required"}]});
+        assert!(prune(&r, &report).unwrap().is_null());
+        r.river_ids.clear();
+        r.selection = Some(serde_json::from_value(json!({"region_bbox":[1.,2.,3.,4.]})).unwrap());
+        assert!(prune(&r, &report).unwrap().is_null());
+        r.selection = Some(serde_json::from_value(json!({})).unwrap());
+        let mut pending = report.clone();
+        pending["completed"] = json!(false);
+        assert!(prune(&r, &pending).unwrap().is_null());
+        assert!(rivers.join("W1").exists());
+        let stats = prune(&r, &report).unwrap();
+        assert_eq!(stats["removed"], 1);
+        assert_eq!(stats["skipped"], 3);
+        assert!(stats["freed_bytes"].as_u64().unwrap() > 0);
+        assert!(!rivers.join("W1").exists());
+        for id in ["QTEST", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] {
+            assert!(rivers.join(id).exists());
+        }
+        assert_eq!(prune(&r, &report).unwrap()["removed"], 0);
     }
 
     #[test]

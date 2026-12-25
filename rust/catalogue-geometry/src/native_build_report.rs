@@ -7,6 +7,7 @@ use std::io::Seek;
 pub(super) struct Report {
     pub fields: Value,
     pub successful: usize,
+    pub river_ids: Vec<String>,
     pub errors: usize,
     rows: cache::RiverRows,
     cli: Option<(bool, cache::RiverRows)>,
@@ -24,6 +25,7 @@ impl Report {
         let mut report = Self {
             fields: json!({}),
             successful: 0,
+            river_ids: Vec::new(),
             errors: 0,
             rows: cache::RiverRows::new(root)?,
             cli: cli
@@ -100,6 +102,14 @@ impl<'de> Visitor<'de> for Rows<'_> {
                 Some("error") => report.errors += 1,
                 Some("deferred" | "review_required") => (),
                 _ => return Err(A::Error::custom("invalid report river status")),
+            }
+            if !report.reuse {
+                report.river_ids.push(
+                    row["river_id"]
+                        .as_str()
+                        .ok_or_else(|| A::Error::custom("invalid river result"))?
+                        .to_owned(),
+                );
             }
             if report.reuse {
                 row["cache_status"] = json!("reused");

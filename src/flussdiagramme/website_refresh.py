@@ -3,7 +3,6 @@ import argparse
 from contextlib import ExitStack
 from datetime import datetime
 import fcntl
-from hashlib import sha256
 from html import escape
 import os
 from pathlib import Path
@@ -11,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
+from .build_locks import build_lock_paths
 from .build_options import DEFAULT_RUST_COMMAND
 from .resources import default_web_dir
 from .web_assets import (DEFAULT_SITE_URL, OSM_DATA_MARKERS, build_seo_files,
@@ -58,10 +58,8 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
         if (item.name in reserved or item.name.startswith(('sitemap', 'catchments-'))
                 or (item.name.startswith('.') and item.name != '.well-known')):
             raise ValueError(f'Webressource kollidiert mit generierten Daten: {item.name}')
-    # Match the native supervisor and output locks, including its stable sibling lock.
-    key = sha256(str(root).encode()).hexdigest()
     with ExitStack() as stack:
-        for lock_path in (root.parent / f'.native-run-{key}.lock', root / '.native-build.lock'):
+        for lock_path in build_lock_paths(root):
             if lock_path.is_symlink():
                 raise ValueError('Build-Lock darf kein Symlink sein')
             lock = stack.enter_context(lock_path.open('a+b'))

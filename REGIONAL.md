@@ -37,12 +37,30 @@ make build
 ```
 
 `make update-pbf` nutzt vorhandene PBFs und Geofabrik-Replikationsdaten, soweit
-deren Zustand ein inkrementelles Update zulässt. Ein vollständiger Download
+deren Zustand ein inkrementelles Update zulässt. Bei gültigen Replikationsdaten
+zeigt es den lokalen und den verfügbaren Stand mit UTC-Zeit und Sequenznummer
+untereinander an. Ist die lokale Sequenz aktuell, endet die Prüfung für diese
+Region ohne PBF-Download. Andernfalls lädt das Skript die Änderungen.
+Ein vollständiger Download
 bleibt für fehlende oder unbrauchbare Ausgangsdateien erforderlich.
 
 `make build` ersetzt den ausgewählten `dist-*`-Build nach den vorhandenen
 Pfad- und Eingabeprüfungen. Für Folgeläufe nach einem Daten- oder Codeupdate behält `make incremental`
-unveränderte Ergebnisse. Die Make-Ziele verwenden die vorhandene `.venv` ohne Aktivierung.
+unveränderte Ergebnisse. Nach erfolgreicher Website-Erstellung bereinigt
+`make incremental` den internen Fluss-Cache unter `rivers/` anhand der aktuellen
+Katalogauswahl. Maßgeblich sind alle angegebenen PBF-Dateien zusammen. Für
+andere Regionen deshalb ein eigenes Ausgabeverzeichnis verwenden. Bei einer
+Auswahl nach ID oder Bounding Box entfällt die Bereinigung.
+
+Geschützt bleiben fehlgeschlagene, zurückgestellte, zur Prüfung vorgemerkte und
+explizit ausgeschlossene Kennungen. Das Programm entfernt nur vollständige
+Cache-Verzeichnisse mit gültigen Prüfsummen und ohne zusätzliche Dateien.
+`build-report.json` nennt unter `cleanup` die Anzahl entfernter Verzeichnisse
+(`removed`), übersprungener Kandidaten (`skipped`) und die geschätzten
+freigegebenen Bytes (`freed_bytes`). Unter Unix zählen nur belegte Dateiblöcke
+ohne weitere Hardlinks. Der separate GKZ-Import läuft anschließend.
+
+Die Make-Ziele verwenden die vorhandene `.venv` ohne Aktivierung.
 `make setup` aktualisiert pip in der lokalen Umgebung und installiert die Betriebshelfer.
 `make build` und `make incremental` lassen Cargo den lokalen Release-Worker bei Bedarf neu bauen.
 Ein abweichender Worker aus `BUILD_RUST_COMMAND` oder `--rust-command` wird direkt verwendet.

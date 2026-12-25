@@ -38,7 +38,7 @@
     return `https://www.openstreetmap.org/edit?${params}`;
   }
 
-  function josmRemoteUrl(records) {
+  function josmRemoteUrl(records, { relationMembers = false } = {}) {
     const objects = (Array.isArray(records) ? records : [records])
       .map(validObject)
       .filter(Boolean);
@@ -47,7 +47,7 @@
       `${objectPrefixes[objectType]}${objectId}`));
     const params = new URLSearchParams({ objects: [...ids].join(",") });
     if (objects.some(({ objectType }) => objectType === "relation")) {
-      params.set("relation_members", "false");
+      params.set("relation_members", String(relationMembers));
     }
     return `http://127.0.0.1:8111/load_object?${params}`;
   }

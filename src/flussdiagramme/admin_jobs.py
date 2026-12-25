@@ -2,7 +2,6 @@
 from contextlib import contextmanager, ExitStack, nullcontext
 from datetime import datetime, timedelta, timezone
 import fcntl
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -17,6 +16,7 @@ import tempfile
 import threading
 import time
 
+from .build_locks import build_lock_paths
 from .admin_reports import identity, report_source, safe_file
 
 
@@ -29,9 +29,8 @@ def now():
 
 @contextmanager
 def build_read_lock(root):
-    key = sha256(str(root).encode()).hexdigest()
     with ExitStack() as stack:
-        for path in (root.parent / f'.native-run-{key}.lock', root / '.native-build.lock'):
+        for path in build_lock_paths(root, create=False):
             if path.is_symlink():
                 raise ValueError('Build-Sperre darf kein Symlink sein')
             if path.exists():
