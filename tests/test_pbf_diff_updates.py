@@ -131,7 +131,11 @@ def test_make_update_prefers_project_osmium_without_venv_activation(tmp_path):
     result = subprocess.run(["make", "update-pbf"], cwd=repo, env=env,
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Unverändert: dach-latest.osm.pbf" in result.stdout
+    assert result.stdout.splitlines() == [
+        "Lokal  2026-12-23T21:21:27Z  #1",
+        "Neu    2026-12-23T21:21:27Z  #1",
+    ]
+    assert "0 aktualisiert, 1 unverändert" in Path(env["NOTIFICATION_LOG"]).read_text()
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()
 
 

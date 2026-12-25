@@ -29,7 +29,10 @@ elif [ "$require_regions" = 0 ]; then
     : "${PBF_REGIONS=europe/dach}"
 fi
 validate_pbf_regions
-printf 'PBF-Auswahl: %s\n' "$PBF_REGIONS"
+compact=${FLUSSDIAGRAMME_PBF_COMPACT:-0}
+if [ "$compact" != 1 ]; then
+    printf 'PBF-Auswahl: %s\n' "$PBF_REGIONS"
+fi
 
 mkdir -p var/pbf
 cd var/pbf
@@ -52,14 +55,22 @@ update_with_diffs() {
     sequence=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$name" 2>/dev/null) || return 1
     case "$sequence" in ''|*[!0-9]*) return 1 ;; esac
     stamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$name" 2>/dev/null) || stamp=
-    printf 'Aktueller Stand: %s (Sequenz %s)\n' "${stamp:-unbekannt}" "$sequence"
+    if [ "$compact" = 1 ]; then
+        printf 'Lokal  %s  #%s\n' "${stamp:-unbekannt}" "$sequence"
+    else
+        printf 'Aktueller Stand: %s (Sequenz %s)\n' "${stamp:-unbekannt}" "$sequence"
+    fi
     # Look up only the validated regional feed. If the preview fails, let
     # pyosmium make its normal replication check before falling back.
     state=$(curl --silent --show-error --fail --location --max-time 20 "${replication%/}/state.txt") || state=
     remote_sequence=$(printf '%s\n' "$state" | awk -F= '/^sequenceNumber=[0-9]+$/ {print $2; exit}')
     remote_stamp=$(printf '%s\n' "$state" | awk -F= '/^timestamp=/ {gsub(/\\/, "", $2); print $2; exit}')
     if [ -n "$remote_sequence" ]; then
-        printf 'Neuer Stand:     %s (Sequenz %s)\n' "${remote_stamp:-unbekannt}" "$remote_sequence"
+        if [ "$compact" = 1 ]; then
+            printf 'Neu    %s  #%s\n' "${remote_stamp:-unbekannt}" "$remote_sequence"
+        else
+            printf 'Neuer Stand:     %s (Sequenz %s)\n' "${remote_stamp:-unbekannt}" "$remote_sequence"
+        fi
         if [ "$sequence" -ge "$remote_sequence" ]; then
             printf 'Unverändert: %s\n' "$name"
             return 0
@@ -108,6 +119,9 @@ update_with_diffs() {
 }
 
 for region in $PBF_REGIONS; do
+    if [ "$compact" = 1 ] && [ "$selection_count" -gt 1 ]; then
+        printf '%s\n' "$region"
+    fi
     name="${region##*/}-latest.osm.pbf"
     url="https://download.geofabrik.de/$region-latest.osm.pbf"
     validator_file="$name.http-headers"

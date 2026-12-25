@@ -19,7 +19,7 @@ setup:
 build incremental website catchments benchmark: export PATH := $(CURDIR)/.venv/bin:$(PATH)
 
 update-pbf:
-	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh scripts/update-pbf.sh $(ARGS)
+	@FLUSSDIAGRAMME_PBF_COMPACT=1 FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh scripts/update-pbf.sh $(ARGS)
 
 build:
 	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" FLUSSDIAGRAMME_BUILD_LOCAL_WORKER=1 sh scripts/build.sh $(ARGS)

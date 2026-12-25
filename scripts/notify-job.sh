@@ -33,6 +33,9 @@ for argument in "$@"; do
     progress_flags=(--verbose)
   fi
 done
+if (( pbf_summary )) && [[ ${FLUSSDIAGRAMME_PBF_COMPACT:-0} == 1 ]]; then
+  progress_flags+=(--compact-pbf)
+fi
 FLUSSDIAGRAMME_PROGRESS_RELAY=1 "$@" 2>&1 | python3 "$progress_script" "$log_file" "${progress_flags[@]}"
 status=${PIPESTATUS[0]}
 elapsed=$((SECONDS - started))
@@ -135,5 +138,7 @@ else
   printf 'Warnung: Apprise-Benachrichtigung fehlgeschlagen (Exit %s); Auftragsstatus unverändert.\n' "$notification_status" >&2
 fi
 # Keep the actual result visible as the last line, including in the admin log.
-printf 'Abschluss: %s\n' "$title"
+if (( ! pbf_summary || status != 0 )) || [[ ${FLUSSDIAGRAMME_PBF_COMPACT:-0} != 1 ]]; then
+  printf 'Abschluss: %s\n' "$title"
+fi
 exit "$status"

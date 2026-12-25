@@ -81,17 +81,21 @@ def progress_lines(stream):
         yield pending + '\n'
 
 
-def tee(log_path, *, verbose=False):
+def tee(log_path, *, verbose=False, compact_pbf=False):
     """Notification pipeline: render on the terminal, retain plain log lines."""
     with open(log_path, 'w', encoding='utf-8') as log, ProgressWriter(relay=False, verbose=verbose) as display:
+        compared = False
         for line in progress_lines(sys.stdin.buffer):
             log.write(line)
             log.flush()
-            display(line)
+            # Keep the result for Apprise, but avoid repeating the two equal revisions.
+            if not (compared and line.startswith('Unverändert: ')):
+                display(line)
+            compared = compact_pbf and line.startswith('Neu    ')
 
 
 if __name__ == '__main__':
     try:
-        tee(sys.argv[1], verbose='--verbose' in sys.argv[2:])
+        tee(sys.argv[1], verbose='--verbose' in sys.argv[2:], compact_pbf='--compact-pbf' in sys.argv[2:])
     except KeyboardInterrupt:
         raise SystemExit(130)
