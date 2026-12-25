@@ -158,8 +158,8 @@ pub(crate) fn native_river_source<'a>(
         }
     };
     const NODE_BATCH: usize = 4;
-    let mut chunks = selection.nodes.chunks_exact(NODE_BATCH);
-    for ids in &mut chunks {
+    let (chunks, tail) = selection.nodes.as_chunks::<NODE_BATCH>();
+    for ids in chunks {
         // Gather coordinates before hashing so independent lookups can overlap.
         let coordinates: [_; NODE_BATCH] = std::array::from_fn(|i| {
             let node = &data.nodes.at(&ids[i]);
@@ -169,7 +169,7 @@ pub(crate) fn native_river_source<'a>(
             write_node(id, lon, lat)?;
         }
     }
-    for id in chunks.remainder() {
+    for id in tail {
         let node = &data.nodes.at(id);
         write_node(id, node.lon.to_bits(), node.lat.to_bits())?;
     }

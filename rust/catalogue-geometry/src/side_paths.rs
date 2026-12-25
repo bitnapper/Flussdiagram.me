@@ -94,6 +94,10 @@ enum Neighbors {
     One(i64),
     // Box the Vec header so even a high-degree junction costs just one
     // pointer in the table shared by all nodes.
+    #[expect(
+        clippy::box_collection,
+        reason = "Keep the common zero- and one-neighbor entries compact"
+    )]
     Many(Box<Vec<i64>>),
 }
 
@@ -512,7 +516,12 @@ pub(crate) fn shortest(
     }
     Ok(None)
 }
-fn reachable(g: &Graph, starts: impl IntoIterator<Item = i64>, allowed: &HashSet<i64>, reverse: bool) -> HashSet<i64> {
+fn reachable(
+    g: &Graph,
+    starts: impl IntoIterator<Item = i64>,
+    allowed: &HashSet<i64>,
+    reverse: bool,
+) -> HashSet<i64> {
     let mut found = HashSet::new();
     let mut queue = VecDeque::new();
     for start in starts {
@@ -521,7 +530,11 @@ fn reachable(g: &Graph, starts: impl IntoIterator<Item = i64>, allowed: &HashSet
         }
     }
     while let Some(n) = queue.pop_front() {
-        let adj = if reverse { g.predecessors(&n) } else { g.successors(&n) };
+        let adj = if reverse {
+            g.predecessors(&n)
+        } else {
+            g.successors(&n)
+        };
         for &next in adj {
             if allowed.contains(&next) && found.insert(next) {
                 queue.push_back(next);
@@ -533,7 +546,15 @@ fn reachable(g: &Graph, starts: impl IntoIterator<Item = i64>, allowed: &HashSet
 fn acyclic(g: &Graph, inner: &HashSet<i64>) -> bool {
     let mut degree: HashMap<_, _> = inner
         .iter()
-        .map(|n| (*n, g.predecessors(n).iter().filter(|p| inner.contains(p)).count()))
+        .map(|n| {
+            (
+                *n,
+                g.predecessors(n)
+                    .iter()
+                    .filter(|p| inner.contains(p))
+                    .count(),
+            )
+        })
         .collect();
     let mut ready: VecDeque<_> = g
         .order
@@ -639,10 +660,7 @@ fn paths(r: Request) -> Result<Value, String> {
         g.node(*n);
     }
     for e in r.edges {
-        if !g.contains(&e.a)
-            || !g.contains(&e.b)
-            || g.lookup.contains_key(&(e.a, e.b))
-        {
+        if !g.contains(&e.a) || !g.contains(&e.b) || g.lookup.contains_key(&(e.a, e.b)) {
             return Err("unknown or duplicate directed edge".into());
         }
         g.add(e);
@@ -674,11 +692,19 @@ fn paths(r: Request) -> Result<Value, String> {
     }
     find_paths(&g, r.main_nodes.into_iter().collect(), &HashSet::new())
 }
-pub(crate) fn retained_paths(graph: &Graph, main_nodes: &[i64], receiver_nodes: &HashSet<i64>) -> Result<Value, String> {
+pub(crate) fn retained_paths(
+    graph: &Graph,
+    main_nodes: &[i64],
+    receiver_nodes: &HashSet<i64>,
+) -> Result<Value, String> {
     validate_edges(OriginalEdges::Supplied(&graph.edges))?;
     find_paths(graph, main_nodes.iter().copied().collect(), receiver_nodes)
 }
-fn find_paths(g: &Graph, main: HashSet<i64>, receiver_nodes: &HashSet<i64>) -> Result<Value, String> {
+fn find_paths(
+    g: &Graph,
+    main: HashSet<i64>,
+    receiver_nodes: &HashSet<i64>,
+) -> Result<Value, String> {
     let interior: HashSet<_> = g
         .order
         .iter()
@@ -766,12 +792,26 @@ fn find_paths(g: &Graph, main: HashSet<i64>, receiver_nodes: &HashSet<i64>) -> R
         }
         let starts_set: HashSet<_> = starts.iter().copied().collect();
         let ends_set: HashSet<_> = ends.iter().copied().collect();
-        let branch_nodes = inner.iter().copied().filter(|n| {
-            g.predecessors(n).iter().filter(|p| inner.contains(p)).take(2).count()
-                + usize::from(starts_set.contains(n)) > 1
-                || g.successors(n).iter().filter(|p| inner.contains(p)).take(2).count()
-                    + usize::from(ends_set.contains(n)) > 1
-        }).count();
+        let branch_nodes = inner
+            .iter()
+            .copied()
+            .filter(|n| {
+                g.predecessors(n)
+                    .iter()
+                    .filter(|p| inner.contains(p))
+                    .take(2)
+                    .count()
+                    + usize::from(starts_set.contains(n))
+                    > 1
+                    || g.successors(n)
+                        .iter()
+                        .filter(|p| inner.contains(p))
+                        .take(2)
+                        .count()
+                        + usize::from(ends_set.contains(n))
+                        > 1
+            })
+            .count();
         if branch_nodes > 80 {
             diagnostic["branch_node_count"] = json!(branch_nodes);
             diagnostic["reason"] = json!("too_large");
@@ -779,13 +819,20 @@ fn find_paths(g: &Graph, main: HashSet<i64>, receiver_nodes: &HashSet<i64>) -> R
             diagnostics.push(diagnostic);
             continue;
         }
-        let routes_to_end: HashMap<_, _> = ends.iter().copied().filter(|n| inner.contains(n))
-            .map(|end| (end, reachable(g, [end], &inner, true))).collect();
+        let routes_to_end: HashMap<_, _> = ends
+            .iter()
+            .copied()
+            .filter(|n| inner.contains(n))
+            .map(|end| (end, reachable(g, [end], &inner, true)))
+            .collect();
         let mut found = vec![];
         let mut truncated = false;
         'search: for &start in &starts {
             for &end in &ends {
-                let Some(route) = routes_to_end.get(&end).filter(|route| route.contains(&start)) else {
+                let Some(route) = routes_to_end
+                    .get(&end)
+                    .filter(|route| route.contains(&start))
+                else {
                     continue;
                 };
                 if alternatives(
@@ -833,7 +880,12 @@ mod tests {
     fn graph(edges: impl IntoIterator<Item = (i64, i64)>) -> Graph {
         let mut graph = Graph::default();
         for (a, b) in edges {
-            graph.add(Edge { a, b, length_m: 1.0, way_ids: vec![a] });
+            graph.add(Edge {
+                a,
+                b,
+                length_m: 1.0,
+                way_ids: vec![a],
+            });
         }
         graph
     }
@@ -911,8 +963,16 @@ mod tests {
     fn shared_receiver_stops_search_but_a_separate_branch_can_return_to_main() {
         // A: 1..4. B enters C at 12. C passes another node of A.
         // Another route from the same outlet returns to A without entering C.
-        let graph = graph([(1, 10), (10, 12), (12, 13), (13, 4), (10, 20), (20, 3),
-                           (2, 30), (30, 31)]);
+        let graph = graph([
+            (1, 10),
+            (10, 12),
+            (12, 13),
+            (13, 4),
+            (10, 20),
+            (20, 3),
+            (2, 30),
+            (30, 31),
+        ]);
         let output = retained_paths(&graph, &[1, 2, 3, 4], &HashSet::from([12, 13])).unwrap();
         assert_eq!(output["candidates"].as_array().unwrap().len(), 1);
         assert_eq!(output["candidates"][0]["nodes"], json!([1, 10, 20, 3]));
@@ -921,12 +981,21 @@ mod tests {
 
     #[test]
     fn dense_geometry_at_only_two_junctions_keeps_the_alternative() {
-        let graph = graph([(1, 10), (10, 11), (11, 12), (12, 2), (10, 100), (299, 12)]
-            .into_iter().chain((100..299).map(|id| (id, id + 1))));
+        let graph = graph(
+            [(1, 10), (10, 11), (11, 12), (12, 2), (10, 100), (299, 12)]
+                .into_iter()
+                .chain((100..299).map(|id| (id, id + 1))),
+        );
         let output = retained_paths(&graph, &[1, 2], &HashSet::new()).unwrap();
         assert_eq!(output["diagnostics"], json!([]));
         assert_eq!(output["candidates"][0]["nodes"], json!([1, 10, 11, 12, 2]));
-        assert_eq!(output["candidates"][0]["alternatives"][0]["nodes"].as_array().unwrap().len(), 204);
+        assert_eq!(
+            output["candidates"][0]["alternatives"][0]["nodes"]
+                .as_array()
+                .unwrap()
+                .len(),
+            204
+        );
     }
 
     #[test]
@@ -939,9 +1008,18 @@ mod tests {
 
     #[test]
     fn many_actual_junctions_still_limit_alternative_paths() {
-        let graph = graph([(1, 100), (181, 2)].into_iter().chain((100..181).flat_map(|id| {
-            [(id, id + 1000), (id, id + 2000), (id + 1000, id + 1), (id + 2000, id + 1)]
-        })));
+        let graph = graph(
+            [(1, 100), (181, 2)]
+                .into_iter()
+                .chain((100..181).flat_map(|id| {
+                    [
+                        (id, id + 1000),
+                        (id, id + 2000),
+                        (id + 1000, id + 1),
+                        (id + 2000, id + 1),
+                    ]
+                })),
+        );
         let output = retained_paths(&graph, &[1, 2], &HashSet::new()).unwrap();
         assert_eq!(output["candidates"].as_array().unwrap().len(), 1);
         assert_eq!(output["diagnostics"][0]["reason"], "too_large");

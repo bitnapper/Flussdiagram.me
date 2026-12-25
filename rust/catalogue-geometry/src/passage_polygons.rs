@@ -497,7 +497,12 @@ pub(crate) fn route_leaves_water(
         return Ok(None);
     }
     let mut nodes = HashMap::new();
-    for &id in target.node_ids.iter().chain(ways.values().flat_map(|way| &way.nodes)).chain(route) {
+    for &id in target
+        .node_ids
+        .iter()
+        .chain(ways.values().flat_map(|way| &way.nodes))
+        .chain(route)
+    {
         let Some([lon, lat]) = coords(id).filter(|p| p.iter().all(|v| v.is_finite())) else {
             return Ok(None);
         };

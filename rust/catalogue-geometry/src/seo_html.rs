@@ -254,30 +254,54 @@ fn statistics(r: &Request, records: impl Iterator<Item = usize>, legal: &str) ->
             (&mut areas, record.area_m2.map(|area| area / 1_000_000.))
         } else {
             rivers += 1;
-            (&mut lengths, record.length_km.or_else(|| record.length.as_ref()?.parse().ok()))
+            (
+                &mut lengths,
+                record
+                    .length_km
+                    .or_else(|| record.length.as_ref()?.parse().ok()),
+            )
         };
         if let Some(value) = value.filter(|value| value.is_finite() && *value > 0.) {
             measurements.push((record, value));
         }
     }
     let metric = |rows: &[(&Record, f64)], unit| {
-        if rows.is_empty() { "Keine Angaben".into() }
-        else { format!("{} {unit}", german_number(rows.iter().map(|(_, value)| value).sum(), 1)) }
+        if rows.is_empty() {
+            "Keine Angaben".into()
+        } else {
+            format!(
+                "{} {unit}",
+                german_number(rows.iter().map(|(_, value)| value).sum(), 1)
+            )
+        }
     };
     let length = metric(&lengths, "km");
     let area = metric(&areas, "km²");
     let ranking = |mut rows: Vec<(&Record, f64)>, unit| {
         rows.sort_by(|(a, x), (b, y)| y.total_cmp(x).then_with(|| a.river_id.cmp(&b.river_id)));
-        if rows.is_empty() { return "<p>Keine Angaben.</p>".into(); }
-        let items: String = rows.iter().take(5).map(|(record, value)| format!(
-            "<li><a href=\"{}\">{}</a> <span>{} {unit}</span></li>",
-            html(&record.app_url), html(&record.name), german_number(*value, 1)
-        )).collect();
+        if rows.is_empty() {
+            return "<p>Keine Angaben.</p>".into();
+        }
+        let items: String = rows
+            .iter()
+            .take(5)
+            .map(|(record, value)| {
+                format!(
+                    "<li><a href=\"{}\">{}</a> <span>{} {unit}</span></li>",
+                    html(&record.app_url),
+                    html(&record.name),
+                    german_number(*value, 1)
+                )
+            })
+            .collect();
         format!("<ol>{items}</ol>")
     };
-    let section = |start, end| legal.split_once(start)
-        .and_then(|(_, tail)| tail.split_once(end))
-        .map_or("", |(body, _)| body);
+    let section = |start, end| {
+        legal
+            .split_once(start)
+            .and_then(|(_, tail)| tail.split_once(end))
+            .map_or("", |(body, _)| body)
+    };
     let source_dates = section("<!-- OSM_DATA_START -->", "<!-- OSM_DATA_END -->");
     let build_date = section("<!-- BUILD_TIME_START -->", "<!-- BUILD_TIME_END -->");
     let area_count = german_number(areas.len() as f64, 0);
@@ -286,7 +310,8 @@ fn statistics(r: &Request, records: impl Iterator<Item = usize>, legal: &str) ->
     let top_rivers = ranking(lengths, "km");
     let top_waters = ranking(areas, "km²");
     let site_url = html(&r.site_url);
-    format!(r#"<!doctype html>
+    format!(
+        r#"<!doctype html>
 <html lang="de">
 <head>
   <meta charset="utf-8">
@@ -331,7 +356,10 @@ fn statistics(r: &Request, records: impl Iterator<Item = usize>, legal: &str) ->
   </main>
 </body>
 </html>
-"#, favicon = html(&r.favicon_version), css = html(&r.css_version))
+"#,
+        favicon = html(&r.favicon_version),
+        css = html(&r.css_version)
+    )
 }
 
 fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {

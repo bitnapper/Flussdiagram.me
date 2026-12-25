@@ -365,13 +365,16 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
     let mut write_seconds = 0.;
     let mut connections = 0usize;
     let count = native.as_ref().map_or(records.len(), |p| p.count);
-    for position in 0..count {
+    let mut records = records.iter();
+    for _ in 0..count {
         let decoded;
         let record = if let Some(plan) = native.as_mut() {
             decoded = parse(&(plan.next)()?)?;
             &decoded
         } else {
-            &records[position]
+            records
+                .next()
+                .ok_or("missing publication waterbody record")?
         };
         let mut model = field(record, "model")?.clone();
         let feature = field(record, "feature")?;

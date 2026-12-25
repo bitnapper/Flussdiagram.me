@@ -54,26 +54,46 @@ fn line_obstacle(line: Box4, bbox: Box4) -> Option<Box4> {
     let low = bbox[1] - 12.;
     let high = bbox[3] + 12.;
     let (start, end) = if y1 == y2 {
-        if y1 < low || y1 > high { return None; }
+        if y1 < low || y1 > high {
+            return None;
+        }
         (0., 1.)
     } else {
         let a = (low - y1) / (y2 - y1);
         let b = (high - y1) / (y2 - y1);
         let start = a.min(b).max(0.);
         let end = a.max(b).min(1.);
-        if start > end { return None; }
+        if start > end {
+            return None;
+        }
         (start, end)
     };
     let a = (x1 + (x2 - x1) * start, y1 + (y2 - y1) * start);
     let b = (x1 + (x2 - x1) * end, y1 + (y2 - y1) * end);
-    Some([a.0.min(b.0) - 4., a.1.min(b.1) - 4., a.0.max(b.0) + 4., a.1.max(b.1) + 4.])
+    Some([
+        a.0.min(b.0) - 4.,
+        a.1.min(b.1) - 4.,
+        a.0.max(b.0) + 4.,
+        a.1.max(b.1) + 4.,
+    ])
 }
-fn label_conflicts(bbox: Box4, occupied: &[Box4], integer: &[bool], lines: &[Box4]) -> Vec<(Box4, bool)> {
-    let mut result: Vec<_> = occupied.iter().zip(integer).filter(|(b, _)| overlaps(bbox, **b))
-        .map(|(b, i)| (*b, *i)).collect();
+fn label_conflicts(
+    bbox: Box4,
+    occupied: &[Box4],
+    integer: &[bool],
+    lines: &[Box4],
+) -> Vec<(Box4, bool)> {
+    let mut result: Vec<_> = occupied
+        .iter()
+        .zip(integer)
+        .filter(|(b, _)| overlaps(bbox, **b))
+        .map(|(b, i)| (*b, *i))
+        .collect();
     for line in lines {
         if let Some(other) = line_obstacle(*line, bbox) {
-            if overlaps(bbox, other) { result.push((other, false)); }
+            if overlaps(bbox, other) {
+                result.push((other, false));
+            }
         }
     }
     result
@@ -224,7 +244,11 @@ impl Label {
             self.sign as f64 * d * 30.
         };
         if !self.horizontal {
-            d = if self.angle * self.sign as f64 > 0. { 1. } else { -1. };
+            d = if self.angle * self.sign as f64 > 0. {
+                1.
+            } else {
+                -1.
+            };
         }
         let slope = self.angle.abs().to_radians().tan();
         self.outer_x = self.origin_x + self.sign as f64 * self.length;
@@ -244,9 +268,12 @@ impl Label {
     }
 }
 fn labels_overlap(first: &Label, second: &Label) -> bool {
-    if !(first.key[0] == "branch" && second.key[0] == "branch"
-        && first.km == second.km && first.sign == second.sign
-        && first.outgoing == second.outgoing && first.origin_x != second.origin_x
+    if !(first.key[0] == "branch"
+        && second.key[0] == "branch"
+        && first.km == second.km
+        && first.sign == second.sign
+        && first.outgoing == second.outgoing
+        && first.origin_x != second.origin_x
         && first.angle == second.angle)
     {
         return overlaps(first.r#box, second.r#box);
@@ -255,25 +282,54 @@ fn labels_overlap(first: &Label, second: &Label) -> bool {
     let (dx, dy) = (second.x - first.x, second.y - first.y);
     let (du, dv) = (dx * cosine + dy * sine, -dx * sine + dy * cosine);
     let bounds = |label: &Label, u: f64, v: f64| {
-        let width = label.lines.iter().map(|line| text_width(line)).fold(0., f64::max);
-        [if label.sign < 0 { u - width } else { u },
-         v - (label.lines.len() as f64 - 1.) * 20. - 18.,
-         if label.sign < 0 { u } else { u + width }, v + 6.]
+        let width = label
+            .lines
+            .iter()
+            .map(|line| text_width(line))
+            .fold(0., f64::max);
+        [
+            if label.sign < 0 { u - width } else { u },
+            v - (label.lines.len() as f64 - 1.) * 20. - 18.,
+            if label.sign < 0 { u } else { u + width },
+            v + 6.,
+        ]
     };
     overlaps(bounds(first, 0., 0.), bounds(second, du, dv))
 }
 fn source_inflow_horizontal(model: &Value, branch: &Value, sign: i32) -> bool {
     let donor = &model["source_donor"];
-    let upstream_side = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
-    present(donor) && text(donor, "connection_kind") != "continuation"
+    let upstream_side = if text(donor, "flow_direction") == "left" {
+        1
+    } else {
+        -1
+    };
+    present(donor)
+        && text(donor, "connection_kind") != "continuation"
         && branch["junction_node_id"] == model["source_node_id"]
-        && ["tributary", "transfer"].contains(&text(branch, "kind")) && !outgoing(branch)
+        && ["tributary", "transfer"].contains(&text(branch, "kind"))
+        && !outgoing(branch)
         && sign == upstream_side
 }
 pub(crate) fn source_donor_label(donor: &Value, half: f64) -> Value {
-    let sign = if text(donor, "flow_direction") == "left" { 1 } else { -1 };
-    let name = if text(donor, "name").is_empty() { "Quellfluss" } else { text(donor, "name") };
-    let mut label = Label::new(json!(["donor"]), 0., sign, 0., half, false, vec![name.into()]);
+    let sign = if text(donor, "flow_direction") == "left" {
+        1
+    } else {
+        -1
+    };
+    let name = if text(donor, "name").is_empty() {
+        "Quellfluss"
+    } else {
+        text(donor, "name")
+    };
+    let mut label = Label::new(
+        json!(["donor"]),
+        0.,
+        sign,
+        0.,
+        half,
+        false,
+        vec![name.into()],
+    );
     label.line_width = 8.;
     label.position();
     json!(label)
@@ -343,7 +399,7 @@ fn set(map: &mut Vec<(Value, Value)>, key: Value, value: Value) {
     }
 }
 fn passage_title(kind: &str) -> &str {
-    crate::shared_data::label("passages",kind)
+    crate::shared_data::label("passages", kind)
 }
 pub(crate) fn run(r: &Request) -> Result<Value, String> {
     let mut base_r = r.clone();
@@ -365,21 +421,36 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         .iter()
         .map(|i| all_e[i.as_u64().unwrap() as usize])
         .collect();
-    let continuations: Vec<_> = vb.iter().map(|branch| {
-        let relation = &branch["relation_id"];
-        let upstream = arr(branch, "path_node_ids").first().copied();
-        if text(branch, "kind") != "tributary" || relation.is_null() || upstream.is_none() {
-            return None;
-        }
-        let mut matches = vb.iter().enumerate()
-            .filter(|(_, parent)| text(parent, "kind") == "side_stream" && present(&parent["rejoin_km"]))
-            .flat_map(|(index, parent)| arr(parent, "side_tributaries").into_iter().map(move |child| (index, child)))
-            .filter(|(_, child)| text(child, "kind") == "tributary" && &child["relation_id"] == relation
-                && upstream == Some(&child["junction_node_id"]) && child["side_route_index"].is_null()
-                && visible(child, r));
-        let target = matches.next();
-        target.filter(|_| matches.next().is_none())
-    }).collect();
+    let continuations: Vec<_> = vb
+        .iter()
+        .map(|branch| {
+            let relation = &branch["relation_id"];
+            let upstream = arr(branch, "path_node_ids").first().copied();
+            if text(branch, "kind") != "tributary" || relation.is_null() || upstream.is_none() {
+                return None;
+            }
+            let mut matches = vb
+                .iter()
+                .enumerate()
+                .filter(|(_, parent)| {
+                    text(parent, "kind") == "side_stream" && present(&parent["rejoin_km"])
+                })
+                .flat_map(|(index, parent)| {
+                    arr(parent, "side_tributaries")
+                        .into_iter()
+                        .map(move |child| (index, child))
+                })
+                .filter(|(_, child)| {
+                    text(child, "kind") == "tributary"
+                        && &child["relation_id"] == relation
+                        && upstream == Some(&child["junction_node_id"])
+                        && child["side_route_index"].is_null()
+                        && visible(child, r)
+                });
+            let target = matches.next();
+            target.filter(|_| matches.next().is_none())
+        })
+        .collect();
     let main = num(m, "main_length_km")?;
     let branch_length = num(&r.layout, "branch_length")?;
     let half = num(&r.layout, "mouth_receiver_half_width")?;
@@ -398,7 +469,8 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         }
     }
     let mut labels = Vec::<Label>::new();
-    let mut coincident_connections = std::collections::BTreeMap::<(String, i32, bool), Vec<usize>>::new();
+    let mut coincident_connections =
+        std::collections::BTreeMap::<(String, i32, bool), Vec<usize>>::new();
     let mut side_stream_ports = std::collections::BTreeSet::new();
     for (index, b) in vb.iter().enumerate() {
         if text(b, "kind") != "side_stream" || !present(&b["rejoin_km"]) {
@@ -474,14 +546,26 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         }
         // Lead a separate branch past the spine before turning it. Giving both
         // branches the same diagonal otherwise paints one on top of the other.
-        if !side_stream && !through && text(b, "kind") != "waterway_contact"
+        if !side_stream
+            && !through
+            && text(b, "kind") != "waterway_contact"
             && side_stream_ports.contains(&(b["junction_node_id"].to_string(), sign, outgoing(b)))
         {
             label.origin_x = sign as f64 * (branch_length + 12.);
         }
-        if !side_stream && !through && text(b, "kind") != "waterway_contact" && !label.lines.is_empty() {
-            coincident_connections.entry((format!("{}:{km:?}", b["junction_node_id"]), sign, outgoing(b)))
-                .or_default().push(labels.len());
+        if !side_stream
+            && !through
+            && text(b, "kind") != "waterway_contact"
+            && !label.lines.is_empty()
+        {
+            coincident_connections
+                .entry((
+                    format!("{}:{km:?}", b["junction_node_id"]),
+                    sign,
+                    outgoing(b),
+                ))
+                .or_default()
+                .push(labels.len());
         }
         labels.push(label);
         for child in arr(b, "side_tributaries") {
@@ -508,8 +592,13 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             ));
         }
     }
-    for group in coincident_connections.values().filter(|group| group.len() > 1) {
-        let height = group.iter().map(|&i| (labels[i].lines.len() as f64 - 1.) * 20. + 24.)
+    for group in coincident_connections
+        .values()
+        .filter(|group| group.len() > 1)
+    {
+        let height = group
+            .iter()
+            .map(|&i| (labels[i].lines.len() as f64 - 1.) * 20. + 24.)
             .fold(0., f64::max);
         let step = (height + 8.) / 30_f64.to_radians().sin();
         for (index, &i) in group.iter().enumerate().skip(1) {
@@ -543,9 +632,7 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             continue;
         }
         while labels[..i].iter().any(|other| {
-            !other.lines.is_empty()
-                && other.km == labels[i].km
-                && labels_overlap(&labels[i], other)
+            !other.lines.is_empty() && other.km == labels[i].km && labels_overlap(&labels[i], other)
         }) {
             labels[i].length += 12.;
             labels[i].position();
@@ -612,7 +699,8 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     if present(receiver)
         && !text(receiver, "name").is_empty()
         && (text(receiver, "connection_kind") == "continuation"
-            || !["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(receiver, "kind")))
+            || !["lake", "pond", "reservoir", "basin", "sea", "water"]
+                .contains(&text(receiver, "kind")))
     {
         let sign = if text(receiver, "bank") == "right" {
             -1
@@ -698,7 +786,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
         if !x_int {
             let extra = (-bbox[1] + 24. - top).max(0.);
             top += extra;
-            if extra > 0. { top_int = false; }
+            if extra > 0. {
+                top_int = false;
+            }
             shift = Some(shift.unwrap_or(0.) + extra);
         }
     }
@@ -789,7 +879,8 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             occupied_int.push(false);
         }
     }
-    let movable_receiver = present(receiver) && !text(receiver, "name").is_empty()
+    let movable_receiver = present(receiver)
+        && !text(receiver, "name").is_empty()
         && text(receiver, "connection_kind") == "continuation";
     for (index, (b, km, x_int)) in terminals.iter().enumerate() {
         if index == 0 && movable_receiver {
@@ -926,7 +1017,11 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     if movable_receiver {
         let key = json!(["receiver"]);
         let lines = vec![text(receiver, "name").to_owned()];
-        set(&mut label_positions, key.clone(), json!(geometry.y(0.) + 38.));
+        set(
+            &mut label_positions,
+            key.clone(),
+            json!(geometry.y(0.) + 38.),
+        );
         flat.push((key.clone(), x + 20., 1, lines.clone(), true));
         flat_alternatives.push((key, x - 20., -1, lines));
     }
@@ -954,7 +1049,13 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             let desired = num(p, "desired_label_y")?;
             set(&mut label_positions, key.clone(), json!(desired));
             let preferred = text_box(x + sign as f64 * offset, desired, 0., sign, &lines);
-            let alternate = text_box(x - sign as f64 * standard_offset, desired, 0., -sign, &lines);
+            let alternate = text_box(
+                x - sign as f64 * standard_offset,
+                desired,
+                0.,
+                -sign,
+                &lines,
+            );
             if !label_conflicts(preferred, &occupied, &occupied_int, &line_obstacles).is_empty()
                 && alternate[0] >= 16.
                 && alternate[2] <= width - 16.
@@ -967,7 +1068,12 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
             }
         }
         if ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&text(passage, "kind")) {
-            flat_alternatives.push((key.clone(), x - sign as f64 * standard_offset, -sign, lines.clone()));
+            flat_alternatives.push((
+                key.clone(),
+                x - sign as f64 * standard_offset,
+                -sign,
+                lines.clone(),
+            ));
         }
         flat.push((key, x + sign as f64 * offset, sign, lines, integer_offset));
     }
@@ -1007,15 +1113,18 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
     });
     for (key, mut label_x, mut sign, mut lines, mut initial_int) in flat {
         let desired = get_number(&label_positions, &key)?;
-        if let Some((_, alternate_x, alternate_sign, alternate_lines)) =
-            flat_alternatives.iter().find(|(label_key, _, _, _)| *label_key == key)
+        if let Some((_, alternate_x, alternate_sign, alternate_lines)) = flat_alternatives
+            .iter()
+            .find(|(label_key, _, _, _)| *label_key == key)
         {
             let preferred_box = text_box(label_x, desired, 0., sign, &lines);
-            let alternate_box = text_box(*alternate_x, desired, 0., *alternate_sign, alternate_lines);
+            let alternate_box =
+                text_box(*alternate_x, desired, 0., *alternate_sign, alternate_lines);
             if !label_conflicts(preferred_box, &occupied, &occupied_int, &line_obstacles).is_empty()
                 && 16. <= alternate_box[0]
                 && alternate_box[2] <= width - 16.
-                && label_conflicts(alternate_box, &occupied, &occupied_int, &line_obstacles).is_empty()
+                && label_conflicts(alternate_box, &occupied, &occupied_int, &line_obstacles)
+                    .is_empty()
             {
                 label_x = *alternate_x;
                 sign = *alternate_sign;
@@ -1059,7 +1168,8 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                             for line in &lines {
                                 if let Some((first, second)) = line.split_once(" — ") {
                                     if text_width(line) > available {
-                                        actual_lines.extend(wrap(&format!("{first} —"), characters));
+                                        actual_lines
+                                            .extend(wrap(&format!("{first} —"), characters));
                                         actual_lines.extend(wrap(second, characters));
                                         continue;
                                     }
@@ -1067,7 +1177,9 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                                 actual_lines.extend(wrap(line, characters));
                             }
                             if characters == 8
-                                || actual_lines.iter().all(|line| text_width(line) <= available)
+                                || actual_lines
+                                    .iter()
+                                    .all(|line| text_width(line) <= available)
                             {
                                 break;
                             }
@@ -1154,20 +1266,25 @@ pub(crate) fn run(r: &Request) -> Result<Value, String> {
                 .ok_or("missing native branch label")?;
             let endpoint = if let Some((parent, child)) = continuation {
                 let sign = get_number(&signs, &vb[*parent]["way_id"])?;
-                (x + sign * branch_length, geometry.y(num(child, "junction_km")?), 0.)
+                (
+                    x + sign * branch_length,
+                    geometry.y(num(child, "junction_km")?),
+                    0.,
+                )
             } else {
                 (label.outer_x, label.outer_y, label.origin_x)
             };
             let lines = crate::river_svg::metro_branch(
                 b,
                 &r.layout,
-                x,
-                get_number(&signs, &b["way_id"])?,
+                (x, get_number(&signs, &b["way_id"])?),
                 endpoint,
                 continuation.is_some(),
                 !finalized.iter().any(|other| {
-                    other.key[0] == "branch" && other.km == label.km
-                        && other.sign == label.sign && other.outgoing == label.outgoing
+                    other.key[0] == "branch"
+                        && other.km == label.km
+                        && other.sign == label.sign
+                        && other.outgoing == label.outgoing
                         && other.origin_x.abs() > label.origin_x.abs()
                 }),
                 &|km| geometry.y(km),

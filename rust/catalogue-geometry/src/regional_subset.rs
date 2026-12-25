@@ -2,8 +2,8 @@
 use crate::{id_order::IdSet, pbf, raw, Node};
 #[path = "regional_spatial.rs"]
 mod spatial;
-use spatial::BoundsIndex;
 use serde_json::{json, Value};
+use spatial::BoundsIndex;
 use std::collections::{BTreeSet, HashMap, HashSet};
 #[path = "regional_adjacency.rs"]
 mod adjacency;
@@ -54,7 +54,10 @@ fn selected_nodes(nodes: &Ids, data: &pbf::Imported, missing: Option<&HashSet<i6
         }
         selected
     } else {
-        nodes.iter().filter(|id| data.nodes.contains_key(id)).collect()
+        nodes
+            .iter()
+            .filter(|id| data.nodes.contains_key(id))
+            .collect()
     }
 }
 
@@ -240,7 +243,9 @@ fn at_nodes(map: &impl Lookup, nodes: &Ids) -> Ids {
     let mut last_single = None;
     for n in nodes.iter() {
         let mut neighbors = map.neighbors(n);
-        let Some(first) = neighbors.next() else { continue };
+        let Some(first) = neighbors.next() else {
+            continue;
+        };
         if let Some(second) = neighbors.next() {
             ids.insert(first);
             ids.insert(second);
@@ -288,10 +293,7 @@ fn expand_flowing(
         let new = flowing.difference(&hashset(&expanded));
         drop(flowing);
         expanded.merge(&new);
-        frontier = Ids::from_iter(
-            new.iter()
-                .flat_map(|id| data.ways[&id].nodes.read_ids()),
-        );
+        frontier = Ids::from_iter(new.iter().flat_map(|id| data.ways[&id].nodes.read_ids()));
     }
     main_candidates
 }
@@ -410,7 +412,12 @@ impl Selection {
     }
 }
 impl Index {
-    pub(crate) fn new(data: &pbf::Imported, library: &str, version: &str, directory: Option<&std::path::Path>) -> Result<Self, String> {
+    pub(crate) fn new(
+        data: &pbf::Imported,
+        library: &str,
+        version: &str,
+        directory: Option<&std::path::Path>,
+    ) -> Result<Self, String> {
         let order = data.order.as_ref().ok_or("missing native dataset order")?;
         // Finish sorting the file-backed pairs before allocating the
         // identity tables, relation memberships and spatial indexes.
@@ -510,7 +517,9 @@ impl Index {
             }
             if w.nodes.len() >= 4
                 && water(&w.tags)
-                && w.nodes.endpoints().is_some_and(|(first, last)| first == last)
+                && w.nodes
+                    .endpoints()
+                    .is_some_and(|(first, last)| first == last)
             {
                 if let Some(b) = bbox(data, w.nodes.read_ids()) {
                     waters.push((*id, b));
@@ -545,7 +554,8 @@ impl Index {
         let area_relations = water_rels.iter().map(|e| e.0).collect();
         // Keep the conservative allowance for GEOS construction, even when
         // only the page directory survives for subsequent queries.
-        let spatial_bytes = (waters.len() + bridges.len() + water_rels.len() + structures.len()) * 1024;
+        let spatial_bytes =
+            (waters.len() + bridges.len() + water_rels.len() + structures.len()) * 1024;
         let water_index = BoundsIndex::new(library, version, waters, directory)?;
         let bridge_index = BoundsIndex::new(library, version, bridges, directory)?;
         let relation_index = BoundsIndex::new(library, version, water_rels, directory)?;
@@ -778,11 +788,8 @@ impl Index {
             .collect();
         // The final node set can be larger than all the way sets combined.
         drop(ways);
-        let mut nodes = Ids::from_iter(
-            way_ids
-                .iter()
-                .flat_map(|id| data.ways[id].nodes.read_ids()),
-        );
+        let mut nodes =
+            Ids::from_iter(way_ids.iter().flat_map(|id| data.ways[id].nodes.read_ids()));
         merge_iter(
             &mut nodes,
             rels.iter()

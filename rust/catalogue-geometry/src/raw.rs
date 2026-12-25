@@ -97,6 +97,10 @@ fn compact_tags_preserve_order_and_last_value() {
 // ones. Keep just one pointer per bucket and allocate only for named ways.
 #[derive(Clone, Default, Deserialize)]
 #[serde(from = "String")]
+#[expect(
+    clippy::box_collection,
+    reason = "Keep unnamed regional way buckets one pointer wide"
+)]
 pub(super) struct WayName(Option<Box<String>>);
 
 impl WayName {

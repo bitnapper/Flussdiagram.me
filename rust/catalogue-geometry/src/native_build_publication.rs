@@ -423,9 +423,13 @@ pub(super) fn publish(
         base,
         water,
         staging,
-        false,
-        None,
+        SiteMode::Inline,
     )
+}
+
+pub(super) enum SiteMode {
+    Inline,
+    Deferred(Option<fs::File>),
 }
 
 pub(super) fn build(
@@ -435,8 +439,7 @@ pub(super) fn build(
     base: &str,
     water: &Value,
     staging: &Path,
-    defer: bool,
-    rivers: Option<fs::File>,
+    mode: SiteMode,
 ) -> Result<Value, String> {
     let Preparation {
         selected,
@@ -556,7 +559,8 @@ pub(super) fn build(
         props["diagram_available"] = json!(selected.contains(id));
         emit(f)
     };
-    if let Some(file) = rivers {
+    let defer = matches!(mode, SiteMode::Deferred(_));
+    if let SiteMode::Deferred(Some(file)) = mode {
         for feature in
             serde_json::Deserializer::from_reader(BufReader::new(file)).into_iter::<Value>()
         {
@@ -642,38 +646,16 @@ fn finish_pending(
     drop(selected);
     let target = staging.join("site");
     let phase = memory::Phase::start("site_reload");
-    let manifest = fs::File::open(target.join("manifest.json")).map_err(|e| e.to_string())?;
+    let mut manifest = fs::File::open(target.join("manifest.json")).map_err(|e| e.to_string())?;
     phase.complete();
-    finish(
-        r,
-        target,
-        web,
-        signature,
-        river_count,
-        serde_json::from_value(pending["water_count"].clone()).map_err(|e| e.to_string())?,
-        serde_json::from_value(pending["estimate"].clone()).map_err(|e| e.to_string())?,
-        pending["elapsed"]
-            .as_f64()
-            .ok_or("missing catalogue timing")?
-            + started.elapsed().as_secs_f64(),
-        pending["bbox"].clone(),
-        manifest,
-    )
-}
-
-fn finish(
-    r: &Request,
-    target: PathBuf,
-    web: Option<website::Prepared>,
-    signature: String,
-    river_count: usize,
-    water_count: usize,
-    estimate: usize,
-    elapsed: f64,
-    bbox: Value,
-    mut manifest: fs::File,
-) -> Result<Publication, String> {
-    let started = Instant::now();
+    let water_count: usize =
+        serde_json::from_value(pending["water_count"].clone()).map_err(|e| e.to_string())?;
+    let estimate: usize =
+        serde_json::from_value(pending["estimate"].clone()).map_err(|e| e.to_string())?;
+    let elapsed = pending["elapsed"]
+        .as_f64()
+        .ok_or("missing catalogue timing")?;
+    let bbox = &pending["bbox"];
     let phase = memory::Phase::start("catalogue_tiles");
     let mut file = fs::File::open(target.join("catalogue.geojson")).map_err(|e| e.to_string())?;
     let runtime = &r.model_configuration["features"];
@@ -693,16 +675,9 @@ fn finish(
     memory::release_unused("catalogue_tiles");
     let phase = memory::Phase::start("website");
     let website = match (&r.website, web) {
-        (Some(request), Some(prepared)) => website::publish(
-            request,
-            prepared,
-            &target,
-            manifest,
-            &r.casefold,
-            r.file_limit_bytes,
-            &r.paths,
-            &r.osmium_command,
-        )?,
+        (Some(request), Some(prepared)) => {
+            website::publish(request, prepared, &target, manifest, r)?
+        }
         _ => json!({"enabled":false}),
     };
     phase.complete();

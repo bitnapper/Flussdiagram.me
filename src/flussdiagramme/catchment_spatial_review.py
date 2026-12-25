@@ -4,14 +4,26 @@ from collections import Counter, defaultdict
 import json
 
 from pyproj import Transformer
+from shapely import transform
 from shapely.errors import GEOSException
 from shapely.geometry import Point, shape
-from shapely.ops import substring, transform, unary_union
+from shapely.ops import substring, unary_union
 
 from . import catchment_de
 from .catchments import _polygon
 
 PROJECT = Transformer.from_crs(4326, 3035, always_xy=True).transform
+
+
+def _project(geometry):
+    # Shapely 2.0 passes a single coordinate array. Project only X/Y and
+    # preserve any elevation supplied by the source geometry.
+    def project_xy(coords):
+        result = coords.copy()
+        result[:, 0], result[:, 1] = PROJECT(coords[:, 0], coords[:, 1])
+        return result
+
+    return transform(geometry, project_xy, include_z=geometry.has_z)
 
 
 def _evidence(output, row, polygons):
@@ -39,10 +51,10 @@ def _evidence(output, row, polygons):
     ]
     if len(matches) != 1 or matches[0]['geometry'].get('type') != 'LineString':
         raise ValueError('Keine eindeutige Hauptlaufgeometrie mit Mündung')
-    line = transform(PROJECT, shape(matches[0]['geometry']))
+    line = _project(shape(matches[0]['geometry']))
     if not line.is_valid or not line.length:
         raise ValueError('Hauptlaufgeometrie ist ungültig oder leer')
-    basin = unary_union([transform(PROJECT, geometry) for feature in polygons
+    basin = unary_union([_project(geometry) for feature in polygons
                          if (geometry := _polygon(feature, repair_bfg=True)) is not None])
     if basin.is_empty or not basin.is_valid:
         raise ValueError('Keine gültige amtliche Gebietsfläche')

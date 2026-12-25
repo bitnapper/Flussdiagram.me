@@ -110,6 +110,7 @@ fn yes() -> bool {
     true
 }
 struct PbfImportOptions {
+    mode: crate::pbf::ImportMode,
     casefold: HashMap<char, String>,
     whitespace: String,
     preserve_tag_order: bool,
@@ -610,10 +611,10 @@ impl Store {
         command: String,
         filters: Vec<String>,
         options: PbfImportOptions,
-        mode: crate::pbf::ImportMode,
         node_dir: Option<&Path>,
     ) -> Result<Value, String> {
         let PbfImportOptions {
+            mode,
             casefold: folds,
             whitespace: spaces,
             preserve_tag_order,
@@ -1331,8 +1332,8 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             casefold,
                                             whitespace,
                                             preserve_tag_order,
+                                            mode: crate::pbf::ImportMode::Full,
                                         },
-                                        crate::pbf::ImportMode::Full,
                                         None,
                                     ),
                                     Operation::DatasetModelFeatures {

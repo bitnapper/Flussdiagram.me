@@ -61,6 +61,25 @@ def test_invalid_responses_close_session(failure,tmp_path):
         with pytest.raises(ValueError,match='closed'):session.stats()
     assert session.process.poll() is not None
 
+@pytest.mark.skipif(os.name != 'posix', reason='process group lifecycle')
+@pytest.mark.parametrize('returncode', [0, 1, None])
+def test_abort_group_permission_error_only_ignored_after_exit(monkeypatch, returncode):
+    from unittest.mock import Mock
+
+    process = Mock(pid=1234)
+    process.poll.return_value = returncode
+    session = Mock(owner=os.getpid(), process=process)
+    kill_group = Mock(side_effect=PermissionError('group signal denied'))
+    monkeypatch.setattr(os, 'killpg', kill_group)
+    if returncode is None:
+        with pytest.raises(PermissionError, match='group signal denied'):
+            RustWorkerSession._abort(session)
+    else:
+        RustWorkerSession._abort(session)
+    kill_group.assert_called_once_with(process.pid, worker_session.signal.SIGKILL)
+    assert session._closed is True
+
+
 @pytest.mark.skipif(os.name!='posix',reason='process group lifecycle')
 def test_timeout_terminates_worker_and_child(tmp_path):
     child_file=tmp_path/'child.pid'

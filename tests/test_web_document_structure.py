@@ -42,7 +42,7 @@ def test_river_jumps_use_existing_targets_and_scroll_only_the_active_container()
     web = Path(__file__).parents[1] / 'src/flussdiagramme/resources/web'
     document = Document((web / 'index.html').read_text())
     assert [a['data-jump'] for tag, a, _ in document.elements if tag == 'button' and 'data-jump' in a] == [
-        'source', 'mouth', 'data',
+        'source', 'mouth', 'catchment', 'data',
     ]
     subprocess.run(['node', '-e', r'''
 const assert = require("node:assert/strict");
@@ -62,9 +62,12 @@ function button(jump) {
   };
 }
 const source = button("source"), mouth = button("mouth"), data = button("data");
-const buttons = [source, mouth, data];
+const catchment = button("catchment");
+const buttons = [source, mouth, catchment, data];
 const calls = [];
 const rect = top => ({ getBoundingClientRect: () => ({ top }) });
+const dataSection = { open: false };
+const catchmentSection = { ...rect(4500), open: false, closest: () => catchmentSection };
 const panel = { ...rect(72), clientTop: 1, scrollBy: options => calls.push(["panel", options.top]) };
 const header = { offsetHeight: 128, closest: selector => selector === ".side-panel" ? panel : null };
 const nav = {
@@ -81,7 +84,7 @@ let overflowY = "auto";
 const state = { selectedRiver: {} };
 const elements = {
   diagram: { querySelector: selector => nodes.get(selector) ?? null },
-  riverJumps: nav, riverDataHeading: rect(4600), legendButton: { hidden: true }
+  riverJumps: nav, catchmentSection, riverDataHeading: { ...rect(4600), closest: () => dataSection }, legendButton: { hidden: true }
 };
 const ctx = {
   elements, state,
@@ -95,7 +98,16 @@ click(source);
 assert.deepEqual(calls, []);
 ctx.showRiverJumps(state.selectedRiver);
 assert.equal(nav.hidden, false);
+assert(catchment.hidden && !source.hidden && !mouth.hidden && !data.hidden);
+click(catchment);
+assert.deepEqual(calls, []);
+state.catchmentView = {};
+ctx.showRiverJumps(state.selectedRiver);
 assert(buttons.every(button => !button.hidden));
+click(catchment);
+assert(catchmentSection.open);
+assert.deepEqual(calls.pop(), ["panel", 4287]);
+assert.equal(catchment.current, "location");
 click(source);
 assert.deepEqual(calls.pop(), ["panel", 342]);
 assert.equal(source.current, "location");
@@ -114,12 +126,14 @@ assert(buttons.every(button => button.current === null));
 click(source);
 assert.deepEqual(calls.pop(), ["page", 440]);
 
+state.catchmentView = null;
 state.selectedRiver = { entity_kind: "waterbody" };
 ctx.showRiverJumps(state.selectedRiver);
-assert(source.hidden && mouth.hidden && !data.hidden);
+assert(source.hidden && mouth.hidden && catchment.hidden && !data.hidden);
 click(source);
 assert.deepEqual(calls, []);
 click(data);
+assert(dataSection.open);
 assert.deepEqual(calls.pop(), ["page", 4460]);
 ''', str(web / 'app.js')], check=True)
 

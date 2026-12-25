@@ -33,7 +33,8 @@ class DomNode {
   scrollIntoView() { this.scrolled++; }
 }
 const elements = {objectMetadata:new DomNode('div'), objectSection:new DomNode('section'),
-  diagram:new DomNode('svg'),riverImage:new DomNode('div')};
+  diagram:new DomNode('svg'),riverImage:new DomNode('div'),
+  riverImageSection:Object.assign(new DomNode('details'), {hidden:true,open:false})};
 const state = {selectedObject:null,selectedRiver:null,debugMode:false,requestId:1,
   objectImage:null,waterwayImage:null,displayedImage:null,waterwayImageRequest:0};
 const context = {Node:DomNode,Element:DomNode,URL,
@@ -150,12 +151,18 @@ async function verifyImages() {
   const waterwayPicture={...picture,filename:'Fluss.jpg',thumbUrl:'https://upload.wikimedia.org/fluss.jpg'};
   const pendingWaterway = context.loadWikidataImage(river,{images:['Fluss.jpg']},state.requestId);
   context.showObjectMetadata(bridge,river,false);
+  const beforeScroll = elements.objectSection.scrolled;
   context.showObjectMetadata(weir,river);
-  assert.equal(elements.riverImage.scrolled,1);
+  assert.equal(elements.objectSection.scrolled,beforeScroll+1);
+  assert.equal(elements.riverImageSection.scrolled,0);
   assert.deepEqual(pending.map(({files})=>files.map(file=>file.filename || file)), [['Fluss.jpg'],['Brücke.jpg'],['Objekt.jpg','Wehr Übung.jpg']]);
   pending[2].resolve([picture]);
   pending[1].resolve([{...picture,filename:'Brücke.jpg'}]);
   await new Promise(setImmediate);
+  assert.equal(elements.riverImageSection.hidden,false);
+  context.showObjectMetadata(weir,river);
+  assert.equal(elements.riverImageSection.open,true);
+  assert.equal(elements.riverImageSection.scrolled,1);
   const panel=elements.objectMetadata.children;
   assert.deepEqual(panel.map(node=>node.tag), ['p','dl','details']);
   assert.equal(elements.riverImage.children.length,1);

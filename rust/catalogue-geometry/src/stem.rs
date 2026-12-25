@@ -362,7 +362,7 @@ fn prove<'a>(
             .collect();
         let parent_contacts: HashSet<_> = parent_ids
             .iter()
-            .filter_map(|id| lookup(id))
+            .filter_map(&lookup)
             .flat_map(|(nodes, _)| nodes)
             .filter(|n| nodes.contains(n))
             .copied()

@@ -225,7 +225,7 @@ class Tests(unittest.TestCase):
         previous = self.root/'comparison.json'
         hashes = dict(prefix_sha256='a', side_sha256='b', final_sha256='c')
         previous.write_text(json.dumps(dict(completed=True,
-            inputs_sha256={str(worker): m.digest(worker)}, subset_sha256={'Q1': m.digest(subset)},
+            inputs_sha256={str(worker.resolve()): m.digest(worker)}, subset_sha256={'Q1': m.digest(subset)},
             selection={'rivers': [{'river_id': 'Q1', 'position': 1}]},
             runs=[dict(river_id='Q1', **hashes)])))
         if tamper: subset.write_text('changed')
@@ -286,7 +286,7 @@ class Tests(unittest.TestCase):
         previous = self.root/'comparison.json'
         hashes = dict(prefix_sha256='a', side_sha256='b', final_sha256='c')
         previous.write_text(json.dumps(dict(completed=True,
-            inputs_sha256={str(worker): m.digest(worker)},
+            inputs_sha256={str(worker.resolve()): m.digest(worker)},
             subset_sha256={i: m.digest(self.root/(i+'.json')) for i in ids},
             selection={'rivers': [dict(river_id=i) for i in ids]},
             runs=[dict(river_id=i, **hashes) for i in ids])))
