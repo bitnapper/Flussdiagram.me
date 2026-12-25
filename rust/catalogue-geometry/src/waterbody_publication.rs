@@ -642,6 +642,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root");
         std::fs::create_dir_all(root.join("inside")).unwrap();
+        // Production canonicalizes the publication root before artifact
+        // resolution. On macOS the temporary directory can use /var.
+        let root = root.canonicalize().unwrap();
         std::os::unix::fs::symlink(dir.path(), root.join("outside")).unwrap();
         assert!(artifact(&root, "outside/missing.json").is_err());
         assert_eq!(

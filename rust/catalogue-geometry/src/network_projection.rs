@@ -483,9 +483,14 @@ mod tests {
 
     #[test]
     fn square_uses_reference_runtime_power_rounding() {
-        let x = std::hint::black_box(-0.19560765443721428);
-        assert_eq!(square(x), 0.03826235447442864);
-        assert_ne!(square(x), x * x);
+        let x = std::hint::black_box(-0.19560765443721428_f64);
+        // The system pow used by Python can agree with multiplication
+        // (macOS) or round one ULP higher (glibc). Keep the reference
+        // exponent opaque independently of the implementation under test.
+        let exponent = std::hint::black_box(2.0_f64);
+        let reference = x.powf(exponent);
+        assert_eq!(square(x).to_bits(), reference.to_bits());
+        assert!(reference.to_bits().abs_diff((x * x).to_bits()) <= 1);
     }
     #[test]
     fn collapsed_geometry_projects_to_segment_start() {
