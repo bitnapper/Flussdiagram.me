@@ -113,12 +113,14 @@ def test_notifier_requires_a_fresh_report_and_mentions_partial_build(tmp_path):
 def test_incremental_notification_reports_reuse_and_slowest_phase(tmp_path):
     report=tmp_path/'build-report.json'
     data={'summary':{'rendered_rivers':5,'newly_rendered_rivers':2,'reused_rivers':3,'failed_rivers':1,'requested_rivers':6},
+          'cleanup':{'removed':8,'freed_bytes':8192,'skipped':0},
           'slowest_phase':{'key':'index_seconds','name':'Nachbarschaftsindex','seconds':12.34}}
     result,notification=run_notified(tmp_path,['--label','Build','--report',str(report),'--',sys.executable,'-c',
         'import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])',str(report),json.dumps(data)])
     assert result.returncode==0
     assert '2 neu gebaut, 3 wiederverwendet, 1 Fehler, 6 verarbeitet' in notification
     assert 'Nachbarschaftsindex (12.3 s)' in notification
+    assert '8 Verzeichnisse entfernt, 8.0 KiB freigegeben' in notification
 
 
 def test_progress_is_rewritten_through_notification_pipeline(tmp_path):

@@ -64,6 +64,11 @@ def overview(report):
            f"{rebuilt} neu gerendert, {reused} wiederverwendet, "
            f"{summary.get('failed', 0)} Fehler, {summary.get('deferred', 0)} zurückgestellt, "
            f"{summary.get('review_required', 0)} erneut prüfen")
+    cleanup = report.get('cleanup')
+    if cleanup:
+        yield (f"Fluss-Cache: {cleanup['removed']} Verzeichnisse entfernt, "
+               f"{cleanup['freed_bytes'] / 1024:.1f} KiB freigegeben, "
+               f"{cleanup['skipped']} ungeprüfte oder veränderte Verzeichnisse behalten")
     if 'areas_rechecked' in cache or 'area_models_updated' in cache:
         yield (f"Gebietsprüfung im Cache: {cache.get('areas_rechecked', 0)} erneut geprüft, "
                f"{cache.get('area_models_updated', 0)} Modelle aktualisiert")

@@ -256,13 +256,15 @@ pub(super) fn reused(
     timings: &mut timings::Timings,
 ) -> Option<Hit> {
     let directory = root.join("rivers").join(id);
-    let state = timings.cache_check("checkpoint", || state(&directory, signature, id, limit))?;
+    let state = timings.cache_check("checkpoint", || {
+        state(&directory, Some(signature), id, limit)
+    })?;
     timings.cache_check("artifacts", || {
         artifacts(&directory, state, area_signature, id, limit)
     })
 }
 
-fn state(directory: &Path, signature: &str, id: &str, limit: u64) -> Option<State> {
+fn state(directory: &Path, signature: Option<&str>, id: &str, limit: u64) -> Option<State> {
     self::directory(directory).ok()?;
     let path = directory.join(STATE);
     if !fs::symlink_metadata(&path).ok()?.file_type().is_file() {
@@ -279,7 +281,7 @@ fn state(directory: &Path, signature: &str, id: &str, limit: u64) -> Option<Stat
     }
     let state: State = serde_json::from_slice(&bytes).ok()?;
     if state.schema_version != 3
-        || state.signature != signature
+        || signature.is_some_and(|expected| state.signature != expected)
         || state.river_id != id
         || state.row_sha256 != hash(&state.row)
         || state.row["river_id"] != id
@@ -323,6 +325,10 @@ fn artifacts(
         area_current: state.area_signature.as_deref() == area_signature,
     })
 }
+#[path = "native_build_cleanup.rs"]
+mod cleanup;
+pub(super) use cleanup::prune;
+
 pub(super) fn commit(root: &Path, staged: &Path, id: &str) -> Result<(), String> {
     let target = root.join("rivers").join(id);
     let backups = root.join(BACKUPS);
@@ -363,9 +369,7 @@ fn write_report(root: &Path, encoded: &[u8]) -> Result<(), String> {
         .prefix(".native-build-report-")
         .tempfile_in(root)
         .map_err(|e| e.to_string())?;
-    temporary
-        .write_all(encoded)
-        .map_err(|e| e.to_string())?;
+    temporary.write_all(encoded).map_err(|e| e.to_string())?;
     temporary
         .persist(root.join("build-report.json"))
         .map_err(|e| e.to_string())?;
@@ -527,7 +531,10 @@ mod tests {
         fs::write(&r.paths[0], b"other").unwrap();
         assert_ne!(signature(&r).unwrap(), global);
         assert_eq!(signatures(&r, &inputs).unwrap(), (global, river.clone()));
-        assert_eq!(signatures(&r, &input_digests(&r).unwrap()).unwrap().1, river);
+        assert_eq!(
+            signatures(&r, &input_digests(&r).unwrap()).unwrap().1,
+            river
+        );
     }
 
     #[test]

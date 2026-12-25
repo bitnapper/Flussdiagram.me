@@ -346,6 +346,11 @@ Snapshot aktualisiert. Der Build-Bericht erhält die neue Gewässerzeile sowie
 Die übrigen Laufzeitmessungen bleiben Angaben des ursprünglichen Gesamtbuilds.
 Amtliche Einzugsgebiete/GKZ werden dabei nicht erneut importiert.
 
+Wechselt ein OSM-Weg oder eine OSM-Relation zwischen Flusskennungen, bricht
+die Übernahme des Einzel-Rebuilds vor dem Austausch ab. In diesem Fall
+`make incremental` für die gesamte Region ausführen. So werden alte und neue
+Kennungen gemeinsam im Katalog und in den veröffentlichten Dateien aktualisiert.
+
 Die Übernahme benötigt exklusiven Zugriff auf denselben Build wie der native
 Builder. Sie prüft, ob Ausgangsmanifest, Katalog oder Build-Bericht, PBF-Dateien,
 Rust-Worker, Runtime-Konfiguration oder Ergebnisdateien seit der Vorschau geändert

@@ -97,7 +97,8 @@ def candidate(directory, ident):
     rows = [r for r in report.get('rivers', []) if (r.get('river_id') or r.get('wikidata_id')) == ident]
     if len(rows) != 1 or rows[0].get('status') != 'ok' or not report.get('completed'):
         reason = (rows[0].get('error') or rows[0].get('message')) if rows else 'Gewässer fehlt im Ergebnis'
-        raise ValueError(f'Neuberechnung nicht erfolgreich: {reason}')
+        raise ValueError(f'Neuberechnung nicht erfolgreich: {reason}. '
+                         'Bei geänderter Gewässerkennung bitte make incremental für die gesamte Region ausführen.')
     manifest = read_json(safe_file(output, 'site/manifest.json'))
     entries = [e for e in manifest['rivers'] if entry_key(e) == ident]
     if len(entries) != 1:
@@ -224,6 +225,28 @@ def refresh_waterbodies(site, old_site, fresh_site, manifest, fresh_manifest, ca
     return sorted(affected)
 
 
+def check_river_identity(ident, fresh, manifest, fresh_catalogue):
+    """A single replacement cannot safely transfer OSM objects between river IDs."""
+    fields = ('osm_way_ids', 'osm_relation_ids')
+    old = next((e for e in manifest['rivers'] if entry_key(e) == ident), {})
+    for field in fields:
+        before, after = set(old.get(field, [])), set(fresh.get(field, []))
+        for changed, entries in (
+            (after - before, manifest['rivers']),
+            (before - after, (f['properties'] for f in fresh_catalogue['features'])),
+        ):
+            if not changed:
+                continue
+            for other in entries:
+                if other.get('entity_kind') == 'waterbody' or changed.isdisjoint(other.get(field, [])):
+                    continue
+                other_id = entry_key(other)
+                if other_id and other_id != ident:
+                    raise ValueError(
+                        f'OSM-Zuordnung zwischen {ident} und {other_id} geändert. '
+                        'Bitte make incremental für die gesamte Region ausführen.')
+
+
 def prepare_snapshot(root, preview, stage, ident, command):
     from .catalogue_tiles import write_web_catalogue
     from .web_assets import build_object_index, build_seo_files, content_version, DEFAULT_SITE_URL
@@ -233,10 +256,12 @@ def prepare_snapshot(root, preview, stage, ident, command):
     old_site, site, fresh_site = root / 'site', stage / 'new/site', output / 'site'
     if old_site.is_symlink():
         raise ValueError('Website-Ausgabe darf kein Symlink sein')
-    clone_tree(old_site, site)
     manifest = read_json(old_site / 'manifest.json')
-    catalogue = read_json(old_site / 'catalogue.geojson')
     fresh_catalogue = read_json(fresh_site / 'catalogue.geojson')
+    if entity_kind == 'river':
+        check_river_identity(ident, fresh_entry, manifest, fresh_catalogue)
+    clone_tree(old_site, site)
+    catalogue = read_json(old_site / 'catalogue.geojson')
     # Reject unexpected artifact layouts before touching any published file.
     for kind, relative in fresh_entry['artifacts'].items():
         if safe_file(fresh_site, relative).parent != (fresh_site / group / canonical_id).resolve():

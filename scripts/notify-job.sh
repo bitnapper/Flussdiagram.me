@@ -62,6 +62,10 @@ print(f"{new} neu gebaut, {reused} wiederverwendet, "
 if summary.get("deferred_rivers") or summary.get("review_required_rivers"):
     print(f"{summary.get('deferred_rivers', 0)} zurückgestellt, "
           f"{summary.get('review_required_rivers', 0)} erneut prüfen")
+cleanup = report.get("cleanup")
+if cleanup:
+    print(f"Fluss-Cache: {cleanup['removed']} Verzeichnisse entfernt, "
+          f"{cleanup['freed_bytes'] / 1024:.1f} KiB freigegeben")
 phase = report.get("slowest_phase")
 if phase:
     print(f"Langsamste Phase: {phase['name']} ({phase['seconds']:.1f} s)")
