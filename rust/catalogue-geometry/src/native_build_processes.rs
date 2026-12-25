@@ -622,8 +622,8 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
                 casefold: r.casefold.clone(),
                 whitespace: r.whitespace.clone(),
                 preserve_tag_order: true,
+                mode: crate::pbf::ImportMode::Regional,
             },
-            crate::pbf::ImportMode::Regional,
             mapped_node_dir(&staging),
         )?
     };
@@ -684,8 +684,15 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
     let publication = if r.publication {
         let phase = memory::Phase::start("publication");
         let rows = read_catalogue_rows(&rows_path, digest)?;
-        let result =
-            publication::build(&mut store, &r, &rows, base, &water, &staging, true, rivers)?;
+        let result = publication::build(
+            &mut store,
+            &r,
+            &rows,
+            base,
+            &water,
+            &staging,
+            publication::SiteMode::Deferred(rivers),
+        )?;
         phase.complete();
         result
     } else {

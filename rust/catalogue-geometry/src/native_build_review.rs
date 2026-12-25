@@ -124,11 +124,19 @@ impl State {
         let (data, selection) = if store.archive.is_some() {
             subset = store.model_input("region", id)?;
             let order = subset.order.as_ref().ok_or("missing archived order")?;
-            (&subset, crate::regional_subset::Selection {
-                nodes: order.nodes.clone(), ways: order.ways.clone(), relations: order.relations.clone(),
-            })
+            (
+                &subset,
+                crate::regional_subset::Selection {
+                    nodes: order.nodes.clone(),
+                    ways: order.ways.clone(),
+                    relations: order.relations.clone(),
+                },
+            )
         } else {
-            (store.datasets["region"].0.as_ref(), store.regional_select("region", id)?)
+            (
+                store.datasets["region"].0.as_ref(),
+                store.regional_select("region", id)?,
+            )
         };
         let fingerprint = crate::dataset_fingerprint::signature(
             data,

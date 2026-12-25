@@ -1,9 +1,9 @@
 //! Radial standing-water layout and SVG serialization, without Python layout data.
 use crate::artifact_json;
+use crate::shared_data::RADIAL_CSS as CSS;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::VecDeque, path::PathBuf, sync::LazyLock};
-use crate::shared_data::RADIAL_CSS as CSS;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -383,7 +383,11 @@ fn render(r: &Request) -> Result<String, String> {
             "middle"
         } else {
             y += 7. - (11 * (lines.len() - 1)) as f64;
-            if x > cx as f64 { "start" } else { "end" }
+            if x > cx as f64 {
+                "start"
+            } else {
+                "end"
+            }
         };
         let height = 22 * (lines.len() - 1) + 24;
         labels.push(Label {
@@ -419,7 +423,9 @@ fn render(r: &Request) -> Result<String, String> {
                 .max(cy as f64 - (top + label.height as f64))
                 .max(0.);
             // Use the widest part of the pipe envelope at the label's height.
-            let pipe_edge = ((reach * reach) as f64 - distance * distance).max(0.).sqrt();
+            let pipe_edge = ((reach * reach) as f64 - distance * distance)
+                .max(0.)
+                .sqrt();
             let offset = (label.end.0 - cx as f64)
                 .abs()
                 .max(pipe_edge)
@@ -515,9 +521,14 @@ fn render(r: &Request) -> Result<String, String> {
         out.push(format!(r##"<text x="{cx}" y="{}" text-anchor="middle" font-size="18">{area} km² Wasserfläche</text>"##,cy+23));
     }
     let raw_kind = data.waterbody_kind.as_deref().unwrap_or("");
-    let kind = if crate::shared_data::PAINT.radial_water_kinds.contains(raw_kind) {
-        crate::shared_data::label("receivers",raw_kind)
-    } else { "Wasserfläche" };
+    let kind = if crate::shared_data::PAINT
+        .radial_water_kinds
+        .contains(raw_kind)
+    {
+        crate::shared_data::label("receivers", raw_kind)
+    } else {
+        "Wasserfläche"
+    };
     out.push(format!(
         r##"<text x="{cx}" y="{}" text-anchor="middle" class="small">{kind}</text>"##,
         cy + 51
@@ -557,8 +568,19 @@ fn render(r: &Request) -> Result<String, String> {
             start.0, start.1, end.0, end.1
         ));
         if direction != "unknown" {
-            let (first, last) = if direction == "inflow" { (end, start) } else { (start, end) };
-            out.push(crate::river_svg::flow_line(first.0, first.1, last.0, last.1, 9., &format!("flow-radial-{flow_index}")));
+            let (first, last) = if direction == "inflow" {
+                (end, start)
+            } else {
+                (start, end)
+            };
+            out.push(crate::river_svg::flow_line(
+                first.0,
+                first.1,
+                last.0,
+                last.1,
+                9.,
+                &format!("flow-radial-{flow_index}"),
+            ));
         }
         let x = label.x;
         let y = label.y;

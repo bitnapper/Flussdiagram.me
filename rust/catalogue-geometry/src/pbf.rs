@@ -48,7 +48,9 @@ pub(crate) struct WayTags {
 impl WayTags {
     pub(crate) fn new() -> Self {
         Self {
-            slots: vec![std::sync::Weak::new(); 16384],
+            slots: std::iter::repeat_with(std::sync::Weak::new)
+                .take(16384)
+                .collect(),
         }
     }
     pub(crate) fn share(&mut self, mut tags: raw::Tags) -> std::sync::Arc<raw::Tags> {
@@ -189,8 +191,7 @@ pub(super) fn read_with_tag_order(
         mode,
         preserve_tag_order,
         node_dir,
-        mode != ImportMode::Geometry,
-        None,
+        ObjectSource::Dataset,
     )
 }
 
@@ -208,9 +209,13 @@ pub(super) fn read_boundaries(
         ImportMode::Full,
         false,
         node_dir,
-        false,
-        archive,
+        ObjectSource::Boundaries(archive),
     )
+}
+
+enum ObjectSource<'a> {
+    Dataset,
+    Boundaries(Option<&'a mut crate::areas::Archive>),
 }
 
 fn read_objects(
@@ -220,10 +225,13 @@ fn read_objects(
     mode: ImportMode,
     preserve_tag_order: bool,
     node_dir: Option<&std::path::Path>,
-    keep_node_tags: bool,
-    mut archive: Option<&mut crate::areas::Archive>,
+    source: ObjectSource<'_>,
 ) -> Result<Imported, String> {
     let full_dataset = mode != ImportMode::Geometry;
+    let (keep_node_tags, mut archive) = match source {
+        ObjectSource::Dataset => (full_dataset, None),
+        ObjectSource::Boundaries(archive) => (false, archive),
+    };
     if preserve_tag_order && !full_dataset {
         return Err("PBF tag order requires full dataset import".into());
     }

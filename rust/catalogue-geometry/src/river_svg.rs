@@ -149,7 +149,7 @@ fn fish_symbol(id: &str, x: f64, y: f64, direction: &str, css: &str) -> String {
         _ => 0,
     };
     let class = format!("fish-pass-symbol {css}");
-    let title = escape(crate::shared_data::label("events","fish_pass"));
+    let title = escape(crate::shared_data::label("events", "fish_pass"));
     format!("<g id=\"{id}\" class=\"{}\" transform=\"translate({x:.2} {y:.2}) rotate({angle})\"><title>{title}</title>{}</g>",class.trim(),crate::svg_reuse::symbol_use("fish_pass"))
 }
 
@@ -343,7 +343,10 @@ fn along(start: Point, end: Point, distance: f64) -> Point {
         return start;
     }
     let t = distance / segment_length(start, end);
-    (start.0 + t * (end.0 - start.0), start.1 + t * (end.1 - start.1))
+    (
+        start.0 + t * (end.0 - start.0),
+        start.1 + t * (end.1 - start.1),
+    )
 }
 
 // Leave a straight section on both sides, including between two close bends.
@@ -351,7 +354,11 @@ fn bend_trim(before: Point, corner: Point, after: Point) -> f64 {
     let trim = 9_f64
         .min(segment_length(before, corner) / 3.)
         .min(segment_length(corner, after) / 3.);
-    if trim < 0.02 { 0. } else { trim }
+    if trim < 0.02 {
+        0.
+    } else {
+        trim
+    }
 }
 
 fn rounded_bend(before: Point, corner: Point, after: Point, trim: f64) -> String {
@@ -386,7 +393,11 @@ struct MetroSegment {
 
 impl MetroSegment {
     fn line(start: Point, end: Point) -> Self {
-        Self { start, end, control: None }
+        Self {
+            start,
+            end,
+            control: None,
+        }
     }
 
     fn at(self, t: f64) -> Point {
@@ -420,14 +431,26 @@ impl MetroSegment {
         if low >= high {
             return None;
         }
-        let (a, z) = if self.start.1 < self.end.1 { (low, high) } else { (high, low) };
-        let t0 = if a == self.start.1 { 0. } else { self.t_at_y(a) };
+        let (a, z) = if self.start.1 < self.end.1 {
+            (low, high)
+        } else {
+            (high, low)
+        };
+        let t0 = if a == self.start.1 {
+            0.
+        } else {
+            self.t_at_y(a)
+        };
         let t1 = if z == self.end.1 { 1. } else { self.t_at_y(z) };
         // De Casteljau trimming keeps the outline on the original curve.
-        let control = self.control.map(|c| {
-            mix(mix(self.start, c, t0), mix(c, self.end, t0), t1)
-        });
-        Some(Self { start: self.at(t0), end: self.at(t1), control })
+        let control = self
+            .control
+            .map(|c| mix(mix(self.start, c, t0), mix(c, self.end, t0), t1));
+        Some(Self {
+            start: self.at(t0),
+            end: self.at(t1),
+            control,
+        })
     }
 }
 
@@ -438,7 +461,12 @@ fn mix(a: Point, b: Point, t: f64) -> Point {
 fn metro_path(segments: impl IntoIterator<Item = MetroSegment>) -> String {
     let mut pieces = Vec::new();
     let mut previous = None;
-    for MetroSegment { start, end, control } in segments {
+    for MetroSegment {
+        start,
+        end,
+        control,
+    } in segments
+    {
         if !previous.is_some_and(|p| segment_length(p, start) < 1e-9) {
             pieces.push(format!("M {:.2} {:.2}", start.0, start.1));
         }
@@ -464,14 +492,18 @@ fn continuation_points(main: Point, side: Point) -> [Point; 4] {
     };
     let dx = run.copysign(side.0 - main.0);
     let dy = run * slope;
-    [main, (main.0 + dx, main.1 - dy), (side.0 - dx, side.1 + dy), side]
+    [
+        main,
+        (main.0 + dx, main.1 - dy),
+        (side.0 - dx, side.1 + dy),
+        side,
+    ]
 }
 
 pub(crate) fn metro_branch(
     b: &Value,
     layout: &Value,
-    x: f64,
-    sign: f64,
+    (x, sign): (f64, f64),
     label: (f64, f64, f64),
     continuation: bool,
     draw_bus_flow: bool,
@@ -503,7 +535,10 @@ pub(crate) fn metro_branch(
     let path = if let Some([a, b, c, d]) = continuation_path {
         let first = rounded_bend(a, b, c, bend_trim(a, b, c));
         let second = rounded_bend(b, c, d, bend_trim(b, c, d));
-        format!("M {:.2} {:.2}{first}{second} L {:.2} {:.2}", a.0, a.1, d.0, d.1)
+        format!(
+            "M {:.2} {:.2}{first}{second} L {:.2} {:.2}",
+            a.0, a.1, d.0, d.1
+        )
     } else if side {
         let fallback = vec![
             serde_json::json!({"km":b["junction_km"],"role":"outlet"}),
@@ -550,7 +585,10 @@ pub(crate) fn metro_branch(
         }
         side_trims.resize(ports.len(), 0.);
         let unique_terminal = |edge: f64, upper: bool| {
-            let mut matches = ports.iter().enumerate().filter(|(_, p)| (p.outer_y - edge).abs() < 1e-9);
+            let mut matches = ports
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| (p.outer_y - edge).abs() < 1e-9);
             let (i, port) = matches.next()?;
             (matches.next().is_none() && if upper { port.y < edge } else { port.y > edge })
                 .then_some(i)
@@ -592,7 +630,11 @@ pub(crate) fn metro_branch(
                 spine_start = along(corners.0, corners.1, trim);
                 let tangent = along(corners.0, port, trim);
                 side_segments.push(MetroSegment::line(port, tangent));
-                side_segments.push(MetroSegment { start: tangent, end: spine_start, control: Some(corners.0) });
+                side_segments.push(MetroSegment {
+                    start: tangent,
+                    end: spine_start,
+                    control: Some(corners.0),
+                });
             } else {
                 side_segments.push(MetroSegment::line(port, corners.0));
             }
@@ -612,12 +654,21 @@ pub(crate) fn metro_branch(
             let trim = side_trims[i];
             let tangent = along(corners.1, port, trim);
             if trim > 0. {
-                side_segments.push(MetroSegment { start: spine_end, end: tangent, control: Some(corners.1) });
+                side_segments.push(MetroSegment {
+                    start: spine_end,
+                    end: tangent,
+                    control: Some(corners.1),
+                });
             }
             side_segments.push(MetroSegment::line(tangent, port));
         }
-        side_segments.extend(ports.iter().enumerate().filter(|(i, _)| Some(*i) != top && Some(*i) != bottom)
-            .map(|(_, p)| MetroSegment::line((x, p.y), (bx, p.outer_y))));
+        side_segments.extend(
+            ports
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| Some(*i) != top && Some(*i) != bottom)
+                .map(|(_, p)| MetroSegment::line((x, p.y), (bx, p.outer_y))),
+        );
         metro_path(side_segments.iter().copied())
     } else if kind == "waterway_contact" {
         format!(
@@ -634,7 +685,9 @@ pub(crate) fn metro_branch(
                 branch_trim = bend_trim(a, corner, z);
             }
             rounded_bend(a, corner, z, branch_trim)
-        } else { String::new() };
+        } else {
+            String::new()
+        };
         format!("M {x:.2} {yy:.2}{bend} L {bx:.2} {:.2}", label.1)
     };
     let mut out = Vec::new();
@@ -653,7 +706,11 @@ pub(crate) fn metro_branch(
                 .ok_or("invalid metro tunnel interval")?;
             let a = y(number(&pair[0])?);
             let z = y(number(&pair[1])?);
-            let path = metro_path(side_segments.iter().filter_map(|segment| segment.clip(a.min(z), a.max(z))));
+            let path = metro_path(
+                side_segments
+                    .iter()
+                    .filter_map(|segment| segment.clip(a.min(z), a.max(z))),
+            );
             out.push(format!("<path id=\"underground-branch-way-{id}-{i}\" class=\"underground-outline underground-branch\" d=\"{path}\"/>"));
         }
     }
@@ -672,11 +729,18 @@ pub(crate) fn metro_branch(
             (d, c, (0., second)),
             (c, b, (second, first)),
             (b, a, (first, 0.)),
-        ].into_iter().enumerate() {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             if segment_length(start, end) > 0.02 {
                 out.push(metro_flow(
-                    start, end, trims, &format!("flow-branch-way-{id}-continuation-{i}"),
-                    "flow-indicator-branch", phase,
+                    start,
+                    end,
+                    trims,
+                    &format!("flow-branch-way-{id}-continuation-{i}"),
+                    "flow-indicator-branch",
+                    phase,
                 ));
                 phase += segment_length(start, end);
             }
@@ -695,7 +759,11 @@ pub(crate) fn metro_branch(
             out.push(metro_flow(
                 (a, c),
                 (d, e),
-                if p.role == "outlet" { (0., trim) } else { (trim, 0.) },
+                if p.role == "outlet" {
+                    (0., trim)
+                } else {
+                    (trim, 0.)
+                },
                 &format!("flow-side-stream-way-{id}-port-{i}"),
                 "flow-indicator-branch flow-indicator-side-stream",
                 0.,
@@ -713,7 +781,11 @@ pub(crate) fn metro_branch(
             metro_flow(
                 (bx, a),
                 (bx, z),
-                if direction == "down" { spine_trims } else { (spine_trims.1, spine_trims.0) },
+                if direction == "down" {
+                    spine_trims
+                } else {
+                    (spine_trims.1, spine_trims.0)
+                },
                 &format!("flow-side-stream-way-{id}-spine"),
                 &format!("flow-indicator-vertical flow-{direction} flow-indicator-branch"),
                 0.,
@@ -730,18 +802,48 @@ pub(crate) fn metro_branch(
         };
         let diagonal_length = (bx - x - label.2).hypot(label.1 - yy);
         let phase = if label.2 != 0. || !draw_bus_flow {
-            (if outgoing { label.2.abs() } else { -diagonal_length - label.2.abs() }).rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64)
-        } else { 0. };
+            (if outgoing {
+                label.2.abs()
+            } else {
+                -diagonal_length - label.2.abs()
+            })
+            .rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64)
+        } else {
+            0.
+        };
         out.push(metro_flow(
-            (a, c), (d, e), if outgoing { (branch_trim, 0.) } else { (0., branch_trim) },
-            &format!("flow-branch-way-{id}"), "flow-indicator-branch", phase,
+            (a, c),
+            (d, e),
+            if outgoing {
+                (branch_trim, 0.)
+            } else {
+                (0., branch_trim)
+            },
+            &format!("flow-branch-way-{id}"),
+            "flow-indicator-branch",
+            phase,
         ));
         if draw_bus_flow && label.2 != 0. {
-            let (start, end) = if outgoing { (x, x + label.2) } else { (x + label.2, x) };
+            let (start, end) = if outgoing {
+                (x, x + label.2)
+            } else {
+                (x + label.2, x)
+            };
             out.push(metro_flow(
-                (start, yy), (end, yy), if outgoing { (0., branch_trim) } else { (branch_trim, 0.) },
+                (start, yy),
+                (end, yy),
+                if outgoing {
+                    (0., branch_trim)
+                } else {
+                    (branch_trim, 0.)
+                },
                 &format!("flow-branch-bus-way-{id}"),
-                "flow-indicator-branch", if outgoing { 0. } else { (-label.2.abs()).rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64) },
+                "flow-indicator-branch",
+                if outgoing {
+                    0.
+                } else {
+                    (-label.2.abs()).rem_euclid(crate::shared_data::PAINT.pattern.pitch as f64)
+                },
             ));
         }
         if kind == "waterway_contact" {
@@ -997,9 +1099,19 @@ pub(crate) fn terminals(
                     source,
                 )
             } else if diagonal {
-                let sign = if text(donor, "flow_direction") == "left" { -1. } else { 1. };
-                path("source-donor-line", "mouth-receiver-line source-donor-line",
-                    xf - sign * hf, source - hf * slope, xf + sign * hf, source + hf * slope)
+                let sign = if text(donor, "flow_direction") == "left" {
+                    -1.
+                } else {
+                    1.
+                };
+                path(
+                    "source-donor-line",
+                    "mouth-receiver-line source-donor-line",
+                    xf - sign * hf,
+                    source - hf * slope,
+                    xf + sign * hf,
+                    source + hf * slope,
+                )
             } else {
                 line(
                     "source-donor-line",
@@ -1022,10 +1134,19 @@ pub(crate) fn terminals(
                 )
             } else if diagonal {
                 let direction = text(donor, "flow_direction");
-                if !["left", "right"].contains(&direction) { String::new() } else {
+                if !["left", "right"].contains(&direction) {
+                    String::new()
+                } else {
                     let sign = if direction == "left" { -1. } else { 1. };
-                    diagonal_flow(xf - sign * hf, source - hf * slope,
-                        xf + sign * hf, source + hf * slope, 8., "flow-source-donor", "flow-indicator-source-donor")
+                    diagonal_flow(
+                        xf - sign * hf,
+                        source - hf * slope,
+                        xf + sign * hf,
+                        source + hf * slope,
+                        8.,
+                        "flow-source-donor",
+                        "flow-indicator-source-donor",
+                    )
                 }
             } else {
                 horizontal8(
@@ -1090,7 +1211,7 @@ pub(crate) fn terminals(
 }
 
 pub(crate) fn event_title(kind: &str) -> &str {
-    crate::shared_data::label("events",kind)
+    crate::shared_data::label("events", kind)
 }
 
 /// Main-course event pictograms, including identity-preserving fallback circles.
@@ -1117,7 +1238,7 @@ pub(crate) fn event_symbol(event: &Value, x: &Value, y: f64, prefix: &str) -> St
 }
 
 fn receiver_title(kind: &str) -> &str {
-    crate::shared_data::label("receivers",kind)
+    crate::shared_data::label("receivers", kind)
 }
 
 /// Serialize the complete legend from native kind ordering and final dimensions.
@@ -1210,7 +1331,7 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         }
         out.push(label(
             yy,
-            crate::shared_data::label("legend_branches",kind),
+            crate::shared_data::label("legend_branches", kind),
         ));
     }
     for kind in arr(plan, "passage_kinds") {
@@ -1219,7 +1340,10 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         let kind = kind.as_str().ok_or("invalid legend passage kind")?;
         let mut area = false;
         let mut event = false;
-        for passage in arr(model, "passages").iter().filter(|p| text(p, "kind") == kind) {
+        for passage in arr(model, "passages")
+            .iter()
+            .filter(|p| text(p, "kind") == kind)
+        {
             if unnamed_water_area(kind, text(passage, "label")) {
                 event = true;
             } else {
@@ -1233,7 +1357,7 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         if event {
             out.push(water_area_event(if area { 110. } else { 70. }, yy, None));
         }
-        let title = crate::shared_data::label("passages",kind);
+        let title = crate::shared_data::label("passages", kind);
         out.push(label(yy, &format!("Durchflossen: {}", escape(title))));
     }
     for kind in arr(plan, "legend_kinds") {
@@ -1302,8 +1426,10 @@ pub(crate) fn legend(model: &Value, plan: &Value) -> Result<Vec<String>, String>
         if unnamed_water_area(kind, text(waterbody, "name")) {
             out.push(water_area_event(70., yy, None));
         } else {
-            let path = format!("M 60 {} A 27.5 7 0 0 0 115 {}", raw(yy-7.), raw(yy-7.));
-            out.push(format!("<path class=\"source-waterbody-shape receiver-area\" d=\"{path}\"/>"));
+            let path = format!("M 60 {} A 27.5 7 0 0 0 115 {}", raw(yy - 7.), raw(yy - 7.));
+            out.push(format!(
+                "<path class=\"source-waterbody-shape receiver-area\" d=\"{path}\"/>"
+            ));
         }
         out.push(label(
             yy,
@@ -1569,8 +1695,7 @@ pub(crate) fn side_tributary_geometry(
 }
 
 pub(crate) fn unnamed_water_area(kind: &str, name: &str) -> bool {
-    ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind)
-        && name.trim().is_empty()
+    ["lake", "pond", "reservoir", "basin", "sea", "water"].contains(&kind) && name.trim().is_empty()
 }
 
 fn water_area_event(x: f64, y: f64, id: Option<&str>) -> String {
@@ -1666,7 +1791,7 @@ pub(crate) fn passage_labels(model: &Value, plan: &Value, debug: bool) -> Result
         let passage = &model["passages"][index];
         let (sign, lx, ly) = passage_label_coordinates(plan, p)?;
         let kind = text(passage, "kind");
-        let title = crate::shared_data::label("passages",kind);
+        let title = crate::shared_data::label("passages", kind);
         let unnamed = unnamed_water_area(kind, text(passage, "label"));
         if unnamed && !debug {
             result.push(json!([index, ""]));
@@ -1711,7 +1836,11 @@ pub(crate) fn passage_containers(model: &Value, plan: &Value) -> Result<Value, S
         let passage = &model["passages"][index];
         let (sign, _, _) = passage_label_coordinates(plan, p)?;
         let kind = text(passage, "kind");
-        let base = if kind.is_empty() { "Gewässer" } else { crate::shared_data::label("passages",kind) };
+        let base = if kind.is_empty() {
+            "Gewässer"
+        } else {
+            crate::shared_data::label("passages", kind)
+        };
         let label = text(passage, "label");
         let name = if label.is_empty() {
             base.to_owned()

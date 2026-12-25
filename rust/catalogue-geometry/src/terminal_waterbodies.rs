@@ -199,7 +199,7 @@ fn closed_rings<'a>(
         if ids.first() != ids.last() {
             continue;
         }
-        let coordinates: Vec<_> = ids.iter().filter_map(|id| nodes(id)).collect();
+        let coordinates: Vec<_> = ids.iter().filter_map(nodes).collect();
         if coordinates.len() == ids.len() {
             rings.push(coordinates);
         }
@@ -341,7 +341,7 @@ fn select<'a>(
         if !source && ids.iter().any(|n| nodes(n).is_none()) {
             continue;
         }
-        let ring: Vec<_> = ids.iter().filter_map(|id| nodes(id)).collect();
+        let ring: Vec<_> = ids.iter().filter_map(&nodes).collect();
         if !(source && ids.contains(&node_id)) && !point_in_ring(point, &ring) {
             continue;
         }

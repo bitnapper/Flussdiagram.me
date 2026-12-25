@@ -36,10 +36,10 @@ fn choose<'a>(a: &'a Value, b: &'a Value) -> &'a Value {
     }
 }
 fn branch_title(kind: &str) -> &str {
-    crate::shared_data::label("branches",kind)
+    crate::shared_data::label("branches", kind)
 }
 fn water_title(kind: &str) -> &str {
-    crate::shared_data::label("passages",kind)
+    crate::shared_data::label("passages", kind)
 }
 fn accessible(kind: &str, name: &str, branch: bool) -> String {
     let base = if branch {
@@ -1408,13 +1408,27 @@ impl Document<'_> {
             );
             let end = yy + 36.;
             let key = json!(["receiver"]);
-            let lx = self.lookup("label_x_positions", &key).and_then(|v| v.as_f64()).unwrap_or(x + 20.);
-            let ly = self.lookup("label_positions", &key).and_then(|v| v.as_f64()).unwrap_or(end + 2.);
+            let lx = self
+                .lookup("label_x_positions", &key)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(x + 20.);
+            let ly = self
+                .lookup("label_positions", &key)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(end + 2.);
             let sign = if lx < x { -1. } else { 1. };
             let anchor = if sign < 0. { "end" } else { "start" };
             let pointer = if (ly - (end + 2.)).abs() > 0.5 {
-                leader("mouth-receiver-label-leader", (x, end), (lx - sign * 4., ly - 5.), "receiver-label-leader").unwrap_or_default()
-            } else { String::new() };
+                leader(
+                    "mouth-receiver-label-leader",
+                    (x, end),
+                    (lx - sign * 4., ly - 5.),
+                    "receiver-label-leader",
+                )
+                .unwrap_or_default()
+            } else {
+                String::new()
+            };
             let label = if text(r, "name").is_empty() {
                 String::new()
             } else {
@@ -1602,7 +1616,11 @@ impl Document<'_> {
             text(w, "kind")
         };
         if self.r.layout["diagonal"].as_bool().unwrap_or(false) {
-            let sign = if text(w, "flow_direction") == "left" { -1. } else { 1. };
+            let sign = if text(w, "flow_direction") == "left" {
+                -1.
+            } else {
+                1.
+            };
             let rise = half * 30_f64.to_radians().tan();
             let (sx, sy, ex, ey) = (x - sign * half, yy - rise, x + sign * half, yy + rise);
             let mut spec = crate::metro_render_plan::source_donor_label(w, half);
@@ -1610,7 +1628,11 @@ impl Document<'_> {
             let ly = num(&spec, "y")? + yy;
             spec["x"] = json!(lx);
             spec["y"] = json!(ly);
-            let markup = metro_markup(&spec, "source-donor-label", "mouth-receiver-label source-donor-label")?;
+            let markup = metro_markup(
+                &spec,
+                "source-donor-label",
+                "mouth-receiver-label source-donor-label",
+            )?;
             let content = format!("<g id=\"source-donor-{obj}-{id}\" class=\"source-donor receiver-{}\" data-osm-{obj}-id=\"{id}\" {}>{}{}{}{}{markup}</g>",
                 esc(kind), attrs(&name, !truth(&w["wikidata_id"]) || self.mode == "none"), title(&name),
                 self.terminal_piece("source-donor-line")?, self.terminal_piece("flow-source-donor")?,
@@ -1728,7 +1750,8 @@ impl Document<'_> {
         out.extend(self.mouth()?);
         let waterbody = &m["source_waterbody"];
         let source_waterbody_events = if crate::river_svg::unnamed_water_area(
-            text(waterbody, "kind"), text(waterbody, "name"),
+            text(waterbody, "kind"),
+            text(waterbody, "name"),
         ) {
             self.source_waterbody()?
         } else {
@@ -1751,7 +1774,10 @@ impl Document<'_> {
                 .as_u64()
                 .ok_or("invalid passage index")? as usize;
             let passage = &m["passages"][index];
-            let layer = if crate::river_svg::unnamed_water_area(text(passage, "kind"), text(passage, "label")) {
+            let layer = if crate::river_svg::unnamed_water_area(
+                text(passage, "kind"),
+                text(passage, "label"),
+            ) {
                 &mut passage_events
             } else {
                 &mut out

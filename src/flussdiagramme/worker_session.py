@@ -62,6 +62,12 @@ class RustWorkerSession:
             if os.name=='posix':os.killpg(self.process.pid,signal.SIGKILL)
             elif self.process.poll() is None:self.process.kill()
         except ProcessLookupError:pass
+        except PermissionError:
+            # macOS can return EPERM for the group of an already exited worker.
+            # Preserve the protocol error only if the child has actually exited.
+            if self.process.poll() is None:
+                raise
+            return
         try:self.process.wait(timeout=2)
         except subprocess.TimeoutExpired:pass
 

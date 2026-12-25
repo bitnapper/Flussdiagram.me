@@ -76,7 +76,6 @@ pub(crate) fn plan(
     path: &[i64],
     available: HashSet<i64>,
     mode: crate::main_path::SumMode,
-    sum_mode: &str,
     original_edges: OriginalEdges<'_>,
     native: Option<&crate::graph::GraphResponse>,
 ) -> Result<(Vec<Value>, Vec<Edge>), String> {
@@ -205,6 +204,10 @@ pub(crate) fn plan(
         if endpoints.is_empty() {
             continue;
         }
+        let sum_mode = match mode {
+            crate::main_path::SumMode::Plain => "plain",
+            crate::main_path::SumMode::Compensated => "compensated",
+        };
         let canal_path = forced(&main, endpoints[0], sum_mode)?;
         if canal_path.len() < 2 {
             continue;

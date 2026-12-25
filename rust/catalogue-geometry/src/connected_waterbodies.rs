@@ -302,11 +302,13 @@ pub(super) fn prepare_native(
 
 type NativeRivers<'a> = (&'a CompactGeometry, Vec<ConnectedRiver>, Vec<[f64; 4]>);
 
+type RecordEmitter<'a> = dyn FnMut(&Value) -> Result<(), String> + 'a;
+
 fn prepare_inputs(
     data: &crate::pbf::Imported,
     mut r: RetainedRequest,
     native: Option<NativeRivers<'_>>,
-    emit: Option<&mut dyn FnMut(&Value) -> Result<(), String>>,
+    emit: Option<&mut RecordEmitter<'_>>,
 ) -> Result<Value, String> {
     if r.schema_version != 109 || r.mode != "prepare" {
         return Err("retained standing-water preparation requires schema 109".into());
@@ -624,7 +626,7 @@ fn prepare(
     source: Option<&crate::pbf::Imported>,
     rivers: Vec<ConnectedRiver>,
     compact: Option<(&CompactGeometry, Vec<[f64; 4]>)>,
-    emit: Option<&mut dyn FnMut(&Value) -> Result<(), String>>,
+    emit: Option<&mut RecordEmitter<'_>>,
 ) -> Result<Value, String> {
     let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
     if rivers.is_empty() {

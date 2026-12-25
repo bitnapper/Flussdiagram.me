@@ -546,7 +546,7 @@ pub(super) fn run_stage(
         let mut file = tempfile::tempfile_in(staging.path()).map_err(|e| e.to_string())?;
         processes::child_output(
             "region",
-            &json!({"plan":plan,"inputs":initial_inputs,"snapshot":snapshot,"shared":shared}),
+            json!({"plan":plan,"inputs":initial_inputs,"snapshot":snapshot,"shared":shared}),
             file.try_clone().map_err(|e| e.to_string())?.into(),
         )?;
         file.rewind().map_err(|e| e.to_string())?;
@@ -562,8 +562,11 @@ pub(super) fn run_stage(
             &mut r,
             staging.path(),
             initial_inputs,
-            archive_enabled,
-            false,
+            if archive_enabled {
+                RegionMode::Archived
+            } else {
+                RegionMode::Resident
+            },
             snapshot.as_deref(),
             shared.as_deref(),
         )?;
@@ -1158,8 +1161,7 @@ fn region_import_stage(mut value: Value) -> Result<(), String> {
         &mut r,
         root.path(),
         inputs,
-        true,
-        true,
+        RegionMode::Isolated,
         snapshot.as_deref(),
         shared.as_deref(),
     )?;
@@ -1177,17 +1179,24 @@ fn region_import_stage(mut value: Value) -> Result<(), String> {
     Ok(())
 }
 
+enum RegionMode {
+    Resident,
+    Archived,
+    Isolated,
+}
+
 fn prepare_region(
     store: &mut Store,
     r: &mut Request,
     root: &std::path::Path,
     initial_inputs: Option<Vec<String>>,
-    archive_enabled: bool,
-    isolated: bool,
+    mode: RegionMode,
     snapshot: Option<&Path>,
     shared: Option<&[String]>,
 ) -> Result<(Region, Option<crate::regional_source::Source>), String> {
     let phase = Instant::now();
+    let isolated = matches!(mode, RegionMode::Isolated);
+    let archive_enabled = !matches!(mode, RegionMode::Resident);
     eprintln!("Rust: PBF import started ({} input files)", r.paths.len());
     batch::trace::snapshot("before_pbf_import", None, store);
     let imported = store.import_pbf(
@@ -1199,11 +1208,11 @@ fn prepare_region(
             casefold: r.casefold.clone(),
             whitespace: r.whitespace.clone(),
             preserve_tag_order: true,
-        },
-        if archive_enabled {
-            crate::pbf::ImportMode::Regional
-        } else {
-            crate::pbf::ImportMode::Full
+            mode: if archive_enabled {
+                crate::pbf::ImportMode::Regional
+            } else {
+                crate::pbf::ImportMode::Full
+            },
         },
         if isolated || snapshot.is_some() {
             Some(root)
@@ -1234,7 +1243,7 @@ fn prepare_region(
             *previous = remaining;
         }
     }
-    batch::trace::snapshot("after_pbf_import", None, &store);
+    batch::trace::snapshot("after_pbf_import", None, store);
     eprintln!(
         "Rust: PBF import completed in {:.1}s; dataset counts: {}. Selecting targets...",
         import_seconds, imported["dataset_counts"]
@@ -1338,9 +1347,9 @@ fn prepare_region(
     let index_seconds = selection_seconds + phase.elapsed().as_secs_f64();
     let inputs = match initial_inputs {
         Some(inputs) => inputs,
-        None => cache::input_digests(&r)?,
+        None => cache::input_digests(r)?,
     };
-    let (signature, river_context) = cache::signatures(&r, &inputs, &scoped_links)?;
+    let (signature, river_context) = cache::signatures(r, &inputs, &scoped_links)?;
     eprintln!("Rust: model configuration prepared; {}", memory::status());
     Ok((
         Region {
@@ -1435,7 +1444,7 @@ fn index_region(
             phase.elapsed().as_secs_f64(),
             memory::status()
         );
-        batch::trace::snapshot("regional_archive_ready", None, &store);
+        batch::trace::snapshot("regional_archive_ready", None, store);
     }
     Ok(())
 }

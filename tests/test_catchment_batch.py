@@ -256,6 +256,19 @@ def test_catchment_de_normalizes_de_prefix_before_matching(tmp_path, monkeypatch
     assert report['gkz_candidates'] == []
 
 
+def test_spatial_review_projects_longitude_first_and_preserves_elevation():
+    from shapely.geometry import LineString
+    from flussdiagramme.catchment_spatial_review import _project
+
+    # EPSG:3035 has its origin at 10° E, 52° N with these false offsets.
+    line = LineString([(10, 52, 120), (11, 52, 90)])
+    projected = _project(line)
+    assert projected.coords[0] == pytest.approx((4321000, 3210000, 120), abs=0.001)
+    assert projected.coords[1][0] > projected.coords[0][0]
+    assert projected.coords[1][2] == 90
+    assert line.coords[0] == (10, 52, 120)
+
+
 def test_spatial_review_reports_candidates_without_publishing(tmp_path, monkeypatch):
     cases = {'Q1': ('4821', 10), 'Q2': ('4822', 11), 'Q3': ('4823', 10), 'Q4': ('4823', 10), 'Q5': ('4824', 11)}
     output = build(tmp_path, {qid: {**model(qid, 'Bach', code), 'mouth_node_id': 123}

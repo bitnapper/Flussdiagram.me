@@ -313,13 +313,21 @@ fn compact_blocks_preserve_junctions_across_prefix_gaps() {
     // Three position bits leave 37 bits for the node delta in each row.
     let width = 1i64 << 37;
     let mut nodes: Vec<_> = (base..base + 24).collect();
-    nodes.extend([base + width - 1, base + width, base + width, base + 3 * width]);
+    nodes.extend([
+        base + width - 1,
+        base + width,
+        base + width,
+        base + 3 * width,
+    ]);
     let (data, heap) = source(order.iter().map(|&id| (id, nodes.clone(), true)).collect());
     let disk = Table::build(dir.path(), &data, &order).unwrap();
     assert!(matches!(disk, Table::Blocks { .. }));
     nodes.dedup();
     assert!(disk.node_ids().eq(nodes.iter().copied()));
-    for id in nodes.into_iter().chain([base - 1, base + 24, base + 2 * width, i64::MAX]) {
+    for id in nodes
+        .into_iter()
+        .chain([base - 1, base + 24, base + 2 * width, i64::MAX])
+    {
         assert!(disk.neighbors(id).eq(heap.neighbors(id)), "node {id}");
     }
 }

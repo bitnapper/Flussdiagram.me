@@ -12,7 +12,7 @@ const CACHE: usize = 16;
 type Row = [u64; 5]; // ID and the original four f64 bit patterns.
 
 pub(super) enum BoundsIndex {
-    Memory(geos::BoundsIndex),
+    Memory(Box<geos::BoundsIndex>),
     Disk(Pages),
 }
 
@@ -25,7 +25,7 @@ impl BoundsIndex {
     ) -> Result<Self, String> {
         let tree = geos::BoundsIndex::new(library, version, &entries)?;
         let Some(root) = dir.filter(|_| entries.len() > PAGE * FANOUT) else {
-            return Ok(Self::Memory(tree));
+            return Ok(Self::Memory(Box::new(tree)));
         };
         let extent = entries
             .iter()

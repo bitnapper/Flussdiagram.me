@@ -205,7 +205,6 @@ pub(super) fn build(
             &path,
             segments.available(),
             mode,
-            &config.sum_mode,
             original_edges,
             native,
         )?

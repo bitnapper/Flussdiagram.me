@@ -204,24 +204,57 @@ fn adopt(stage: &Path, target: &Path, names: impl Iterator<Item = String>) -> Re
 fn source_timestamp(value: &str) -> Option<&str> {
     let value = value.trim();
     let bytes = value.as_bytes();
-    if bytes.len() != 20 || bytes[4] != b'-' || bytes[7] != b'-'
-        || bytes[10] != b'T' || bytes[13] != b':' || bytes[16] != b':' || bytes[19] != b'Z'
-        || !bytes.iter().enumerate().all(|(i, b)| [4,7,10,13,16,19].contains(&i) || b.is_ascii_digit()) {
+    if bytes.len() != 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+        || bytes[19] != b'Z'
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| [4, 7, 10, 13, 16, 19].contains(&i) || b.is_ascii_digit())
+    {
         return None;
     }
     let year: u32 = value[0..4].parse().ok()?;
     let month: usize = value[5..7].parse().ok()?;
     let day: u32 = value[8..10].parse().ok()?;
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = [31, if leap {29} else {28}, 31,30,31,30,31,31,30,31,30,31];
-    if year == 0 || !(1..=12).contains(&month) || day == 0 || day > days[month-1]
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let days = [
+        31,
+        if leap { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    if year == 0
+        || !(1..=12).contains(&month)
+        || day == 0
+        || day > days[month - 1]
         || value[11..13].parse::<u32>().ok()? > 23
         || value[14..16].parse::<u32>().ok()? > 59
-        || value[17..19].parse::<u32>().ok()? > 59 { return None; }
+        || value[17..19].parse::<u32>().ok()? > 59
+    {
+        return None;
+    }
     Some(value)
 }
 fn escape_source(value: &str) -> String {
-    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 fn source_dates_html(sources: &[(String, Option<String>)]) -> String {
     let mut html = String::from("<h2>OSM-Datenstand</h2><p>Datenstand der verwendeten PBF-Exporte (UTC), nicht das Datum der Diagrammerzeugung:</p><ul>");
@@ -246,8 +279,12 @@ fn inject_section(html: &str, start: &str, end: &str, replacement: &str) -> Stri
 }
 
 fn inject_source_dates(html: &str, sources: &[(String, Option<String>)]) -> String {
-    inject_section(html, "<!-- OSM_DATA_START -->", "<!-- OSM_DATA_END -->",
-                   &source_dates_html(sources))
+    inject_section(
+        html,
+        "<!-- OSM_DATA_START -->",
+        "<!-- OSM_DATA_END -->",
+        &source_dates_html(sources),
+    )
 }
 
 fn build_timestamp(epoch_seconds: u64) -> String {
@@ -259,25 +296,43 @@ fn build_timestamp(epoch_seconds: u64) -> String {
     let days = epoch_seconds / 86_400 + 719_468;
     let era = days / 146_097;
     let day_of_era = days % 146_097;
-    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524
-                       - day_of_era / 146_096) / 365;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let march_month = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * march_month + 2) / 5 + 1;
-    let month = if march_month < 10 { march_month + 3 } else { march_month - 9 };
+    let month = if march_month < 10 {
+        march_month + 3
+    } else {
+        march_month - 9
+    };
     let year = era * 400 + year_of_era + if month <= 2 { 1 } else { 0 };
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 fn pbf_source_dates(paths: &[String], osmium: &str) -> Vec<(String, Option<String>)> {
-    paths.iter().map(|path| {
-        let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let stamp = std::process::Command::new(osmium)
-            .args(["fileinfo", "-g", "header.option.osmosis_replication_timestamp", path])
-            .output().ok().filter(|o| o.status.success())
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| source_timestamp(&s).map(str::to_owned));
-        (name, stamp)
-    }).collect()
+    paths
+        .iter()
+        .map(|path| {
+            let name = Path::new(path)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let stamp = std::process::Command::new(osmium)
+                .args([
+                    "fileinfo",
+                    "-g",
+                    "header.option.osmosis_replication_timestamp",
+                    path,
+                ])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .and_then(|s| source_timestamp(&s).map(str::to_owned));
+            (name, stamp)
+        })
+        .collect()
 }
 
 // Ignore the large OSM ID arrays and other fields used only by the catalogue.
@@ -312,11 +367,10 @@ pub(super) fn publish(
     mut prepared: Prepared,
     root: &Path,
     mut manifest: fs::File,
-    folds: &HashMap<char, String>,
-    limit: u64,
-    paths: &[String],
-    osmium: &str,
+    request: &super::Request,
 ) -> Result<Value, String> {
+    let limit = request.file_limit_bytes;
+    let folds = &request.casefold;
     let legal = text(&prepared.files["impressum.html"])?;
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -325,7 +379,10 @@ pub(super) fn publish(
     let build = format!(
         "<p>Build-Zeitstempel (UTC): <time datetime=\"{timestamp}\">{timestamp}</time></p>"
     );
-    let legal = inject_source_dates(&legal, &pbf_source_dates(paths, osmium));
+    let legal = inject_source_dates(
+        &legal,
+        &pbf_source_dates(&request.paths, &request.osmium_command),
+    );
     let legal = inject_section(
         &legal,
         "<!-- BUILD_TIME_START -->",
@@ -515,14 +572,26 @@ mod source_date_tests {
 
     #[test]
     fn validates_header_timestamp_without_build_time_fallback() {
-        assert_eq!(source_timestamp("2024-02-29T12:34:56Z\n"), Some("2024-02-29T12:34:56Z"));
-        for bad in ["", "2025-02-29T12:34:56Z", "2026-13-01T00:00:00Z", "2026-01-01T24:00:00Z", "<script>"] {
+        assert_eq!(
+            source_timestamp("2024-02-29T12:34:56Z\n"),
+            Some("2024-02-29T12:34:56Z")
+        );
+        for bad in [
+            "",
+            "2025-02-29T12:34:56Z",
+            "2026-13-01T00:00:00Z",
+            "2026-01-01T24:00:00Z",
+            "<script>",
+        ] {
             assert_eq!(source_timestamp(bad), None);
         }
     }
     #[test]
     fn keeps_each_source_and_unknown_dates_and_escapes_names() {
-        let html = source_dates_html(&[("a<&.pbf".into(), Some("2026-10-25T20:00:00Z".into())), ("b.pbf".into(), None)]);
+        let html = source_dates_html(&[
+            ("a<&.pbf".into(), Some("2026-10-25T20:00:00Z".into())),
+            ("b.pbf".into(), None),
+        ]);
         assert!(html.contains("a&lt;&amp;.pbf"));
         assert!(html.contains("datetime=\"2026-10-25T20:00:00Z\""));
         assert!(html.contains("b.pbf: nicht im PBF-Header"));
@@ -535,6 +604,9 @@ mod source_date_tests {
         assert!(changed.starts_with("Kontakt<!-- OSM_DATA_START -->"));
         assert!(changed.ends_with("<!-- OSM_DATA_END -->Medien"));
         assert_eq!(inject_source_dates(&changed, &dates), changed);
-        assert_eq!(inject_source_dates("Custom contact", &dates), "Custom contact");
+        assert_eq!(
+            inject_source_dates("Custom contact", &dates),
+            "Custom contact"
+        );
     }
 }

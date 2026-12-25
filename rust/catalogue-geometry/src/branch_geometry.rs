@@ -23,10 +23,7 @@ pub(crate) fn coordinates(
     let Some(data) = data else {
         return node_map(input).map(Coordinates::Inline);
     };
-    let order = data
-        .order
-        .as_ref()
-        .ok_or("missing native dataset order")?;
+    let order = data.order.as_ref().ok_or("missing native dataset order")?;
     if order.all_nodes_unordered {
         return Ok(Coordinates::Retained(&data.nodes));
     }
