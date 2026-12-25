@@ -34,6 +34,16 @@ fn read_checkpoint<T: serde::de::DeserializeOwned>(
     path: &Path,
     expected_hash: &str,
 ) -> Result<T, String> {
+    verified_read(path, expected_hash, |reader| {
+        serde_json::from_reader(reader)
+    })
+}
+
+pub(super) fn verified_read<T>(
+    path: &Path,
+    expected_hash: &str,
+    parse: impl FnOnce(&mut dyn Read) -> serde_json::Result<T>,
+) -> Result<T, String> {
     ordinary(path)?;
     let mut reader = BufReader::with_capacity(
         64 * 1024,
@@ -42,7 +52,7 @@ fn read_checkpoint<T: serde::de::DeserializeOwned>(
             hash: Sha256::new(),
         },
     );
-    let parsed = serde_json::from_reader(&mut reader);
+    let parsed = parse(&mut reader);
     // On a parse error the reader may have stopped early. Finish hashing so
     // changed checkpoints are rejected even when the JSON is malformed.
     if parsed.is_err() {
@@ -109,15 +119,29 @@ fn lock(root: &Path) -> Result<fs::File, String> {
     Ok(file)
 }
 fn child(stage: &str, input: &Value) -> Result<(), String> {
+    child_output(stage, input, Stdio::null())
+}
+
+pub(in crate::worker_protocol) fn child_output(
+    stage: &str,
+    input: impl serde::Serialize,
+    stdout: Stdio,
+) -> Result<(), String> {
     let mut child = Command::new(std::env::current_exe().map_err(|e| e.to_string())?)
         .args(["--native-build-stage", stage])
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(stdout)
         .stderr(Stdio::inherit())
         .spawn()
         .map_err(|e| e.to_string())?;
     eprintln!("Rust: isolated {stage} process started; pid={}", child.id());
-    let written = serde_json::to_writer(child.stdin.take().ok_or("missing stage input")?, input);
+    let written = {
+        let mut stdin = std::io::BufWriter::new(child.stdin.take().ok_or("missing stage input")?);
+        serde_json::to_writer(&mut stdin, &input)
+            .map_err(std::io::Error::from)
+            .and_then(|_| stdin.flush())
+    };
+    drop(input);
     if let Err(error) = written {
         let _ = child.kill();
         let _ = child.wait();
@@ -132,17 +156,17 @@ fn child(stage: &str, input: &Value) -> Result<(), String> {
     eprintln!("Rust: isolated {stage} process exited; pid={}", child.id());
     Ok(())
 }
-pub(crate) fn run(plan: Value) -> Result<Value, String> {
+pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String> {
     let r: Request = serde_json::from_value(plan.clone()).map_err(|e| e.to_string())?;
     validate(&r)?;
     // Replay validates source/destination before touching either tree and has
     // its own source lock plus exclusive destination creation.
     if r.finalize_from.is_some() {
-        return super::run(r);
+        return replay::run(r, plan).map(BuildOutput::Json);
     }
     let _run_lock = lock(&r.output_path)?;
     if !(r.waterbodies || r.publication) {
-        return super::run(r);
+        return super::run(r).map(BuildOutput::Json);
     }
     let started = Instant::now();
     let profile_cache = std::env::var("FLUSSDIAGRAMME_NATIVE_PROFILE_CACHE").as_deref() == Ok("1");
@@ -155,23 +179,45 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
         let _output_lock = cache::initialize(&r.output_path, true)?;
         let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
         let input = noop::input(&r, &plan).ok();
-        if let Some((report, receipt)) = input.as_deref().and_then(|input| noop::reuse(&r, input)) {
-            let report_digest = cache::report_with_digest(&r.output_path, &report)?;
+        if let Some((report, receipt)) = input
+            .as_deref()
+            .and_then(|input| noop::reuse(&r, input, cli))
+        {
+            let output = report.persist(&r.output_path)?;
+            let report_digest = cache::digest(&r.output_path.join("build-report.json"))?;
             noop::update_report(&r, receipt, &report_digest)?;
-            return Ok(report);
+            return Ok(output);
         }
         input
     } else {
         noop::input(&r, &plan).ok()
     };
-    child("models", &plan)?;
+    let snapshot = (std::env::var("FLUSSDIAGRAMME_FINALIZATION_ARCHIVE").as_deref() == Ok("1"))
+        .then(|| {
+            tempfile::Builder::new()
+                .prefix(".regional-snapshot-")
+                .tempdir_in(
+                    r.output_path
+                        .parent()
+                        .ok_or_else(|| std::io::Error::other("missing output parent"))?,
+                )
+        })
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let root = snapshot.as_ref().map(|dir| dir.path());
+    if let Some(path) = root {
+        child("models", &json!({"plan":plan,"snapshot":path}))?;
+    } else {
+        child("models", &plan)?;
+    }
     let report_path = r.output_path.join("build-report.json");
     ordinary(&report_path)?;
     let checkpoint_hash = cache::digest(&report_path)?;
     child(
         "finalize",
-        &json!({"plan":&plan,"report_sha256":checkpoint_hash}),
+        &json!({"plan":&plan,"report_sha256":checkpoint_hash,"snapshot":root}),
     )?;
+    drop(snapshot);
     // Read the large QA/report tree only after BOTH memory-heavy children exit.
     let _output_lock = cache::initialize(&r.output_path, true)?;
     let phase = memory::Phase::start("build_report");
@@ -184,7 +230,14 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     if result["report_sha256"] != checkpoint_hash {
         return Err("native finalization result does not match checkpoint".into());
     }
-    let mut report: Value = read_checkpoint(&report_path, &checkpoint_hash)?;
+    let mut streamed = report::Report::read(&report_path, &checkpoint_hash, cli, false)?;
+    let report = &mut streamed.fields;
+    if report["schema_version"] != 127
+        || report["finalization_pending"] != true
+        || report["completed"] != false
+    {
+        return Err("invalid model checkpoint".into());
+    }
     report["waterbodies"] = result["waterbodies"].take();
     report["publication"] = result["publication"].take();
     report["processes"] = json!({"models":report["model_process_id"],
@@ -208,25 +261,25 @@ pub(crate) fn run(plan: Value) -> Result<Value, String> {
     fs::remove_file(result_path).map_err(|e| e.to_string())?;
     // Publication has committed. Hold both locks until the new cache tree
     // and its whole-build receipt have been recorded.
-    let cleanup = cache::prune(&r, &report)?;
+    let cleanup = cache::prune(&r, report, &streamed.river_ids, streamed.successful)?;
     if !cleanup.is_null() {
         report["cleanup"] = cleanup;
     }
+    let review_digest = report["review_state_sha256"].clone();
+    let output = streamed.persist(&r.output_path)?;
     // A failed receipt write must not turn a completed build into a failure.
     if let Some(before) = reuse_input {
-        let report_digest = cache::report_with_digest(&r.output_path, &report)?;
         let saved = (|| {
+            let report_digest = cache::digest(&report_path)?;
             let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
-            noop::save(&r, &plan, &report, &before, &report_digest)
+            noop::save(&r, &plan, &review_digest, &before, &report_digest)
         })();
         if let Err(error) = saved {
             eprintln!("Rust: early reuse checkpoint unavailable: {error}");
         }
-    } else {
-        cache::report(&r.output_path, &report)?;
     }
     phase.complete();
-    Ok(report)
+    Ok(output)
 }
 
 #[derive(Deserialize)]
@@ -243,25 +296,79 @@ struct Checkpoint {
 struct River {
     river_id: String,
     status: String,
-    #[serde(default)]
-    files: Vec<Value>,
+    // Keep each list opaque until its turn in the checksum pass.
+    #[serde(default = "empty_files")]
+    files: Box<serde_json::value::RawValue>,
+}
+
+fn empty_files() -> Box<serde_json::value::RawValue> {
+    serde_json::value::RawValue::from_string("[]".into()).unwrap()
 }
 pub(crate) fn stage(stage: &str, value: Value) -> Result<(), String> {
     match stage {
+        "runtime-check" => crate::runtime_profile::check_libraries(value),
+        "region" => super::region_stage(value),
+        "region-import" => super::region_import_stage(value),
         "models" => {
-            let r: Request = serde_json::from_value(value).map_err(|e| e.to_string())?;
+            let (value, snapshot) = if value.get("snapshot").is_some() {
+                let mut envelope = value;
+                (
+                    envelope["plan"].take(),
+                    serde_json::from_value(envelope["snapshot"].take())
+                        .map_err(|e| e.to_string())?,
+                )
+            } else {
+                (value, None)
+            };
+            let r: Request = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
             if r.finalize_from.is_some() {
                 return Err("replay cannot be a model stage".into());
             }
-            super::run_stage(r, true)?;
+            super::run_stage(r, Some(value), snapshot)?;
+            Ok(())
+        }
+        "batch" => run_batch(value),
+        "shared-pbf" => {
+            #[derive(serde::Deserialize)]
+            struct SharedPbf {
+                paths: Vec<String>,
+                filters: Vec<String>,
+                targets: Vec<String>,
+            }
+            let input: SharedPbf = serde_json::from_value(value).map_err(|e| e.to_string())?;
+            crate::pbf::shared::prepare(&input.paths, &input.filters, &input.targets)
+        }
+        "river-svg" => {
+            let (id, model, svg): (String, Value, Value) =
+                serde_json::from_value(value).map_err(|e| e.to_string())?;
+            crate::river_document::retained_file_owned(model, &id, svg)?;
+            Ok(())
+        }
+        "area-enrich" => {
+            let path: PathBuf =
+                serde_json::from_value(value["archive"].clone()).map_err(|e| e.to_string())?;
+            let file = fs::File::open(path).map_err(|e| e.to_string())?;
+            let (request, signature, bytes) = crate::areas::Request::prepared(file, &value)?;
+            if value["signature"] != signature {
+                return Err("area archive signature changed".into());
+            }
+            let index = crate::areas::Index::start(request, bytes)?;
+            crate::area_json::enrich(value["request"].clone(), &index)?;
+            Ok(())
+        }
+        "areas" => {
+            crate::areas::prepare(value)?;
+            eprintln!("Rust: area preparation completed; {}", memory::status());
             Ok(())
         }
         "finalize" => finalize(value),
+        "catalogue" => catalogue_stage(value),
         _ => Err("invalid native build stage".into()),
     }
 }
 fn finalize(mut value: Value) -> Result<(), String> {
-    let r: Request = serde_json::from_value(value["plan"].take()).map_err(|e| e.to_string())?;
+    let plan = value["plan"].take();
+    let r: Request = serde_json::from_value(plan.clone()).map_err(|e| e.to_string())?;
     validate(&r)?;
     if r.finalize_from.is_some() {
         return Err("replay cannot be a finalization stage".into());
@@ -280,7 +387,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
     if cache::signature(&r)? != checkpoint.finalization_input_signature {
         return Err("native finalization input/runtime changed since model processing".into());
     }
-    let mut rows = Vec::new();
+    let mut rows = CatalogueFiles::new();
     let mut seen = HashSet::new();
     for river in checkpoint.rivers {
         if !identity(&river.river_id)
@@ -292,15 +399,17 @@ fn finalize(mut value: Value) -> Result<(), String> {
         {
             return Err("invalid finalization river identity/status".into());
         }
+        let files: Vec<Value> =
+            serde_json::from_str(river.files.get()).map_err(|e| e.to_string())?;
         if river.status == "ok" {
-            if river.files.len() != 3 {
+            if files.len() != 3 {
                 return Err("invalid finalization file list".into());
             }
             let root = r.output_path.join("rivers").join(&river.river_id);
             cache::directory(&root)?;
             for (name, ack) in ["river.json", "river.geojson", "river.svg"]
                 .into_iter()
-                .zip(&river.files)
+                .zip(&files)
             {
                 let path = root.join(name);
                 ordinary(&path)?;
@@ -316,9 +425,15 @@ fn finalize(mut value: Value) -> Result<(), String> {
                     ));
                 }
             }
+            // Normalize JSON ordering and whitespace as in the original
+            // Value-based checkpoint reader, one river at a time.
+            rows.insert(
+                river.river_id,
+                serde_json::value::to_raw_value(&files).map_err(|e| e.to_string())?,
+            );
         }
-        rows.push(json!({"river_id":river.river_id,"status":river.status,"files":river.files}));
     }
+    drop(seen);
     if r.incremental && r.waterbodies && r.publication {
         if let Some(water) = waterbodies::cached(&r, &rows, &checkpoint.finalization_signature) {
             if let Some(publication) =
@@ -329,37 +444,231 @@ fn finalize(mut value: Value) -> Result<(), String> {
             }
         }
     }
-    let phase = memory::Phase::start("finalization_import");
-    let import_started = Instant::now();
-    let mut store = Store::empty(r.retained_limit_bytes);
-    let imported = store.import_pbf(
-        "region".into(),
-        r.paths.clone(),
-        r.osmium_command.clone(),
-        r.filters.clone(),
-        PbfImportOptions {
-            casefold: r.casefold.clone(),
-            whitespace: r.whitespace.clone(),
-            preserve_tag_order: true,
-        },
-    )?;
-    let import_seconds = import_started.elapsed().as_secs_f64();
-    if imported["dataset_counts"] != checkpoint.dataset_counts {
-        return Err("finalization dataset counts changed".into());
-    }
-    phase.complete();
     let staging = tempfile::Builder::new()
         .prefix(".flussdiagramme-build-")
         .tempdir_in(&r.output_path)
         .map_err(|e| e.to_string())?;
+    let (water, publication, import_seconds) = isolated_catalogue(
+        &r,
+        plan,
+        rows,
+        &checkpoint.finalization_signature,
+        &checkpoint.dataset_counts,
+        staging.path(),
+        value["snapshot"].clone(),
+    )?;
+    staging.close().map_err(|e| e.to_string())?;
+    write_result(&r, report_hash, started, import_seconds, water, publication)
+}
+
+pub(super) fn isolated_catalogue(
+    r: &Request,
+    plan: Value,
+    rows: BTreeMap<String, impl serde::Serialize>,
+    base: &str,
+    counts: &Value,
+    staging: &Path,
+    snapshot: Value,
+) -> Result<(Value, publication::Publication, f64), String> {
+    let mut input = json!({"snapshot":snapshot,"staging":staging,"base":base,"counts":counts,"bbox":r.publication_bbox});
+    input["plan"] = plan;
+    let path = staging.join("rows.json");
+    let digest = write_catalogue_rows(&path, &rows)?;
+    // Hash the canonical rows here while they are already available.
+    // The geometry phase needs only the successful IDs and this signature.
+    if r.waterbodies {
+        input["water_signature"] = json!(waterbodies::signature(base, &rows));
+    }
+    drop(rows);
+    input["rows_sha256"] = json!(digest);
+    memory::release_unused("catalogue_rows");
+    eprintln!("Rust: catalogue rows released; {}", memory::status());
+    // The test harness cannot dispatch CLI stages.
+    #[cfg(test)]
+    catalogue_stage(input)?;
+    #[cfg(not(test))]
+    child("catalogue", &input)?;
+    let file = fs::File::open(staging.join("handoff.json")).map_err(|e| e.to_string())?;
+    let (water, pending, seconds): (Value, Value, f64) =
+        serde_json::from_reader(BufReader::new(file)).map_err(|e| e.to_string())?;
+    let publication = publication::resume(
+        r,
+        || read_catalogue_rows(&path, &digest),
+        base,
+        &water,
+        staging,
+        pending,
+    )?;
+    Ok((water, publication, seconds))
+}
+
+type CatalogueFiles = BTreeMap<String, Box<serde_json::value::RawValue>>;
+
+// Hash the exact bytes being written. Both readers check the same digest
+// before using the file, even if the staged path has been replaced.
+fn write_catalogue_rows(
+    path: &Path,
+    rows: &BTreeMap<String, impl serde::Serialize>,
+) -> Result<String, String> {
+    struct Writer(fs::File, Sha256);
+    impl Write for Writer {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            let n = self.0.write(data)?;
+            self.1.update(&data[..n]);
+            Ok(n)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.0.flush()
+        }
+    }
+    let file = fs::File::create_new(path).map_err(|e| e.to_string())?;
+    let mut writer = std::io::BufWriter::new(Writer(file, Sha256::new()));
+    serde_json::to_writer(&mut writer, rows).map_err(|e| e.to_string())?;
+    let Writer(_, digest) = writer.into_inner().map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+fn read_catalogue_ids(path: &Path, digest: &str) -> Result<Vec<String>, String> {
+    let ids: BTreeMap<String, serde::de::IgnoredAny> =
+        read_checkpoint(path, digest).map_err(|e| format!("reading catalogue IDs: {e}"))?;
+    Ok(ids.into_keys().collect())
+}
+
+fn read_catalogue_rows(path: &Path, digest: &str) -> Result<CatalogueFiles, String> {
+    read_checkpoint(path, digest).map_err(|e| format!("reading catalogue rows: {e}"))
+}
+
+#[test]
+fn catalogue_rows_reject_replaced_or_truncated_handoff() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rows.json");
+    let rows = [json!({"river_id":"Q9","status":"ok","files":[{"path":"Ö/9"}]})];
+    let digest = write_catalogue_rows(&path, &cache::successful_files(&rows)).unwrap();
+    assert_eq!(digest, cache::digest(&path).unwrap());
+    assert_eq!(read_catalogue_ids(&path, &digest).unwrap(), ["Q9"]);
+    assert_eq!(
+        read_catalogue_rows(&path, &digest).unwrap()["Q9"].get(),
+        r#"[{"path":"Ö/9"}]"#
+    );
+    for changed in [r#"{"Q9":[]}"#, "{"] {
+        fs::write(&path, changed).unwrap();
+        assert!(read_catalogue_ids(&path, &digest)
+            .unwrap_err()
+            .contains("checkpoint changed"));
+        assert!(read_catalogue_rows(&path, &digest)
+            .unwrap_err()
+            .contains("checkpoint changed"));
+    }
+}
+
+#[test]
+fn catalogue_handoff_preserves_signature_bytes() {
+    let rows = [
+        json!({"river_id":"Q9","status":"ok","files":[{"path":"Ö/9","bytes":123}]}),
+        json!({"river_id":"Q2","status":"error"}),
+        json!({"river_id":"Q1","status":"ok","files":[]}),
+    ];
+    let bytes = serde_json::to_vec(&cache::successful_files(&rows)).unwrap();
+    let files: CatalogueFiles = serde_json::from_reader(bytes.as_slice()).unwrap();
+    assert_eq!(
+        files.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["Q1", "Q9"]
+    );
+    assert_eq!(serde_json::to_vec(&files).unwrap(), bytes);
+}
+
+fn catalogue_stage(mut value: Value) -> Result<(), String> {
+    let mut r: Request = serde_json::from_value(value["plan"].take()).map_err(|e| e.to_string())?;
+    r.publication_bbox = serde_json::from_value(value["bbox"].take()).map_err(|e| e.to_string())?;
+    validate(&r)?;
+    let staging: PathBuf =
+        serde_json::from_value(value["staging"].take()).map_err(|e| e.to_string())?;
+    if staging.parent() != Some(r.output_path.as_path()) {
+        return Err("invalid catalogue staging directory".into());
+    }
+    let base = value["base"]
+        .as_str()
+        .ok_or("missing catalogue signature")?;
+    let digest = value["rows_sha256"]
+        .as_str()
+        .ok_or("missing catalogue rows digest")?;
+    let rows_path = staging.join("rows.json");
+    // Verify the entire handoff before processing any data. Discard file
+    // descriptions until the regional dataset has been released.
+    let ids = read_catalogue_ids(&rows_path, digest)?;
+    let phase = memory::Phase::start("finalization_import");
+    let import_started = Instant::now();
+    let mut store = Store::empty(r.retained_limit_bytes);
+    let snapshot: Option<PathBuf> =
+        serde_json::from_value(value["snapshot"].clone()).map_err(|e| e.to_string())?;
+    let mut groups = None;
+    let imported = if let Some(root) = snapshot {
+        let (imported, saved) = region_snapshot::load(&root, &staging, &mut store)?;
+        groups = Some(saved);
+        imported
+    } else {
+        store.import_pbf(
+            "region".into(),
+            r.paths.clone(),
+            r.osmium_command.clone(),
+            r.filters.clone(),
+            PbfImportOptions {
+                casefold: r.casefold.clone(),
+                whitespace: r.whitespace.clone(),
+                preserve_tag_order: true,
+            },
+            crate::pbf::ImportMode::Regional,
+            mapped_node_dir(&staging),
+        )?
+    };
+    let import_seconds = import_started.elapsed().as_secs_f64();
+    if imported["dataset_counts"] != value["counts"] {
+        return Err("finalization dataset counts changed".into());
+    }
+    // Only the isolated finalizer owns this dataset. Waterbody selection
+    // needs way and relation order, but never exports node records.
+    // record_json still needs the original way and relation tag order.
+    let (region, estimate, _) = store
+        .datasets
+        .get_mut("region")
+        .ok_or("missing finalization region")?;
+    if let Some(data) = std::sync::Arc::get_mut(region) {
+        data.node_tags = Default::default();
+        if let Some(tags) = &mut data.tag_orders {
+            tags.nodes = Default::default();
+        }
+        // Keep only the block index and recently accessed coordinates
+        // resident while staging rivers and constructing water polygons.
+        data.nodes.index_membership()?;
+        let remaining = Store::estimated_dataset_bytes(data);
+        store.dataset_bytes = store
+            .dataset_bytes
+            .saturating_sub(*estimate)
+            .saturating_add(remaining);
+        *estimate = remaining;
+    }
+    phase.complete();
+    let rivers = if r.publication && (r.waterbodies || groups.is_some()) {
+        let phase = memory::Phase::start("stage_rivers");
+        let file = publication::stage_rivers(&store, &r, &staging, groups.as_ref())?;
+        phase.complete();
+        Some(file)
+    } else {
+        None
+    };
     let water = if r.waterbodies {
         let phase = memory::Phase::start("waterbodies");
+        let signature = value["water_signature"]
+            .as_str()
+            .ok_or("missing waterbody signature")?;
         let result = waterbodies::publish(
-            &store,
+            &mut store,
             &r,
-            &rows,
-            &checkpoint.finalization_signature,
-            staging.path(),
+            ids,
+            signature.to_owned(),
+            &staging,
+            true,
+            groups.as_ref(),
         )?;
         phase.complete();
         result
@@ -368,14 +677,9 @@ fn finalize(mut value: Value) -> Result<(), String> {
     };
     let publication = if r.publication {
         let phase = memory::Phase::start("publication");
-        let result = publication::publish(
-            &store,
-            &r,
-            &rows,
-            &checkpoint.finalization_signature,
-            &water,
-            staging.path(),
-        )?;
+        let rows = read_catalogue_rows(&rows_path, digest)?;
+        let result =
+            publication::build(&mut store, &r, &rows, base, &water, &staging, true, rivers)?;
         phase.complete();
         result
     } else {
@@ -385,8 +689,11 @@ fn finalize(mut value: Value) -> Result<(), String> {
     store.discard_batch_key("region");
     drop(store);
     phase.complete();
-    staging.close().map_err(|e| e.to_string())?;
-    write_result(&r, report_hash, started, import_seconds, water, publication)
+    let file = fs::File::create_new(staging.join("handoff.json")).map_err(|e| e.to_string())?;
+    let mut writer = std::io::BufWriter::new(file);
+    serde_json::to_writer(&mut writer, &(water, publication, import_seconds))
+        .map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| e.to_string())
 }
 
 fn write_result(
@@ -395,17 +702,23 @@ fn write_result(
     started: Instant,
     import_seconds: f64,
     water: Value,
-    publication: Value,
+    publication: impl serde::Serialize,
 ) -> Result<(), String> {
-    let result = json!({"report_sha256":report_hash,"process_id":std::process::id(),
+    let mut result = json!({"report_sha256":report_hash,"process_id":std::process::id(),
         "seconds":started.elapsed().as_secs_f64(),"import_seconds":import_seconds,
-        "waterbodies":water,"publication":publication});
+        "waterbodies":null,"publication":null});
+    result["waterbodies"] = water;
+    let result = cache::ReplaceField(&result, "publication", publication);
     // Reuse the recoverable report-temporary prefix for a kill during writing.
     let mut temp = tempfile::Builder::new()
         .prefix(".native-build-report-")
         .tempfile_in(&r.output_path)
         .map_err(|e| e.to_string())?;
-    serde_json::to_writer(temp.as_file_mut(), &result).map_err(|e| e.to_string())?;
+    {
+        let mut writer = std::io::BufWriter::new(temp.as_file_mut());
+        serde_json::to_writer(&mut writer, &result).map_err(|e| e.to_string())?;
+        writer.flush().map_err(|e| e.to_string())?;
+    }
     temp.flush().map_err(|e| e.to_string())?;
     temp.persist(r.output_path.join(RESULT))
         .map_err(|e| e.to_string())?;
@@ -530,6 +843,19 @@ mod cached_finalization_tests {
 
     #[test]
     fn regional_cleanup_requires_complete_selection_and_intact_owned_files() {
+        fn prune(r: &Request, report: &Value) -> Result<Value, String> {
+            let rows = report["rivers"].as_array().unwrap();
+            let ids: Vec<_> = rows
+                .iter()
+                .map(|row| row["river_id"].as_str().unwrap().to_owned())
+                .collect();
+            cache::prune(
+                r,
+                report,
+                &ids,
+                rows.iter().filter(|row| row["status"] == "ok").count(),
+            )
+        }
         let (_root, input) = fixture();
         let mut r: Request = serde_json::from_value(input["plan"].clone()).unwrap();
         let rivers = r.output_path.join("rivers");
@@ -561,16 +887,16 @@ mod cached_finalization_tests {
             "selection":{"mode":"catalogue","river_ids":["QTEST","W2","W3","W4"],"requested_exclusions":["W7"]},
             "rivers":[{"river_id":"QTEST","status":"ok"},{"river_id":"W2","status":"error"},
                 {"river_id":"W3","status":"deferred"},{"river_id":"W4","status":"review_required"}]});
-        assert!(cache::prune(&r, &report).unwrap().is_null());
+        assert!(prune(&r, &report).unwrap().is_null());
         r.river_ids.clear();
         r.selection = Some(serde_json::from_value(json!({"region_bbox":[1.,2.,3.,4.]})).unwrap());
-        assert!(cache::prune(&r, &report).unwrap().is_null());
+        assert!(prune(&r, &report).unwrap().is_null());
         r.selection = Some(serde_json::from_value(json!({})).unwrap());
         let mut pending = report.clone();
         pending["completed"] = json!(false);
-        assert!(cache::prune(&r, &pending).unwrap().is_null());
+        assert!(prune(&r, &pending).unwrap().is_null());
         assert!(rivers.join("W1").exists());
-        let stats = cache::prune(&r, &report).unwrap();
+        let stats = prune(&r, &report).unwrap();
         assert_eq!(stats["removed"], 1);
         assert_eq!(stats["skipped"], 3);
         assert!(stats["freed_bytes"].as_u64().unwrap() > 0);
@@ -578,7 +904,7 @@ mod cached_finalization_tests {
         for id in ["QTEST", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] {
             assert!(rivers.join(id).exists());
         }
-        assert_eq!(cache::prune(&r, &report).unwrap()["removed"], 0);
+        assert_eq!(prune(&r, &report).unwrap()["removed"], 0);
     }
 
     #[test]
@@ -657,4 +983,111 @@ mod cached_finalization_tests {
         assert!(finalize(input).is_err());
         assert!(root.path().join("imported").exists());
     }
+}
+
+pub(super) fn model_options() -> batch::Options {
+    batch::Options {
+        native: true,
+        include_graph: false,
+        prepare_qa: true,
+        prepare_publication: true,
+        prepare_geojson: true,
+        prepare_metadata: true,
+    }
+}
+
+#[derive(Deserialize, serde::Serialize)]
+struct BatchPlan {
+    jobs: Vec<batch::Job>,
+    configuration: Value,
+    workers: usize,
+    limit: usize,
+    inputs: BTreeMap<String, Result<batch::InputFile, String>>,
+}
+
+pub(super) fn isolated_batch(
+    store: &mut Store,
+    jobs: Vec<batch::Job>,
+    configuration: Value,
+    workers: usize,
+    work: &std::path::Path,
+) -> Result<Value, String> {
+    use std::io::{BufWriter, Seek};
+    let spool = tempfile::tempdir_in(work).map_err(|e| e.to_string())?;
+    let mut inputs = BTreeMap::new();
+    let mut input_nodes = 0usize;
+    for (i, job) in jobs.iter().enumerate() {
+        let path = spool.path().join(i.to_string());
+        let mut out = BufWriter::new(fs::File::create(&path).map_err(|e| e.to_string())?);
+        let input = if let Some(archive) = &store.archive {
+            archive
+                .batch_input(&job.river_id, &store.datasets["region"].0)
+                .map(|data| (data.node_count(), serde_json::to_writer(&mut out, &data)))
+        } else {
+            store
+                .model_input("region", &job.river_id)
+                .map(|data| (data.nodes.len(), serde_json::to_writer(&mut out, &data)))
+        };
+        let input = match input {
+            Ok((nodes, written)) => {
+                input_nodes = input_nodes.saturating_add(nodes);
+                written.map_err(|e| e.to_string())?;
+                out.flush().map_err(|e| e.to_string())?;
+                Ok(batch::InputFile { path, nodes })
+            }
+            Err(message) => Err(message),
+        };
+        inputs.insert(job.river_id.clone(), input);
+    }
+    // Keep locality for small batches. Large selections touch many
+    // archive records that the child no longer needs after spooling.
+    if input_nodes >= 16_384 {
+        store.release_archive_pages()?;
+    }
+    let limit = store
+        .limit
+        .saturating_sub(store.bytes)
+        .saturating_sub(store.dataset_bytes)
+        .saturating_sub(store.area_bytes)
+        .saturating_sub(store.regional_bytes);
+    let plan = BatchPlan {
+        jobs,
+        configuration,
+        workers,
+        limit,
+        inputs,
+    };
+    let mut result = tempfile::tempfile_in(work).map_err(|e| e.to_string())?;
+    child_output(
+        "batch",
+        plan,
+        result.try_clone().map_err(|e| e.to_string())?.into(),
+    )?;
+    result.rewind().map_err(|e| e.to_string())?;
+    let (batch, values): (Value, BTreeMap<String, (Value, usize)>) =
+        serde_json::from_reader(BufReader::new(result))
+            .map_err(|e| format!("reading batch result: {e}"))?;
+    for (key, (value, _)) in values {
+        store.put(key, value)?;
+    }
+    Ok(batch)
+}
+
+fn run_batch(value: Value) -> Result<(), String> {
+    let plan: BatchPlan = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let mut store = Store::empty(plan.limit);
+    store.batch_inputs = plan.inputs;
+    let batch = store.regional_model_batch(
+        "region",
+        123,
+        plan.jobs,
+        plan.configuration,
+        model_options(),
+        plan.workers,
+    )?;
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    serde_json::to_writer(&mut out, &(batch, store.values)).map_err(|e| e.to_string())?;
+    out.flush().map_err(|e| e.to_string())?;
+    eprintln!("Rust: isolated batch completed; {}", memory::status());
+    Ok(())
 }

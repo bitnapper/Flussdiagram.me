@@ -1,7 +1,7 @@
 //! Directed transfer composition; imported data and intermediate graphs stay native.
 use crate::{id_order::IdSet, pbf, raw};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::HashSet;
 
 #[derive(Deserialize)]
@@ -58,7 +58,7 @@ pub(super) fn build(
             name = rel
                 .tags
                 .get("name")
-                .cloned()
+                .map(ToString::to_string)
                 .unwrap_or_else(|| name.clone());
             break;
         }
@@ -82,7 +82,7 @@ pub(super) fn build(
                 .and_then(|w| w.tags.get("name"))
                 .filter(|s| !s.is_empty())
             {
-                name = label.clone();
+                name = label.to_string();
                 break;
             }
         }
@@ -102,45 +102,34 @@ pub(super) fn build(
                     .filter_map(|m| m.r#ref)
                     .filter(|id| data.ways.contains_key(id)),
             );
-            Some(json!({"relation_id":id,"way_ids":members.difference_order(&main)}))
+            Some(crate::transfers::Iteration {
+                relation_id: *id,
+                way_ids: members.difference_order(&main),
+            })
         })
         .collect();
-    let mut request = json!({"mode":"prepare","path":path,"main_way_ids":main_ids,
-        "distances":path.iter().zip(distances).map(|(node,distance_m)| json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),
-        "river_name":name,"way_iteration":iteration,
-        "geodesic_runtime":state["geodesic_runtime"],"sum_mode":config.sum_mode,"graphs":[],"views":[]});
-    let mut prepared = crate::transfers::retained(data, request.clone())?;
-    let frames = prepared["graphs"]
-        .as_array()
-        .ok_or("missing native transfer frames")?;
-    let mut views = Vec::new();
-    for frame in frames {
-        let node_order = ids(&frame["node_order"])?;
-        let mut components = Vec::new();
-        for members in frame["components"]
-            .as_array()
-            .ok_or("missing native transfer components")?
-        {
-            let members = IdSet::from_iter(ids(members)?);
-            let allowed: HashSet<_> = members.iter().collect();
-            let subgraph_nodes = IdSet::from_iter(members.iter());
-            let view: Vec<_> = if allowed.len() * 2 < node_order.len() {
-                subgraph_nodes.iter().collect()
-            } else {
-                node_order
-                    .iter()
-                    .filter(|n| allowed.contains(n))
-                    .copied()
-                    .collect()
-            };
-            components.push(view);
-        }
-        views.push(json!({"relation_id":frame["relation_id"],"components":components}));
-    }
-    request["graphs"] = prepared["graphs"].take();
-    request["views"] = json!(views);
-    request["mode"] = json!("finish");
-    let mut result = crate::transfers::retained(data, request)?;
+    let distances = path
+        .iter()
+        .zip(distances)
+        .map(|(&node, distance)| crate::transfers::Distance {
+            node,
+            distance_m: distance.as_f64().expect("validated transfer distance"),
+        })
+        .collect();
+    let mut result = crate::transfers::retained(
+        data,
+        crate::transfers::RetainedOptions {
+            path,
+            main_way_ids: main_ids,
+            distances,
+            river_name: name.clone(),
+            way_iteration: iteration,
+            geodesic_runtime: serde_json::from_value(state["geodesic_runtime"].clone())
+                .map_err(|e| e.to_string())?,
+            sum_mode: serde_json::from_value(Value::String(config.sum_mode))
+                .map_err(|e| e.to_string())?,
+        },
+    )?;
     Ok(crate::worker_protocol::model_fields([
         ("transfer_branches", result["branches"].take()),
         ("transfer_way_ids", result["consumed_way_ids"].take()),

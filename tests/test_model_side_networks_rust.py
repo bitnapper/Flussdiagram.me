@@ -57,3 +57,25 @@ def test_errors_preserve_existing_handles(failure,worker,osmium,tmp_path):
                 'ordering':'wrong' if failure=='ordering' else 'cpython_64_networkx_filtered_v1','sum_mode':'wrong' if failure=='sum' else 'plain'}}
         with pytest.raises(ValueError):s.operation(operation)
         assert s.get('sides',pointer='/side_network_branches')==before
+
+
+def test_two_reversed_canals_keep_independent_main_edges(worker):
+    data = canal_data("reverse")
+    data.nodes[8] = OsmNode(8, 10.01, 50.99)
+    tags = {"waterway": "canal", "name": "Second", "wikidata": "Q3"}
+    data.ways[40] = OsmWay(40, [8, 1], tags)
+    data.ways[41] = OsmWay(41, [8, 3], tags)
+    data.relations[300] = OsmRelation(
+        300, {"type": "waterway", **tags},
+        [{"type": "way", "ref": wid, "role": ""} for wid in (40, 41)],
+    )
+    with RustWorkerSession(worker) as session:
+        session.import_dataset("data", data)
+        session.dataset_model_start("data", "Q2", save_as="prefix")
+        session.dataset_model_transfers("data", "prefix", save_as="transfers")
+        original = session.get("transfers", pointer="/graph")
+        session.dataset_model_side_networks("data", "transfers", save_as="sides")
+        diagnostics = session.get("sides", pointer="/unresolved_side_stream_components")
+        assert {(d["canal_id"], d["way_id"]) for d in diagnostics
+                if d["reason"] == "reversed_canal_way"} == {("Q1", 10), ("Q3", 40)}
+        assert session.get("transfers", pointer="/graph") == original

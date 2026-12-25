@@ -1,14 +1,20 @@
 //! Python-compatible regional selection over one retained native dataset.
-use crate::{geos::BoundsIndex, id_order::IdSet, pbf, raw, Node};
+use crate::{id_order::IdSet, pbf, raw, Node};
+#[path = "regional_spatial.rs"]
+mod spatial;
+use spatial::BoundsIndex;
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
+#[path = "regional_adjacency.rs"]
+mod adjacency;
+use adjacency::{Lookup, Table};
 type Ids = IdSet<i64>;
 type Bounds = [f64; 4];
 const MISSING_NODE_LIMIT: usize = 65_536;
 
 fn missing_node_refs(
     data: &pbf::Imported,
-    node_ways: &Adjacency,
+    node_ways: &impl Lookup,
     limit: usize,
 ) -> Option<HashSet<i64>> {
     // Import and materialization list each retained way once in DatasetOrder.
@@ -23,7 +29,7 @@ fn missing_node_refs(
         .filter(|m| m.kind == "node")
         .filter_map(|m| m.r#ref);
     let mut missing = HashSet::new();
-    for id in node_ways.keys().copied().chain(relation_nodes) {
+    for id in node_ways.node_ids().chain(relation_nodes) {
         if !data.nodes.contains_key(&id) {
             missing.insert(id);
             if missing.len() > limit {
@@ -36,13 +42,19 @@ fn missing_node_refs(
 
 fn selected_nodes(nodes: &Ids, data: &pbf::Imported, missing: Option<&HashSet<i64>>) -> Vec<i64> {
     // Filter only after building the IdSet: missing IDs can affect its order.
-    match missing {
-        Some(missing) if missing.is_empty() => nodes.iter().collect(),
-        Some(missing) => nodes.iter().filter(|id| !missing.contains(id)).collect(),
-        None => nodes
-            .iter()
-            .filter(|id| data.nodes.contains_key(id))
-            .collect(),
+    // When the missing-ID index exists, at most MISSING_NODE_LIMIT
+    // entries can be filtered out. Avoid growing a second large array
+    // geometrically while the complete set is still live.
+    if let Some(missing) = missing {
+        let mut selected = Vec::with_capacity(nodes.len());
+        if missing.is_empty() {
+            selected.extend(nodes.iter());
+        } else {
+            selected.extend(nodes.iter().filter(|id| !missing.contains(id)));
+        }
+        selected
+    } else {
+        nodes.iter().filter(|id| data.nodes.contains_key(id)).collect()
     }
 }
 
@@ -103,7 +115,7 @@ fn main_query_bounds(
     let ways: Vec<_> = main
         .iter()
         .filter_map(|id| data.ways.get(&id))
-        .filter_map(|w| bbox(data, w.nodes.iter().copied()))
+        .filter_map(|w| bbox(data, w.nodes.read_ids()))
         .collect();
     let overall = ways.iter().copied().map(Some).fold(None, combine);
     // Preserve the original extrema bits for signed zero and non-finite data.
@@ -200,11 +212,15 @@ fn hashset(ids: &Ids) -> HashSet<i64> {
 }
 
 // Return (touches the main course, contains an edge leaving it).
+#[cfg(test)]
 fn main_contact(nodes: &[i64], main: &Ids) -> (bool, bool) {
+    contact_ids(nodes.iter().copied(), main)
+}
+fn contact_ids(nodes: impl Iterator<Item = i64>, main: &Ids) -> (bool, bool) {
     let mut previous = false;
     let mut touching = false;
     for node in nodes {
-        let current = main.contains(*node);
+        let current = main.contains(node);
         if previous && !current {
             return (true, true);
         }
@@ -219,29 +235,27 @@ fn merge_iter(ids: &mut Ids, values: impl IntoIterator<Item = i64>) {
     }
 }
 
-fn at_nodes(map: &Adjacency, nodes: &Ids) -> Ids {
+fn at_nodes(map: &impl Lookup, nodes: &Ids) -> Ids {
     let mut ids = Ids::default();
     let mut last_single = None;
     for n in nodes.iter() {
-        match map.get(&n) {
-            Some(Neighbors::One(id)) => {
-                if last_single != Some(*id) {
-                    ids.insert(*id);
-                    last_single = Some(*id);
-                }
-            }
-            Some(Neighbors::Many(values)) => {
-                merge_iter(&mut ids, values.iter().copied());
-                last_single = None;
-            }
-            None => (),
+        let mut neighbors = map.neighbors(n);
+        let Some(first) = neighbors.next() else { continue };
+        if let Some(second) = neighbors.next() {
+            ids.insert(first);
+            ids.insert(second);
+            merge_iter(&mut ids, neighbors);
+            last_single = None;
+        } else if last_single != Some(first) {
+            ids.insert(first);
+            last_single = Some(first);
         }
     }
     ids
 }
 
 fn expand_flowing(
-    map: &Adjacency,
+    map: &impl Lookup,
     data: &pbf::Imported,
     main_nodes: &Ids,
     ways: &mut Ids,
@@ -254,6 +268,8 @@ fn expand_flowing(
     let mut expanded = Ids::default();
     for depth in 0..3 {
         let candidates = at_nodes(map, &frontier);
+        // Release this round's nodes before allocating the next frontier.
+        drop(frontier);
         let flowing = Ids::from_iter(
             candidates
                 .iter()
@@ -261,6 +277,8 @@ fn expand_flowing(
         );
         if depth == 0 && reuse_first {
             main_candidates = Some(candidates);
+        } else {
+            drop(candidates);
         }
         ways.merge(&flowing);
         // No fourth round consumes the final frontier or expansion history.
@@ -268,10 +286,11 @@ fn expand_flowing(
             break;
         }
         let new = flowing.difference(&hashset(&expanded));
+        drop(flowing);
         expanded.merge(&new);
         frontier = Ids::from_iter(
             new.iter()
-                .flat_map(|id| data.ways[&id].nodes.iter().copied()),
+                .flat_map(|id| data.ways[&id].nodes.read_ids()),
         );
     }
     main_candidates
@@ -282,7 +301,7 @@ pub(crate) struct Index {
     included: HashMap<String, Ids>,
     excluded: HashMap<String, Ids>,
     relations: HashMap<String, Ids>,
-    node_ways: Adjacency,
+    node_ways: Table,
     missing_nodes: Option<HashSet<i64>>,
     way_relations: Adjacency,
     transfer: Ids,
@@ -306,6 +325,54 @@ impl Selection {
         json!({"schema_version":1,"node_ids":self.nodes,"way_ids":self.ways,"relation_ids":self.relations})
     }
     pub(crate) fn materialize(&self, data: &pbf::Imported) -> pbf::Imported {
+        let ways = self
+            .ways
+            .iter()
+            .map(|id| {
+                let w = &data.ways[id];
+                (
+                    *id,
+                    raw::RawWay {
+                        id: *id,
+                        nodes: w.nodes.clone(),
+                        tags: w.tags.clone(),
+                        name_key: w.name_key.clone(),
+                    },
+                )
+            })
+            .collect();
+        let relations = self
+            .relations
+            .iter()
+            .map(|id| {
+                let r = &data.relations[id];
+                (
+                    *id,
+                    raw::Relation {
+                        id: *id,
+                        tags: r.tags.clone(),
+                        members: r
+                            .members
+                            .iter()
+                            .map(|m| raw::Member {
+                                kind: m.kind.clone(),
+                                r#ref: m.r#ref,
+                                role: m.role.clone(),
+                            })
+                            .collect(),
+                    },
+                )
+            })
+            .collect();
+        self.with_records(data, ways, relations)
+    }
+
+    pub(crate) fn with_records(
+        &self,
+        data: &pbf::Imported,
+        ways: crate::way_map::WayMap,
+        relations: HashMap<i64, raw::Relation>,
+    ) -> pbf::Imported {
         pbf::Imported {
             tag_orders: data
                 .tag_orders
@@ -315,7 +382,7 @@ impl Selection {
                 .nodes
                 .iter()
                 .map(|id| {
-                    let n = &data.nodes[id];
+                    let n = &data.nodes.at(id);
                     (
                         *id,
                         Node {
@@ -326,51 +393,15 @@ impl Selection {
                     )
                 })
                 .collect(),
-            ways: self
-                .ways
-                .iter()
-                .map(|id| {
-                    let w = &data.ways[id];
-                    (
-                        *id,
-                        raw::RawWay {
-                            id: *id,
-                            nodes: w.nodes.clone(),
-                            tags: w.tags.clone(),
-                            name_key: w.name_key.clone(),
-                        },
-                    )
-                })
-                .collect(),
-            relations: self
-                .relations
-                .iter()
-                .map(|id| {
-                    let r = &data.relations[id];
-                    (
-                        *id,
-                        raw::Relation {
-                            id: *id,
-                            tags: r.tags.clone(),
-                            members: r
-                                .members
-                                .iter()
-                                .map(|m| raw::Member {
-                                    kind: m.kind.clone(),
-                                    r#ref: m.r#ref,
-                                    role: m.role.clone(),
-                                })
-                                .collect(),
-                        },
-                    )
-                })
-                .collect(),
+            ways,
+            relations,
             node_tags: self
                 .nodes
                 .iter()
                 .filter_map(|id| data.node_tags.get(id).map(|t| (*id, t.clone())))
                 .collect(),
             order: Some(pbf::DatasetOrder {
+                all_nodes_unordered: false,
                 nodes: self.nodes.clone(),
                 ways: self.ways.clone(),
                 relations: self.relations.clone(),
@@ -379,8 +410,14 @@ impl Selection {
     }
 }
 impl Index {
-    pub(crate) fn new(data: &pbf::Imported, library: &str, version: &str) -> Result<Self, String> {
+    pub(crate) fn new(data: &pbf::Imported, library: &str, version: &str, directory: Option<&std::path::Path>) -> Result<Self, String> {
         let order = data.order.as_ref().ok_or("missing native dataset order")?;
+        // Finish sorting the file-backed pairs before allocating the
+        // identity tables, relation memberships and spatial indexes.
+        let sorted = directory
+            .map(|root| Table::build(root, data, &order.ways))
+            .transpose()
+            .map_err(|e| format!("node-way index: {e}"))?;
         let mut node_ways = HashMap::new();
         let mut way_relations = HashMap::new();
         let mut direct: HashMap<String, Ids> = HashMap::new();
@@ -408,8 +445,10 @@ impl Index {
             if !wd.is_empty() {
                 direct.entry(wd.into()).or_default().insert(*id);
             }
-            for n in &w.nodes {
-                push(&mut node_ways, *n, *id);
+            if directory.is_none() {
+                for n in &w.nodes {
+                    push(&mut node_ways, *n, *id);
+                }
             }
         }
         let mut transfers = Vec::new();
@@ -465,12 +504,15 @@ impl Index {
             let w = &data.ways[id];
             let bridge = raw::tag(&w.tags, "bridge");
             if !bridge.is_empty() && bridge != "no" {
-                if let Some(b) = bbox(data, w.nodes.iter().copied()) {
+                if let Some(b) = bbox(data, w.nodes.read_ids()) {
                     bridges.push((*id, b));
                 }
             }
-            if w.nodes.len() >= 4 && w.nodes.first() == w.nodes.last() && water(&w.tags) {
-                if let Some(b) = bbox(data, w.nodes.iter().copied()) {
+            if w.nodes.len() >= 4
+                && water(&w.tags)
+                && w.nodes.endpoints().is_some_and(|(first, last)| first == last)
+            {
+                if let Some(b) = bbox(data, w.nodes.read_ids()) {
                     waters.push((*id, b));
                 }
             }
@@ -488,7 +530,7 @@ impl Index {
                 .filter(|m| m.kind == "way")
                 .filter_map(|m| m.r#ref)
                 .filter_map(|id| data.ways.get(&id))
-                .map(|w| bbox(data, w.nodes.iter().copied()))
+                .map(|w| bbox(data, w.nodes.read_ids()))
                 .fold(None, combine);
             if let Some(b) = b {
                 if structure(&r.tags) {
@@ -499,7 +541,21 @@ impl Index {
                 }
             }
         }
-        order_adjacency(&mut node_ways);
+        let area_ways = waters.iter().map(|e| e.0).collect();
+        let area_relations = water_rels.iter().map(|e| e.0).collect();
+        // Keep the conservative allowance for GEOS construction, even when
+        // only the page directory survives for subsequent queries.
+        let spatial_bytes = (waters.len() + bridges.len() + water_rels.len() + structures.len()) * 1024;
+        let water_index = BoundsIndex::new(library, version, waters, directory)?;
+        let bridge_index = BoundsIndex::new(library, version, bridges, directory)?;
+        let relation_index = BoundsIndex::new(library, version, water_rels, directory)?;
+        let structure_index = BoundsIndex::new(library, version, structures, directory)?;
+        let node_ways = if let Some(table) = sorted {
+            table
+        } else {
+            order_adjacency(&mut node_ways);
+            Table::Heap(node_ways)
+        };
         order_adjacency(&mut way_relations);
         let missing_nodes = missing_node_refs(data, &node_ways, MISSING_NODE_LIMIT);
         let map_bytes = |m: &Adjacency| {
@@ -511,7 +567,7 @@ impl Index {
                     .map(|(k, v)| k.capacity() + v.estimated_bytes())
                     .sum::<usize>()
         };
-        let bytes = map_bytes(&node_ways)
+        let bytes = node_ways.bytes()
             + missing_nodes.as_ref().map_or(0, |ids| ids.capacity() * 16)
             + map_bytes(&way_relations)
             + seed_bytes(&direct)
@@ -519,7 +575,7 @@ impl Index {
             + seed_bytes(&excluded)
             + seed_bytes(&relations)
             + transfer.estimated_bytes()
-            + (waters.len() + bridges.len() + water_rels.len() + structures.len()) * 1024
+            + spatial_bytes
             + 16384;
         Ok(Self {
             direct,
@@ -530,12 +586,12 @@ impl Index {
             missing_nodes,
             way_relations,
             transfer,
-            area_ways: waters.iter().map(|e| e.0).collect(),
-            area_relations: water_rels.iter().map(|e| e.0).collect(),
-            water_index: BoundsIndex::new(library, version, &waters)?,
-            bridge_index: BoundsIndex::new(library, version, &bridges)?,
-            relation_index: BoundsIndex::new(library, version, &water_rels)?,
-            structure_index: BoundsIndex::new(library, version, &structures)?,
+            area_ways,
+            area_relations,
+            water_index,
+            bridge_index,
+            relation_index,
+            structure_index,
             bytes,
             library: library.into(),
             version: version.into(),
@@ -544,7 +600,18 @@ impl Index {
     fn at_nodes(&self, nodes: &Ids) -> Ids {
         at_nodes(&self.node_ways, nodes)
     }
-    fn related(&self, ways: &Ids, data: &pbf::Imported) -> Ids {
+    // Consume each temporary way set before looking up its neighbors.
+    // The node set is local so it cannot overlap the next selection phase.
+    fn adjacent_ways(&self, ways: Ids, data: &pbf::Imported) -> Ids {
+        let nodes = Ids::from_iter(
+            ways.iter()
+                .filter_map(|id| data.ways.get(&id))
+                .flat_map(|w| w.nodes.read_ids()),
+        );
+        drop(ways);
+        self.at_nodes(&nodes)
+    }
+    fn related(&self, ways: Ids, data: &pbf::Imported) -> Ids {
         Ids::from_iter(
             ways.iter()
                 .flat_map(|id| adjacent(&self.way_relations, id))
@@ -570,24 +637,33 @@ impl Index {
             .difference(&hashset(self.excluded.get(identity).unwrap_or(&empty)))
             .union(self.included.get(identity).unwrap_or(&empty));
         let mut rels = self.relations.get(identity).unwrap_or(&empty).copied();
-        let mapped_relations: Vec<_> = rels.iter().filter(|id|
-            data.relations.get(id).is_some_and(|relation| raw::waterway(relation)
-                && crate::graph::matches_relation(relation, identity))).collect();
-        let relation_id = match mapped_relations.as_slice() {
-            [relation] => Some(*relation),
-            _ => None,
+        let relation_id = {
+            let mut mapped_relations = rels.iter().filter(|id| {
+                data.relations.get(id).is_some_and(|relation| {
+                    raw::waterway(relation) && crate::graph::matches_relation(relation, identity)
+                })
+            });
+            match (mapped_relations.next(), mapped_relations.next()) {
+                (first, None) => first,
+                _ => None,
+            }
         };
         let seeds: BTreeSet<_> = main.iter().collect();
-        let repairs = crate::graph::repair::extend(data, identity, &seeds, relation_id,
-            |node| adjacent(&self.node_ways, node).collect(),
+        let repairs = crate::graph::repair::extend(
+            data,
+            identity,
+            &seeds,
+            relation_id,
+            |node| self.node_ways.neighbors(node).collect(),
             |wid| adjacent(&self.way_relations, wid).any(|id| raw::waterway(&data.relations[&id])),
         );
+        drop(seeds);
         merge_iter(&mut main, repairs.into_iter().map(|repair| repair.way_id));
         let mut ways = main.copied();
         let main_nodes = Ids::from_iter(
             main.iter()
                 .filter_map(|id| data.ways.get(&id))
-                .flat_map(|w| w.nodes.iter().copied()),
+                .flat_map(|w| w.nodes.read_ids()),
         );
         {
             let candidates = expand_flowing(&self.node_ways, data, &main_nodes, &mut ways)
@@ -614,6 +690,7 @@ impl Index {
                 members(data, id, &mut ways, &mut rels, &mut HashSet::new());
             }
         }
+        drop(main_bounds);
         for id in ways.iter() {
             if let Some(rs) = self.way_relations.get(&id) {
                 for rid in rs.as_slice().iter().copied() {
@@ -624,15 +701,17 @@ impl Index {
             }
         }
         let (mut outlets, mut touching) = (Ids::default(), Ids::default());
-        for id in ways.difference(&hashset(&main)).iter() {
+        let side_ways = ways.difference(&hashset(&main));
+        drop(main);
+        for id in side_ways.iter() {
             let Some(w) = data.ways.get(&id) else {
                 continue;
             };
             let kind = raw::tag(&w.tags, "waterway");
-            if !crate::shared_data::flowing_kind(kind,false) {
+            if !crate::shared_data::flowing_kind(kind, false) {
                 continue;
             }
-            let (touches, leaves) = main_contact(&w.nodes, &main_nodes);
+            let (touches, leaves) = contact_ids(w.nodes.read_ids(), &main_nodes);
             if touches {
                 touching.insert(id);
             }
@@ -640,11 +719,13 @@ impl Index {
                 outlets.insert(id);
             }
         }
-        let outlet_rels = self.related(&outlets, data);
-        let transfer_rels = self.related(&touching, data).intersection(&self.transfer);
+        drop((side_ways, main_nodes));
+        let outlet_rels = self.related(outlets, data);
+        let transfer_rels = self.related(touching, data).intersection(&self.transfer);
         for id in outlet_rels.union(&transfer_rels).iter() {
             members(data, id, &mut ways, &mut rels, &mut HashSet::new());
         }
+        drop(outlet_rels);
         let transfer_ways = Ids::from_iter(
             transfer_rels
                 .iter()
@@ -652,17 +733,14 @@ impl Index {
                 .filter(|m| m.kind == "way")
                 .filter_map(|m| m.r#ref),
         );
-        let transfer_nodes = Ids::from_iter(
-            transfer_ways
-                .iter()
-                .filter_map(|id| data.ways.get(&id))
-                .flat_map(|w| w.nodes.iter().copied()),
-        );
+        drop(transfer_rels);
+        let adjacent = self.adjacent_ways(transfer_ways, data);
         let neighbors = Ids::from_iter(
-            self.at_nodes(&transfer_nodes)
+            adjacent
                 .iter()
                 .filter(|id| !raw::tag(&data.ways[id].tags, "waterway").is_empty()),
         );
+        drop(adjacent);
         ways.merge(&neighbors);
         // This update receives a generator in Python, not a temporary set.
         for id in neighbors.iter() {
@@ -674,6 +752,7 @@ impl Index {
                 }
             }
         }
+        drop(neighbors);
         let mut boundary = Ids::from_iter(ways.iter().filter(|id| self.area_ways.contains(id)));
         merge_iter(
             &mut boundary,
@@ -683,28 +762,26 @@ impl Index {
                 .filter(|m| m.kind == "way")
                 .filter_map(|m| m.r#ref),
         );
-        let boundary_nodes = Ids::from_iter(
-            boundary
-                .iter()
-                .filter_map(|id| data.ways.get(&id))
-                .flat_map(|w| w.nodes.iter().copied()),
-        );
+        let adjacent = self.adjacent_ways(boundary, data);
         merge_iter(
             &mut ways,
-            self.at_nodes(&boundary_nodes).iter().filter(|id| {
+            adjacent.iter().filter(|id| {
                 let t = &data.ways[id].tags;
                 matches!(raw::tag(t, "waterway"), "weir" | "dam")
                     || matches!(raw::tag(t, "barrier"), "weir" | "dam")
             }),
         );
+        drop(adjacent);
         let way_ids: Vec<_> = ways
             .iter()
             .filter(|id| data.ways.contains_key(id))
             .collect();
+        // The final node set can be larger than all the way sets combined.
+        drop(ways);
         let mut nodes = Ids::from_iter(
             way_ids
                 .iter()
-                .flat_map(|id| data.ways[id].nodes.iter().copied()),
+                .flat_map(|id| data.ways[id].nodes.read_ids()),
         );
         merge_iter(
             &mut nodes,
@@ -714,13 +791,15 @@ impl Index {
                 .filter(|m| m.kind == "node")
                 .filter_map(|m| m.r#ref),
         );
+        let relations = rels
+            .iter()
+            .filter(|id| data.relations.contains_key(id))
+            .collect();
+        drop(rels);
         Ok(Selection {
             nodes: selected_nodes(&nodes, data, self.missing_nodes.as_ref()),
             ways: way_ids,
-            relations: rels
-                .iter()
-                .filter(|id| data.relations.contains_key(id))
-                .collect(),
+            relations,
         })
     }
 }
@@ -759,9 +838,9 @@ mod node_reference_tests {
                     id,
                     raw::RawWay {
                         id,
-                        nodes,
+                        nodes: nodes.into(),
                         tags: Default::default(),
-                        name_key: String::new(),
+                        name_key: Default::default(),
                     },
                 )
             })
@@ -820,13 +899,13 @@ mod node_reference_tests {
                     )
                 })
                 .collect(),
-            ways: HashMap::from([(
+            ways: crate::way_map::WayMap::from([(
                 1,
                 raw::RawWay {
                     id: 1,
-                    nodes: vec![1, 9, 17, 25, 33],
+                    nodes: vec![1, 9, 17, 25, 33].into(),
                     tags: Default::default(),
-                    name_key: String::new(),
+                    name_key: Default::default(),
                 },
             )]),
             relations: HashMap::from([(
@@ -847,6 +926,7 @@ mod node_reference_tests {
             node_tags: HashMap::new(),
             tag_orders: None,
             order: Some(pbf::DatasetOrder {
+                all_nodes_unordered: false,
                 nodes: vec![1, 9, 25, 33, 41],
                 ways: vec![1],
                 relations: vec![1],

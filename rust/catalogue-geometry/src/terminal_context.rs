@@ -1,5 +1,5 @@
 //! Parent terminal descriptions after the separately proven returning context.
-use crate::branch_geometry::{node_map, receiver_bank, side, Node};
+use crate::branch_geometry::{receiver_bank, side, Node};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -34,13 +34,16 @@ struct Request {
     nodes: Vec<Node>,
 }
 fn build(r: Request) -> Result<Value, String> {
+    build_with(r, None)
+}
+fn build_with(r: Request, retained: Option<&crate::pbf::Imported>) -> Result<Value, String> {
     if r.schema_version != 24 || r.path.is_empty() {
         return Err("invalid terminal context schema or path".into());
     }
     if r.parent_way_ids.windows(2).any(|w| w[0] >= w[1]) {
         return Err("parent way IDs must be sorted unique".into());
     }
-    let nodes = node_map(r.nodes)?;
+    let nodes = crate::branch_geometry::coordinates(r.nodes, retained)?;
     let mut ways = HashMap::new();
     for w in r.ways {
         if ways.insert(w.id, w.nodes).is_some() {
@@ -101,37 +104,28 @@ struct RetainedOptions {
 /// Keep absent parent Ways and ordering identical to the model's JSON adapter.
 pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
     let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
-    let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    build(Request {
-        schema_version: 24,
-        mode: options.mode,
-        path: options.path,
-        route: options.route,
-        parent: options.parent,
-        ways: options
-            .parent_way_ids
-            .iter()
-            .filter_map(|id| {
-                data.ways.get(id).map(|w| Way {
-                    id: *id,
-                    nodes: w.nodes.clone(),
+    build_with(
+        Request {
+            schema_version: 24,
+            mode: options.mode,
+            path: options.path,
+            route: options.route,
+            parent: options.parent,
+            ways: options
+                .parent_way_ids
+                .iter()
+                .filter_map(|id| {
+                    data.ways.get(id).map(|w| Way {
+                        id: *id,
+                        nodes: w.nodes.to_vec(),
+                    })
                 })
-            })
-            .collect(),
-        parent_way_ids: options.parent_way_ids,
-        nodes: order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                Node {
-                    id: *id,
-                    lon: n.lon,
-                    lat: n.lat,
-                }
-            })
-            .collect(),
-    })
+                .collect(),
+            parent_way_ids: options.parent_way_ids,
+            nodes: Vec::new(),
+        },
+        Some(data),
+    )
 }
 
 pub fn run() -> Result<Value, String> {

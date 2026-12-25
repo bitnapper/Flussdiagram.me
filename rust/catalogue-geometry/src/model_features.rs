@@ -13,8 +13,8 @@ pub(super) struct Configuration {
     schema_version: u32,
     pub(super) geos_library: String,
     pub(super) geos_version: String,
-    feature_specs: Value,
-    network_feature_specs: Value,
+    feature_specs: Vec<crate::path_events::Spec>,
+    network_feature_specs: Vec<crate::path_events::Spec>,
     way_rules: Value,
     relation_rules: Value,
     whitespace: String,
@@ -74,6 +74,7 @@ pub(super) fn build(
     data: &pbf::Imported,
     state: &Value,
     config: Configuration,
+    native: Option<&crate::graph::GraphResponse>,
 ) -> Result<Value, String> {
     if config.schema_version != 76 || state["schema_version"] != 1 || !state.is_object() {
         return Err("model features requires schema_version 76 and a native model state".into());
@@ -110,7 +111,7 @@ pub(super) fn build(
         )
     })?;
     let plans = feature_step("passage_nodes", river_id, || {
-        execute("--passage-nodes", passage_input)
+        crate::passage_nodes::retained(passage_input, &data.nodes)
     })?;
     let polygon_route = feature_step("polygon_route", river_id, || {
         crate::passage_polygons::RetainedRoute::new(
@@ -122,11 +123,11 @@ pub(super) fn build(
     })?;
     let passages = feature_step("passage_polygons", river_id, || {
         let mut passages = Vec::new();
-        for plan in array(&plans["plans"])? {
-            let mut passage = plan["passage"].clone();
-            if plan["needs_polygon"] == true {
-                let id = integer(&plan["osm_id"])?;
-                let target = if plan["object_type"] == "way" {
+        for plan in plans {
+            let mut passage = json!(plan.passage);
+            if plan.needs_polygon {
+                let id = plan.osm_id;
+                let target = if plan.object_type == "way" {
                     let way = data.ways.get(&id).ok_or("unknown passage way")?;
                     json!({"object_type":"way","osm_id":id,"tags":way.tags,"node_ids":way.nodes,"members":[]})
                 } else {
@@ -170,20 +171,37 @@ pub(super) fn build(
         Ok(passages)
     })?;
     // Polygon plans and GEOS route state are no longer needed by later stages.
-    drop(plans);
     drop(polygon_route);
     let (passages, area_events) = split_area_passages(passages)?;
-    let edges: HashMap<_, _> = array(&state["graph"]["edges"])?
-        .iter()
-        .map(|e| {
-            let pair = array(&e["nodes"])?;
-            if pair.len() != 2 {
-                return Err("invalid retained edge endpoints".to_string());
-            }
-            let (a, b) = (integer(&pair[0])?, integer(&pair[1])?);
-            Ok(([a.min(b), a.max(b)], number(&e["length_m"])?))
-        })
-        .collect::<Result<_, String>>()?;
+    let edges: HashMap<_, _> = if let Some(g) = native {
+        let steps: HashSet<_> = ids
+            .windows(2)
+            .map(|p| [p[0].min(p[1]), p[0].max(p[1])])
+            .collect();
+        g.edges
+            .iter()
+            .filter(|e| {
+                let [a, b] = e.nodes;
+                steps.contains(&[a.min(b), a.max(b)])
+            })
+            .map(|e| {
+                let [a, b] = e.nodes;
+                ([a.min(b), a.max(b)], e.length_m)
+            })
+            .collect()
+    } else {
+        array(&state["graph"]["edges"])?
+            .iter()
+            .map(|e| {
+                let pair = array(&e["nodes"])?;
+                if pair.len() != 2 {
+                    return Err("invalid retained edge endpoints".to_string());
+                }
+                let (a, b) = (integer(&pair[0])?, integer(&pair[1])?);
+                Ok(([a.min(b), a.max(b)], number(&e["length_m"])?))
+            })
+            .collect::<Result<_, String>>()?
+    };
     let segments: Vec<_> = ids
         .windows(2)
         .zip(distances)
@@ -191,15 +209,30 @@ pub(super) fn build(
             let length = edges
                 .get(&[pair[0].min(pair[1]), pair[0].max(pair[1])])
                 .ok_or("missing retained path edge")?;
-            Ok(json!({"nodes":pair,"length_m":length,"start_distance_m":distance}))
+            Ok(crate::network_projection::Segment {
+                nodes: [pair[0], pair[1]],
+                length_m: *length,
+                start_distance_m: number(distance)?,
+            })
         })
         .collect::<Result<_, String>>()?;
     drop(edges);
     let network = feature_step("network_projection", river_id, || {
+        let main = array(main_ids)?
+            .iter()
+            .map(integer)
+            .collect::<Result<Vec<_>, _>>()?;
+        let assigned = array(&state["events"])?
+            .iter()
+            .map(|e| integer(&e["node_id"]))
+            .collect::<Result<Vec<_>, _>>()?;
         crate::network_projection::retained(
             data,
-            json!({"main_way_ids":main_ids,"assigned_node_ids":array(&state["events"] )?.iter().map(|e|&e["node_id"]).collect::<Vec<_>>(),
-        "segments":segments,"feature_specs":config.feature_specs,"network_feature_specs":config.network_feature_specs}),
+            &main,
+            &assigned,
+            &segments,
+            &config.feature_specs,
+            &config.network_feature_specs,
         )
     })?;
     let mut projected: Vec<_> = array(&network["events"])?
@@ -217,7 +250,7 @@ pub(super) fn build(
     projected.extend(area_events);
     let short_segments: Vec<_> = segments
         .iter()
-        .map(|s| json!({"nodes":s["nodes"],"start_distance_m":s["start_distance_m"]}))
+        .map(|s| json!({"nodes":s.nodes,"start_distance_m":s.start_distance_m}))
         .collect();
     drop(segments);
     let structure_input = feature_step("structure_input", river_id, || {

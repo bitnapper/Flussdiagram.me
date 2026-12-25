@@ -134,13 +134,14 @@ def test_progress_is_rewritten_through_notification_pipeline(tmp_path):
     try:
         result = subprocess.run(['bash', str(SCRIPT), '--label', 'Build', '--', sys.executable, '-c', code],
                                 env=env, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave, timeout=10)
-        os.close(slave)
-        slave = None
+        # macOS discards unread PTY output when the last slave closes.
+        # The child has exited, so only drain bytes already queued.
+        os.set_blocking(master, False)
         chunks = []
         while True:
             try:
                 chunk = os.read(master, 4096)
-            except OSError:
+            except BlockingIOError:
                 break
             if not chunk:
                 break

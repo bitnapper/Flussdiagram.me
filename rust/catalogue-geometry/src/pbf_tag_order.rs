@@ -3,7 +3,7 @@ use crate::raw::Tags;
 use osmpbfreader::osmformat::{PrimitiveBlock, PrimitiveGroup};
 use std::collections::HashMap;
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct TagOrders {
     pub(super) nodes: HashMap<i64, Vec<String>>,
     pub(super) ways: HashMap<i64, Vec<String>>,
@@ -64,8 +64,8 @@ pub(super) fn update(
     let mut keys = map
         .get(&id)
         .cloned()
-        .unwrap_or_else(|| previous.keys().cloned().collect());
-    for key in incoming.unwrap_or_else(|| tags.keys().cloned().collect()) {
+        .unwrap_or_else(|| previous.keys().map(ToString::to_string).collect());
+    for key in incoming.unwrap_or_else(|| tags.keys().map(ToString::to_string).collect()) {
         if !keys.contains(&key) {
             keys.push(key);
         }

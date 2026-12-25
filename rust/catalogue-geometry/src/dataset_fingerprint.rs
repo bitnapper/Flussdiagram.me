@@ -51,7 +51,7 @@ pub(crate) fn signature(
             }
             let object = match kind {
                 "node" => {
-                    let n = &data.nodes[&id];
+                    let n = &data.nodes.at(&id);
                     let tags = data.node_tags.get(&id).cloned().unwrap_or_default();
                     json!({"tags":tags,"lon":n.lon,"lat":n.lat})
                 }
@@ -129,6 +129,17 @@ pub(crate) fn native_river<'a>(
     context: &str,
     link: impl Fn(i64) -> Option<&'a str>,
 ) -> Result<String, String> {
+    native_river_source(data, selection, id, context, link, None)
+}
+
+pub(crate) fn native_river_source<'a>(
+    data: &pbf::Imported,
+    selection: &Selection,
+    id: &str,
+    context: &str,
+    link: impl Fn(i64) -> Option<&'a str>,
+    source: Option<&crate::regional_source::Source>,
+) -> Result<String, String> {
     let mut hash = Records::default();
     hash.add(("native-river-v3", id, context))?;
     let orders = data.tag_orders.as_ref();
@@ -137,6 +148,9 @@ pub(crate) fn native_river<'a>(
     let mut write_node = |id: &i64, lon: u64, lat: u64| -> Result<(), String> {
         let tags = data.node_tags.get(id);
         let order = orders.and_then(|o| o.nodes.get(id));
+        if let Some(raw) = source.and_then(|s| s.node_tags.get(id)) {
+            return hash.add(("node", id, lon, lat, raw, order));
+        }
         if tags.is_none() && order.is_none() {
             hash.untagged_node(*id, lon, lat).map_err(|e| e.to_string())
         } else {
@@ -148,7 +162,7 @@ pub(crate) fn native_river<'a>(
     for ids in &mut chunks {
         // Gather coordinates before hashing so independent lookups can overlap.
         let coordinates: [_; NODE_BATCH] = std::array::from_fn(|i| {
-            let node = &data.nodes[&ids[i]];
+            let node = &data.nodes.at(&ids[i]);
             (node.lon.to_bits(), node.lat.to_bits())
         });
         for (id, (lon, lat)) in ids.iter().zip(coordinates) {
@@ -156,23 +170,33 @@ pub(crate) fn native_river<'a>(
         }
     }
     for id in chunks.remainder() {
-        let node = &data.nodes[id];
+        let node = &data.nodes.at(id);
         write_node(id, node.lon.to_bits(), node.lat.to_bits())?;
     }
+    let mut scratch = Vec::new();
     for id in &selection.ways {
-        hash.add((
-            "way",
-            &data.ways[id],
-            orders.and_then(|o| o.ways.get(id)),
-            link(*id),
-        ))?;
+        let order = orders.and_then(|o| o.ways.get(id));
+        if let Some(record) = source
+            .map(|s| s.ways.json(*id, &mut scratch))
+            .transpose()?
+            .flatten()
+        {
+            hash.add(("way", record, order, link(*id)))?;
+        } else {
+            hash.add(("way", &data.ways[id], order, link(*id)))?;
+        }
     }
     for id in &selection.relations {
-        hash.add((
-            "relation",
-            &data.relations[id],
-            orders.and_then(|o| o.relations.get(id)),
-        ))?;
+        let order = orders.and_then(|o| o.relations.get(id));
+        if let Some(record) = source
+            .map(|s| s.relations.json(*id, &mut scratch))
+            .transpose()?
+            .flatten()
+        {
+            hash.add(("relation", record, order))?;
+        } else {
+            hash.add(("relation", &data.relations[id], order))?;
+        }
     }
     Ok(hash.finish())
 }

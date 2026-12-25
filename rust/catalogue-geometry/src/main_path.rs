@@ -22,9 +22,9 @@ struct ComponentsResponse {
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Neighbor {
-    node: i64,
-    length_m: f64,
+pub(super) struct Neighbor {
+    pub(super) node: i64,
+    pub(super) length_m: f64,
 }
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,7 +38,7 @@ struct Vote {
     nodes: [i64; 2],
     votes: u64,
 }
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SumMode {
     #[default]
@@ -323,7 +323,7 @@ fn shortest(graph: &Graph, source: usize, target: usize) -> Result<Vec<i64>, Str
     }
     Err("no main path found".into())
 }
-fn select(input: PathRequest) -> Result<PathResponse, String> {
+fn select(input: PathRequest) -> Result<(PathResponse, Graph), String> {
     if !((input.schema_version == 9 && input.forced_mouth.is_none())
         || (input.schema_version == 39 && input.forced_mouth.is_some()))
     {
@@ -386,13 +386,16 @@ fn select(input: PathRequest) -> Result<PathResponse, String> {
     }
     let source = farthest(&graph, mouth)?;
     let path = shortest(&graph, mouth, source)?;
-    Ok(PathResponse {
-        schema_version: 1,
-        component_index: index,
-        component_weight_m: weight,
-        mouth_node_id: graph.ids[mouth],
-        path_node_ids: path,
-    })
+    Ok((
+        PathResponse {
+            schema_version: 1,
+            component_index: index,
+            component_weight_m: weight,
+            mouth_node_id: graph.ids[mouth],
+            path_node_ids: path,
+        },
+        graph,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -409,24 +412,42 @@ struct GraphPathRequest {
     sum_mode: SumMode,
 }
 #[derive(Serialize)]
-struct GraphSelection {
+pub(super) struct GraphSelection {
     schema_version: u32,
     selection: PathResponse,
-    node_order: Vec<i64>,
-    adjacency: Vec<Vec<Neighbor>>,
+    pub(super) node_order: Vec<i64>,
+    pub(super) adjacency: Vec<Vec<Neighbor>>,
     graph_node_count: usize,
     graph_edge_count: usize,
 }
-fn from_graph(
+impl GraphSelection {
+    pub(super) fn path(&self) -> &[i64] {
+        &self.selection.path_node_ids
+    }
+}
+pub(super) fn from_graph(
     data: &crate::graph::GraphResponse,
     ordering: IdOrdering,
     sum_mode: SumMode,
 ) -> Result<GraphSelection, String> {
-    use crate::id_order::IdSet;
+    let IdOrdering::Cpython64NetworkxFilteredV1 = ordering;
+    let edges = validate_graph(data, true)?;
+    select_partition(data, &data.main_edge_order, edges, sum_mode)
+}
+
+// A supplied canal graph needs the same topology and vote checks, but
+// the canal determines its own main edges independently of the river.
+pub(super) fn validate_canal_input(data: &crate::graph::GraphResponse) -> Result<(), String> {
+    validate_graph(data, false).map(drop)
+}
+
+fn validate_graph(
+    data: &crate::graph::GraphResponse,
+    check_main: bool,
+) -> Result<HashMap<[i64; 2], f64>, String> {
     if data.schema_version != 1 {
         return Err("graph main path requires schema_version 74 and graph schema 1".into());
     }
-    let IdOrdering::Cpython64NetworkxFilteredV1 = ordering;
     let mut edges = HashMap::new();
     let mut node_order = Vec::new();
     let mut nodes = HashSet::new();
@@ -438,7 +459,8 @@ fn from_graph(
             || !edge.length_m.is_finite()
             || edge.length_m < 0.0
             || edge.way_ids.is_empty()
-            || edge.is_main != edge.way_ids.iter().any(|id| data.main_way_ids.contains(id))
+            || (check_main
+                && edge.is_main != edge.way_ids.iter().any(|id| data.main_way_ids.contains(id)))
             || edges.insert(key, edge.length_m).is_some()
         {
             return Err("invalid retained graph edge".into());
@@ -448,22 +470,24 @@ fn from_graph(
                 node_order.push(id);
             }
         }
-        if edge.is_main {
+        if check_main && edge.is_main {
             main_keys.insert(key);
         }
     }
     if node_order != data.node_order
-        || main_keys != data.main_edge_keys
-        || data.main_edge_order.len() != main_keys.len()
-        || data
-            .main_edge_order
-            .iter()
-            .copied()
-            .collect::<BTreeSet<_>>()
-            != main_keys
+        || (check_main
+            && (main_keys != data.main_edge_keys
+                || data.main_edge_order.len() != main_keys.len()
+                || data
+                    .main_edge_order
+                    .iter()
+                    .copied()
+                    .collect::<BTreeSet<_>>()
+                    != main_keys))
     {
         return Err("invalid retained graph order or main edge partition".into());
     }
+    drop((nodes, node_order, main_keys));
     let mut vote_pairs = HashSet::new();
     for vote in &data.directed_votes {
         let [a, b] = vote.nodes;
@@ -480,11 +504,22 @@ fn from_graph(
     {
         return Err("missing retained graph direction votes".into());
     }
+    Ok(edges)
+}
+
+pub(super) fn select_partition(
+    data: &crate::graph::GraphResponse,
+    edge_order: &[[i64; 2]],
+    edges: HashMap<[i64; 2], f64>,
+    sum_mode: SumMode,
+) -> Result<GraphSelection, String> {
+    use crate::id_order::IdSet;
     let mut graph = Graph::default();
     // set(main_edge_order), then the original NetworkX main-graph insertion.
-    for [a, b] in IdSet::from_iter(data.main_edge_order.iter().copied()).iter() {
+    for [a, b] in IdSet::from_iter(edge_order.iter().copied()).iter() {
         graph.edge(a, b, edges[&[a, b]])?;
     }
+    drop(edges);
     if graph.ids.is_empty() {
         return Err("No main-river edges were found".into());
     }
@@ -526,26 +561,26 @@ fn from_graph(
             }
         })
         .collect();
-    let selection = select(PathRequest {
+    // Only votes on the selected partition can affect the path. Topology
+    // and duplicate votes have already been checked on the complete input.
+    let directed_votes = data
+        .directed_votes
+        .iter()
+        .filter(|v| graph.index.contains_key(&v.nodes[0]) && graph.index.contains_key(&v.nodes[1]))
+        .map(|v| Vote {
+            nodes: v.nodes,
+            votes: v.votes as u64,
+        })
+        .collect();
+    drop(graph);
+    let (selection, selected) = select(PathRequest {
         schema_version: 9,
-        components: components.clone(),
-        directed_votes: data
-            .directed_votes
-            .iter()
-            .map(|v| Vote {
-                nodes: v.nodes,
-                votes: v.votes as u64,
-            })
-            .collect(),
+        components,
+        directed_votes,
         sum_mode,
         forced_mouth: None,
     })?;
-    // The selected subgraph's copy inserts undirected edges in node/neighbor
-    // order. Reuse precisely the same preparation as the path algorithm.
-    let (selected, _) = prepare(
-        components[selection.component_index].clone(),
-        &SumMode::Plain,
-    )?;
+    // Reuse the exact neighbor order already prepared for shortest-path selection.
     let adjacency = selected
         .adjacency
         .iter()
@@ -613,11 +648,48 @@ pub(super) fn run(components: bool) -> Result<Value, String> {
         .map_err(|e| e.to_string());
     }
     let input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    serde_json::to_value(select(input)?).map_err(|e| e.to_string())
+    serde_json::to_value(select(input)?.0).map_err(|e| e.to_string())
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn canal_selection_preserves_river_and_checks_unrelated_votes() {
+        let mut data: crate::graph::GraphResponse = serde_json::from_value(serde_json::json!({
+            "schema_version":1, "node_order":[1,2,3,4],
+            "edges":[
+                {"nodes":[1,2],"length_m":1.0,"way_ids":[10],"is_main":true},
+                {"nodes":[2,3],"length_m":2.0,"way_ids":[10,20],"is_main":true},
+                {"nodes":[3,4],"length_m":3.0,"way_ids":[20],"is_main":false}
+            ],
+            "directed_votes":[{"nodes":[1,2],"votes":100},{"nodes":[2,3],"votes":1},{"nodes":[3,4],"votes":1}],
+            "main_way_ids":[10],"main_way_parts":null,
+            "main_edge_keys":[[1,2],[2,3]],"main_edge_order":[[1,2],[2,3]]
+        })).unwrap();
+        let ordering = IdOrdering::Cpython64NetworkxFilteredV1;
+        let before = retained_graph(&data, ordering, SumMode::Plain).unwrap();
+        validate_canal_input(&data).unwrap();
+        let canal = select_partition(
+            &data,
+            &[[2, 3], [3, 4]],
+            HashMap::from([([2, 3], 2.), ([3, 4], 3.)]),
+            SumMode::Plain,
+        )
+        .unwrap();
+        assert_eq!(canal.path(), &[4, 3, 2]);
+        assert_eq!(
+            retained_graph(
+                &data,
+                IdOrdering::Cpython64NetworkxFilteredV1,
+                SumMode::Plain
+            )
+            .unwrap(),
+            before
+        );
+        data.directed_votes[0].votes = 0;
+        assert!(validate_canal_input(&data).is_err());
+    }
+
     #[test]
     fn float_sum_modes_match_interpreter_contract() {
         assert_eq!(sum([1e16, 1.0, 1.0].into_iter(), &SumMode::Plain), 1e16);

@@ -3,11 +3,12 @@ use crate::{
     graph::GraphResponse,
     id_order::IdSet,
     pbf,
-    side_paths::{Edge, Graph},
+    side_paths::{Edge, Graph, OriginalEdges},
     worker_protocol::execute,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 fn ids(v: &Value) -> Result<Vec<i64>, String> {
     v.as_array()
         .ok_or("missing canal ID list")?
@@ -18,29 +19,27 @@ fn ids(v: &Value) -> Result<Vec<i64>, String> {
 fn key(a: i64, b: i64) -> [i64; 2] {
     [a.min(b), a.max(b)]
 }
-fn main_edges(main: &Value) -> Result<Vec<Value>, String> {
-    let nodes = ids(&main["node_order"])?;
+fn main_edges(main: &crate::main_path::GraphSelection) -> Vec<Value> {
     let mut seen = HashSet::new();
     let mut edges = Vec::new();
-    for (node, neighbors) in nodes.iter().zip(
-        main["adjacency"]
-            .as_array()
-            .ok_or("missing canal adjacency")?,
-    ) {
-        for n in neighbors.as_array().ok_or("invalid canal adjacency")? {
-            let other = n["node"].as_i64().ok_or("invalid canal neighbor")?;
-            if seen.insert(key(*node, other)) {
-                edges.push(json!({"a":node,"b":other,"length_m":n["length_m"],"way_ids":[]}));
+    for (node, neighbors) in main.node_order.iter().zip(&main.adjacency) {
+        for n in neighbors {
+            if seen.insert(key(*node, n.node)) {
+                edges.push(json!({"a":node,"b":n.node,"length_m":n.length_m,"way_ids":[]}));
             }
         }
     }
-    Ok(edges)
+    edges
 }
-fn forced(main: &Value, mouth: i64, sum_mode: &str) -> Result<Vec<i64>, String> {
+fn forced(
+    main: &crate::main_path::GraphSelection,
+    mouth: i64,
+    sum_mode: &str,
+) -> Result<Vec<i64>, String> {
     let value = execute(
         "--main-path",
         json!({"schema_version":39,"forced_mouth":mouth,
-        "components":[{"node_order":main["node_order"],"adjacency":main["adjacency"]}],
+        "components":[{"node_order":main.node_order,"adjacency":main.adjacency}],
         "directed_votes":[],"sum_mode":sum_mode}),
     )?;
     ids(&value["path_node_ids"])
@@ -55,7 +54,7 @@ pub(super) fn has_adjacent_canal(
     data: &pbf::Imported,
     path: &[i64],
     main_way_ids: &[i64],
-    edges: &[Edge],
+    edges: OriginalEdges<'_>,
 ) -> bool {
     if !has_canal(data) {
         return false;
@@ -71,35 +70,22 @@ pub(super) fn has_adjacent_canal(
     })
 }
 
-pub(crate) fn orient(
+pub(crate) fn plan(
     data: &pbf::Imported,
     state: &Value,
     path: &[i64],
-    graph: &mut Graph,
+    available: HashSet<i64>,
+    mode: crate::main_path::SumMode,
     sum_mode: &str,
-) -> Result<Vec<Value>, String> {
+    original_edges: OriginalEdges<'_>,
+    native: Option<&crate::graph::GraphResponse>,
+) -> Result<(Vec<Value>, Vec<Edge>), String> {
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
     // Canal candidates start from a way tagged as a canal at the main path.
     if !has_canal(data) {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let w = &data.ways[id];
-            json!({"id":id,"nodes":w.nodes,"tags":w.tags,"name_key":w.name_key})
-        })
-        .collect();
-    let relations: Vec<_> = order
-        .relations
-        .iter()
-        .map(|id| {
-            let r = &data.relations[id];
-            json!({"id":id,"tags":r.tags,"members":r.members})
-        })
-        .collect();
-    let mut memberships = serde_json::Map::new();
+    let mut memberships: HashMap<i64, Vec<i64>> = HashMap::new();
     for id in &order.relations {
         let r = &data.relations[id];
         if crate::raw::tag(&r.tags, "type") != "waterway" && !r.tags.contains_key("waterway") {
@@ -113,42 +99,40 @@ pub(crate) fn orient(
             .filter_map(|m| m.r#ref)
         {
             if seen.insert(w) {
-                memberships
-                    .entry(w.to_string())
-                    .or_insert_with(|| json!([]))
-                    .as_array_mut()
-                    .unwrap()
-                    .push(json!(id));
+                memberships.entry(w).or_default().push(*id);
             }
         }
     }
-    let result_edges:Vec<_>=state["graph"]["edges"].as_array().ok_or("missing retained graph edges")?.iter().map(|e|json!({"a":e["nodes"][0],"b":e["nodes"][1],"length_m":e["length_m"],"way_ids":e["way_ids"]})).collect();
-    let available: BTreeSet<_> = graph
-        .edges
-        .iter()
-        .flat_map(|e| e.way_ids.iter().copied())
-        .collect();
-    let prepared = execute(
-        "--canal-orientation",
-        json!({"schema_version":40,"mode":"prepare","ways":ways,"relations":relations,
-        "memberships":memberships,"main_way_ids":state["graph"]["main_way_ids"],"main_path":path,
-        "result_edges":result_edges,"available_way_ids":available}),
+    crate::worker_protocol::graph_checkpoint("canal_input_ready", state);
+    let prepared = crate::canal_orientation::prepare_retained(
+        data,
+        order,
+        &memberships,
+        &ids(&state["graph"]["main_way_ids"])?,
+        path,
+        original_edges,
+        &available,
     )?;
-    let provenance: HashMap<_, _> = state["graph"]["edges"]
-        .as_array()
-        .ok_or("missing retained graph edges")?
-        .iter()
-        .map(|edge| {
-            let a = edge["nodes"][0]
-                .as_i64()
-                .ok_or("invalid retained graph edge")?;
-            let b = edge["nodes"][1]
-                .as_i64()
-                .ok_or("invalid retained graph edge")?;
-            Ok((key(a, b), edge))
-        })
-        .collect::<Result<_, String>>()?;
+    drop(memberships);
+    drop(available);
+    crate::worker_protocol::graph_checkpoint("canal_candidates_ready", state);
+    if prepared["candidates"].as_array().is_some_and(Vec::is_empty) {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    // Native model start already validated the graph. The standalone
+    // operation deserializes and checks its supplied topology only once.
+    let supplied;
+    let typed = match native {
+        Some(g) => g,
+        None => {
+            supplied = GraphResponse::deserialize(&state["graph"]).map_err(|e| e.to_string())?;
+            crate::main_path::validate_canal_input(&supplied)?;
+            &supplied
+        }
+    };
     let mut diagnostics = Vec::new();
+    let mut changes = Vec::new();
+
     for candidate in prepared["candidates"]
         .as_array()
         .ok_or("missing native canal candidates")?
@@ -164,13 +148,25 @@ pub(crate) fn orient(
                 .difference(&excluded)
                 .union(&IdSet::from_iter(ids(&parts["included"])?))
         };
+        let main_way_ids: std::collections::BTreeSet<_> = canal_ids.iter().copied().collect();
+        // Keep only the canal's edges. A shared edge still references all
+        // original way IDs, which are needed by inspection and orientation.
+        let provenance: HashMap<_, _> = typed
+            .edges
+            .iter()
+            .filter(|edge| edge.way_ids.iter().any(|id| main_way_ids.contains(id)))
+            .map(|edge| (key(edge.nodes[0], edge.nodes[1]), edge))
+            .collect();
+        let pairs =
+            Vec::<[i64; 2]>::deserialize(&candidate["edge_pairs"]).map_err(|e| e.to_string())?;
+        let expected: HashSet<_> = pairs.into_iter().collect();
         let mut seen = HashSet::new();
         let mut edge_order = Vec::new();
         for id in history.iter() {
             if let Some(w) = data.ways.get(&id) {
                 for p in w.nodes.windows(2) {
                     let k = key(p[0], p[1]);
-                    if provenance.contains_key(&k) && seen.insert(k) {
+                    if expected.contains(&k) && seen.insert(k) {
                         edge_order.push(k);
                     }
                 }
@@ -179,31 +175,31 @@ pub(crate) fn orient(
         if edge_order.is_empty() {
             continue;
         }
-        let mut snapshot = state["graph"].clone();
-        snapshot["main_way_ids"] = json!(canal_ids);
-        snapshot["main_way_parts"] = parts.clone();
-        snapshot["main_edge_keys"] = json!(seen.iter().copied().collect::<BTreeSet<_>>());
-        snapshot["main_edge_order"] = json!(edge_order);
-        let selected: HashSet<_> = canal_ids.iter().copied().collect();
-        for e in snapshot["edges"].as_array_mut().unwrap() {
-            e["is_main"] = json!(ids(&e["way_ids"])?.iter().any(|id| selected.contains(id)));
+        crate::worker_protocol::graph_checkpoint("canal_before_snapshot", state);
+        if provenance.len() != seen.len() || !seen.iter().all(|k| provenance.contains_key(k)) {
+            return Err("invalid retained graph order or main edge partition".into());
         }
-        let main = execute(
-            "--graph-main-path",
-            json!({"schema_version":74,"graph":snapshot,
-            "ordering":"cpython_64_networkx_filtered_v1","sum_mode":sum_mode}),
+        crate::worker_protocol::graph_checkpoint("canal_snapshot_ready", state);
+        let main = crate::main_path::select_partition(
+            typed,
+            &edge_order,
+            provenance
+                .iter()
+                .map(|(k, edge)| (*k, edge.length_m))
+                .collect(),
+            mode,
         )?;
-        let mut edges = main_edges(&main)?;
+        let mut edges = main_edges(&main);
         // Selected main edges retain the complete original Way provenance.
         for e in &mut edges {
             let pair = key(e["a"].as_i64().unwrap(), e["b"].as_i64().unwrap());
             let raw = provenance.get(&pair).ok_or("missing canal edge")?;
-            e["way_ids"] = raw["way_ids"].clone();
+            e["way_ids"] = json!(raw.way_ids);
         }
         let inspected = execute(
             "--canal-orientation",
             json!({"schema_version":40,"mode":"inspect","way_ids":canal_ids,
-            "main_nodes":path,"node_order":main["node_order"],"edges":edges}),
+            "main_nodes":path,"node_order":main.node_order,"edges":edges}),
         )?;
         let endpoints = ids(&inspected["endpoints"])?;
         if endpoints.is_empty() {
@@ -213,8 +209,14 @@ pub(crate) fn orient(
         if canal_path.len() < 2 {
             continue;
         }
-        let typed: GraphResponse = serde_json::from_value(snapshot).map_err(|e| e.to_string())?;
-        let (context, _) = crate::model_start::prove_terminal(data, &typed, &main, &canal_path)?;
+        let (context, _) = crate::model_start::terminal_proof(
+            data,
+            &typed.edges,
+            &main_way_ids,
+            &main,
+            &canal_path,
+            crate::model_start::ModelInput::CallerSupplied,
+        )?;
         if context.is_null() {
             continue;
         }
@@ -225,6 +227,10 @@ pub(crate) fn orient(
                 .ok_or("missing canal mouth")?,
             sum_mode,
         )?;
+        // Finish only checks membership of the receiver and geometry of the canal.
+        let mut required = main_way_ids;
+        required.extend(ids(&context["way_ids"])?);
+        let ways: Vec<_> = required.iter().filter_map(|id| data.ways.get(id)).collect();
         let plan = execute(
             "--canal-orientation",
             json!({"schema_version":40,"mode":"finish","canal_id":candidate["canal_id"],
@@ -241,18 +247,22 @@ pub(crate) fn orient(
         );
         let edits: Vec<Edge> =
             serde_json::from_value(plan["edits"].clone()).map_err(|e| e.to_string())?;
-        for edit in edits {
-            let ids: HashSet<_> = edit.way_ids.iter().copied().collect();
-            for (a, b) in [(edit.a, edit.b), (edit.b, edit.a)] {
-                if let Some(&index) = graph.lookup.get(&(a, b)) {
-                    graph.edges[index].way_ids.retain(|id| !ids.contains(id));
-                    if graph.edges[index].way_ids.is_empty() {
-                        graph.remove(a, b);
-                    }
+        changes.extend(edits);
+    }
+    Ok((diagnostics, changes))
+}
+
+pub(super) fn apply(graph: &mut Graph, edits: Vec<Edge>) {
+    for edit in edits {
+        let ids: HashSet<_> = edit.way_ids.iter().copied().collect();
+        for (a, b) in [(edit.a, edit.b), (edit.b, edit.a)] {
+            if let Some(&index) = graph.lookup.get(&(a, b)) {
+                graph.edges[index].way_ids.retain(|id| !ids.contains(id));
+                if graph.edges[index].way_ids.is_empty() {
+                    graph.remove(a, b);
                 }
             }
-            graph.add(edit);
         }
+        graph.add(edit);
     }
-    Ok(diagnostics)
 }

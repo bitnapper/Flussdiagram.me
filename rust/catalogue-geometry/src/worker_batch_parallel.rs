@@ -201,6 +201,24 @@ impl Pool {
         }
     }
 }
+// Limit the combined node count before materializing an isolated wave.
+// This is a working-set heuristic, independent of lane_limits accounting.
+// A single oversized river still makes progress and runs alone.
+const WAVE_NODES: usize = 512 * 1024;
+
+fn wave_len(counts: impl Iterator<Item = usize>, workers: usize) -> usize {
+    let mut remaining = WAVE_NODES;
+    let mut len = 0;
+    for nodes in counts.take(workers) {
+        if nodes > remaining {
+            return len.max(1);
+        }
+        remaining -= nodes;
+        len += 1;
+    }
+    len
+}
+
 impl Store {
     pub(super) fn parallel_model_batch(
         &mut self,
@@ -225,7 +243,25 @@ impl Store {
             let failed_lanes = &mut pool.failed_lanes;
             let mut threads_started = 0;
             let mut results = Vec::with_capacity(jobs.len());
-            for (wave_index, wave) in jobs.chunks(workers).enumerate() {
+            let mut remaining = jobs.as_slice();
+            let mut waves = 0;
+            while !remaining.is_empty() {
+                let width = if self.batch_inputs.is_empty() {
+                    workers.min(remaining.len())
+                } else {
+                    wave_len(
+                        remaining.iter().map(|job| {
+                            self.batch_inputs
+                                .get(&job.river_id)
+                                .and_then(|input| input.as_ref().ok())
+                                .map_or(0, |input| input.nodes)
+                        }),
+                        workers,
+                    )
+                };
+                let (wave, rest) = remaining.split_at(width);
+                remaining = rest;
+                waves += 1;
                 // Charge the source/index, foreign values and previous results first.
                 // Determine all shares before any model thread starts.
                 let available = self
@@ -239,9 +275,7 @@ impl Store {
                 let mut outcomes: Vec<Option<Outcome>> = (0..shares).map(|_| None).collect();
                 for (slot, job) in wave.iter().enumerate() {
                     let started = Instant::now();
-                    let selected = self
-                        .regional_select(key, &job.river_id)
-                        .map(|selection| selection.materialize(&self.datasets[key].0));
+                    let selected = self.model_input(key, &job.river_id);
                     match selected {
                         Err(message) => {
                             outcomes[slot] = Some(error(
@@ -257,7 +291,7 @@ impl Store {
                                 "subset_materialized",
                                 Some(&job.river_id),
                                 json!({
-                                "wave":wave_index+1,"slot":slot,"dataset_estimated_bytes":estimate,
+                                "wave":waves,"slot":slot,"dataset_estimated_bytes":estimate,
                                 "nodes":data.nodes.len(),"ways":data.ways.len(),"relations":data.relations.len()}),
                             );
                             tasks.push((
@@ -320,7 +354,7 @@ impl Store {
                         dataset_bytes,
                         lane_limit,
                         selection_seconds,
-                        wave: wave_index + 1,
+                        wave: waves,
                     };
                     if lane.tx.as_ref().unwrap().send(task).is_err() {
                         let message = "native model thread input disconnected".to_string();
@@ -413,7 +447,7 @@ impl Store {
             "parallel":{"workers_requested":workers,"max_active_workers":run.peak.load(Ordering::SeqCst),
                 "threads_started":threads_started,"pool_threads":pool_threads,
                 "thread_policy":if persistent {"reuse_per_build"} else {"reuse_per_batch"},
-                "waves":jobs.len().div_ceil(workers),"budget_policy":"dataset_weighted_per_wave"}}),
+                "waves":waves,"budget_policy":"dataset_weighted_per_wave"}}),
             )
         })();
         if persistent {
@@ -426,6 +460,25 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn node_budget_splits_before_loading_and_always_makes_progress() {
+        let widths = |mut counts: &[usize], workers| {
+            let mut result = Vec::new();
+            while !counts.is_empty() {
+                let n = wave_len(counts.iter().copied(), workers);
+                assert!(n > 0);
+                result.push(n);
+                counts = &counts[n..];
+            }
+            result
+        };
+        assert_eq!(widths(&[520585, 7160, 10011, 272323], 4), [1, 3]);
+        assert_eq!(widths(&[1, 2, 3, 4, 5], 2), [2, 2, 1]);
+        assert_eq!(widths(&[1, WAVE_NODES - 1, 1], 4), [2, 1]);
+        assert_eq!(widths(&[usize::MAX, 1, 0, usize::MAX], 4), [1, 2, 1]);
+        assert_eq!(widths(&[0, 0, 0, 0], 4), [4]);
+    }
+
     #[test]
     fn channel_runner_reuses_thread_after_caught_job_panic() {
         std::thread::scope(|scope| {

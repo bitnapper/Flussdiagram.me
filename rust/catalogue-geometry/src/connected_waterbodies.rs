@@ -4,6 +4,7 @@ use crate::main_path::{sum, SumMode};
 use crate::proj_geod::{Geod, Runtime};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -14,11 +15,33 @@ struct Node {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Way {
+struct Way<'a> {
     key: i64,
     id: i64,
-    nodes: Vec<i64>,
-    tags: Value,
+    nodes: Cow<'a, [i64]>,
+    tags: WayTags<'a>,
+}
+
+#[derive(Deserialize)]
+#[serde(from = "Value")]
+enum WayTags<'a> {
+    Inline(Value),
+    Regional(&'a crate::raw::Tags),
+}
+impl From<Value> for WayTags<'_> {
+    fn from(tags: Value) -> Self {
+        Self::Inline(tags)
+    }
+}
+impl WayTags<'_> {
+    fn json(&self) -> Result<Cow<'_, Value>, String> {
+        match self {
+            Self::Inline(tags) => Ok(Cow::Borrowed(tags)),
+            Self::Regional(tags) => serde_json::to_value(tags)
+                .map(Cow::Owned)
+                .map_err(|e| e.to_string()),
+        }
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,7 +59,7 @@ struct Relation {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+struct Request<'a> {
     schema_version: u32,
     mode: String,
     geos_library: String,
@@ -48,7 +71,7 @@ struct Request {
     #[serde(default)]
     nodes: Vec<Node>,
     #[serde(default)]
-    ways: Vec<Way>,
+    ways: Vec<Way<'a>>,
     #[serde(default)]
     relations: Vec<Relation>,
     #[serde(default)]
@@ -83,55 +106,255 @@ struct RetainedRequest {
 /// cannot affect standing-water preparation and need not be read from files.
 pub(super) fn prepare_retained(data: &crate::pbf::Imported, value: Value) -> Result<Value, String> {
     let r: RetainedRequest = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    prepare_inputs(data, r, None, None)
+}
+
+/// Anonymous scratch file, owned only for the lifetime of the waterbody plan.
+/// The index keeps byte ranges, never a region-sized GeoJSON buffer.
+pub(crate) struct CompactGeometry {
+    file: std::cell::RefCell<std::fs::File>,
+    spans: HashMap<String, (u64, usize)>,
+    entry_bytes: usize,
+}
+
+impl CompactGeometry {
+    pub(crate) fn new(staging: &std::path::Path) -> Result<Self, String> {
+        let file = tempfile::tempfile_in(staging)
+            .map_err(|e| format!("create river geometry file: {e}"))?;
+        Ok(Self {
+            file: file.into(),
+            spans: HashMap::new(),
+            entry_bytes: 0,
+        })
+    }
+
+    fn insert(&mut self, id: String, geometry: &Value) -> Result<(), String> {
+        use std::io::{Seek, SeekFrom, Write};
+        if self.spans.contains_key(&id) {
+            return Err("duplicate native river geometry".into());
+        }
+        let bytes = serde_json::to_vec(geometry).map_err(|e| e.to_string())?;
+        // The plan already contains the empty braces. Count each escaped key,
+        // colon, raw geometry, and the comma before each subsequent entry.
+        let key = serde_json::to_vec(&id).map_err(|e| e.to_string())?;
+        let total = self
+            .entry_bytes
+            .checked_add(key.len())
+            .and_then(|n| n.checked_add(1 + usize::from(!self.spans.is_empty())))
+            .and_then(|n| n.checked_add(bytes.len()))
+            .ok_or("river geometry size overflow")?;
+        let file = self.file.get_mut();
+        let start = file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
+        file.write_all(&bytes)
+            .map_err(|e| format!("write river geometry {id}: {e}"))?;
+        self.spans.insert(id, (start, bytes.len()));
+        self.entry_bytes = total;
+        Ok(())
+    }
+
+    pub(crate) fn entry_bytes(&self) -> usize {
+        self.entry_bytes
+    }
+
+    pub(crate) fn get(&self, id: &str) -> Result<Option<Value>, String> {
+        use std::io::{Read, Seek, SeekFrom};
+        let Some(&(start, len)) = self.spans.get(id) else {
+            return Ok(None);
+        };
+        let mut bytes = vec![0; len];
+        let mut file = self.file.borrow_mut();
+        file.seek(SeekFrom::Start(start))
+            .and_then(|_| file.read_exact(&mut bytes))
+            .map_err(|e| format!("read river geometry {id}: {e}"))?;
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|e| format!("decode river geometry {id}: {e}"))
+    }
+}
+
+// Keep recently used lines for neighboring polygons. The budget measures
+// serialized geometry bytes, not GEOS allocation sizes. A single oversized
+// line may exceed it until the next miss.
+#[derive(Default)]
+struct RiverLines<'a> {
+    geometries: HashMap<usize, Geometry<'a>>,
+    queue: std::collections::VecDeque<(usize, usize)>,
+    bytes: usize,
+}
+
+impl<'a> RiverLines<'a> {
+    fn get(
+        &mut self,
+        ctx: &'a Context,
+        file: &CompactGeometry,
+        position: usize,
+        id: &str,
+    ) -> Result<&Geometry<'a>, String> {
+        const LIMIT: usize = 8 * 1024 * 1024;
+        if !self.geometries.contains_key(&position) {
+            let &(_, size) = file.spans.get(id).ok_or("missing native river geometry")?;
+            while self.bytes > LIMIT.saturating_sub(size) {
+                let Some((old, n)) = self.queue.pop_front() else {
+                    break;
+                };
+                self.geometries.remove(&old);
+                self.bytes -= n;
+            }
+            let value = file.get(id)?.ok_or("missing native river geometry")?;
+            self.geometries.insert(position, ctx.read_geojson(&value)?);
+            self.queue.push_back((position, size));
+            self.bytes += size;
+        }
+        Ok(&self.geometries[&position])
+    }
+}
+
+// Keep only the fields used for connectivity. Native geometry lives in
+// CompactGeometry, so its envelope is sufficient until a polygon hits it.
+struct ConnectedRiver {
+    id: String,
+    name: Value,
+    ways: Vec<i64>,
+    geometry: Value,
+}
+
+impl ConnectedRiver {
+    fn from_feature(
+        mut f: Value,
+        id: String,
+        bounds: Option<&mut Vec<[f64; 4]>>,
+    ) -> Result<Self, String> {
+        let props = &f["properties"];
+        let name = props["name"].clone();
+        let ids = props["osm_way_ids"].as_array().into_iter().flatten();
+        let ways = if let Some(bounds) = bounds {
+            bounds.push(serde_json::from_value(f["bbox"].clone()).map_err(|e| e.to_string())?);
+            ids.map(|id| id.as_i64().ok_or("invalid connected river way ID"))
+                .collect::<Result<_, _>>()?
+        } else {
+            // Schema 54 accepts unbounded features and ignores non-integer IDs.
+            ids.filter_map(Value::as_i64).collect()
+        };
+        Ok(Self {
+            id,
+            name,
+            ways,
+            geometry: f["geometry"].take(),
+        })
+    }
+}
+
+fn selected_rivers(
+    mut catalogue: Value,
+    successful: &[String],
+    mut bounds: Option<&mut Vec<[f64; 4]>>,
+) -> Result<Vec<ConnectedRiver>, String> {
+    let selected: HashSet<_> = successful.iter().map(String::as_str).collect();
+    let Value::Array(features) = catalogue
+        .get_mut("features")
+        .ok_or("invalid connected catalogue")?
+        .take()
+    else {
+        return Err("invalid connected catalogue".into());
+    };
+    let mut rivers = Vec::new();
+    for f in features {
+        if let Ok(id) = identity(&f["properties"]) {
+            if selected.contains(id) && truth(&f["geometry"]) {
+                let id = id.to_owned();
+                rivers.push(ConnectedRiver::from_feature(f, id, bounds.as_deref_mut())?);
+            }
+        }
+    }
+    Ok(rivers)
+}
+
+pub(super) fn prepare_native(
+    data: &crate::pbf::Imported,
+    groups: Option<&crate::raw::SavedGroups>,
+    value: Value,
+    fallback: &mut CompactGeometry,
+    emit: &mut dyn FnMut(&Value) -> Result<(), String>,
+) -> Result<Value, String> {
+    let r: RetainedRequest = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let phase = crate::worker_protocol::FinalizationPhase::start("waterbody_catalogue");
+    let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
+    let mut rivers = Vec::new();
+    let mut bounds = Vec::new();
+    crate::raw::visit_publication(
+        data,
+        groups,
+        |id| selected.contains(id),
+        |_| true,
+        |mut f| {
+            if truth(&f["geometry"]) {
+                let id = identity(&f["properties"])?.to_owned();
+                fallback.insert(id.clone(), &f["geometry"].take())?;
+                rivers.push(ConnectedRiver::from_feature(f, id, Some(&mut bounds))?);
+            }
+            Ok(())
+        },
+    )?;
+    phase.complete();
+    drop(selected);
+    prepare_inputs(data, r, Some((fallback, rivers, bounds)), Some(emit))
+}
+
+type NativeRivers<'a> = (&'a CompactGeometry, Vec<ConnectedRiver>, Vec<[f64; 4]>);
+
+fn prepare_inputs(
+    data: &crate::pbf::Imported,
+    mut r: RetainedRequest,
+    native: Option<NativeRivers<'_>>,
+    emit: Option<&mut dyn FnMut(&Value) -> Result<(), String>>,
+) -> Result<Value, String> {
     if r.schema_version != 109 || r.mode != "prepare" {
         return Err("retained standing-water preparation requires schema 109".into());
     }
     let phase = r
         .diagnostics
         .then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_inputs"));
-    let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
-    let rivers = r.catalogue["features"]
-        .as_array()
-        .ok_or("invalid connected catalogue")?
-        .iter()
-        .filter(|f| {
-            identity(&f["properties"]).is_ok_and(|id| selected.contains(id))
-                && truth(&f["geometry"])
-        })
-        .collect::<Vec<_>>();
-    let mut river_ways = Vec::new();
-    let mut bounds = Vec::new();
-    for river in &rivers {
-        bounds.push(
-            serde_json::from_value::<[f64; 4]>(river["bbox"].clone()).map_err(|e| e.to_string())?,
-        );
-        if let Some(ids) = river["properties"]["osm_way_ids"].as_array() {
-            for id in ids {
-                river_ways.push(id.as_i64().ok_or("invalid connected river way ID")?);
-            }
+    let (compact, rivers, bounds) = match native {
+        Some((file, rivers, bounds)) => (Some(file), rivers, bounds),
+        None => {
+            let mut bounds = Vec::new();
+            let rivers = selected_rivers(r.catalogue.take(), &r.successful_ids, Some(&mut bounds))?;
+            (None, rivers, bounds)
         }
-    }
-    let mut nodes = Vec::new();
+    };
+    let river_ways = rivers
+        .iter()
+        .flat_map(|river| river.ways.iter().copied())
+        .collect();
+    let nodes = Vec::new();
     let mut ways = Vec::new();
     let mut relations = Vec::new();
     if !rivers.is_empty() {
-        let selection =
-            crate::regional_records::publication_selection(data, river_ways, bounds, Vec::new())?;
-        for id in selection.node_ids {
-            let n = &data.nodes[&id];
-            nodes.push(Node {
-                id,
-                lon: n.lon.is_finite().then_some(n.lon),
-                lat: n.lat.is_finite().then_some(n.lat),
-            });
-        }
+        let selection = crate::regional_records::waterbody_selection(data, river_ways, &bounds)?;
+        // River connectivity reads the original ways. Only polygon members
+        // and closed area candidates need geometry preparation records.
+        let members: HashSet<_> = selection
+            .relation_ids
+            .iter()
+            .flat_map(|id| &data.relations[id].members)
+            .filter(|m| m.kind == "way")
+            .filter_map(|m| m.r#ref)
+            .collect();
         for id in selection.way_ids {
             let w = &data.ways[&id];
+            if !members.contains(&id)
+                && (w.nodes.len() < 4
+                    || w.nodes.first() != w.nodes.last()
+                    || (crate::raw::tag(&w.tags, "natural") != "water"
+                        && crate::raw::tag(&w.tags, "landuse") != "reservoir"))
+            {
+                continue;
+            }
             ways.push(Way {
                 key: id,
                 id: w.id,
-                nodes: w.nodes.clone(),
-                tags: serde_json::to_value(&w.tags).map_err(|e| e.to_string())?,
+                nodes: Cow::Borrowed(&w.nodes),
+                tags: WayTags::Regional(&w.tags),
             });
         }
         for id in selection.relation_ids {
@@ -161,7 +384,7 @@ pub(super) fn prepare_retained(data: &crate::pbf::Imported, value: Value) -> Res
         nodes,
         ways,
         relations,
-        catalogue: r.catalogue,
+        catalogue: Value::Null,
         successful_ids: r.successful_ids,
         model: Value::Null,
         geometry: Value::Null,
@@ -171,7 +394,15 @@ pub(super) fn prepare_retained(data: &crate::pbf::Imported, value: Value) -> Res
     if let Some(phase) = phase {
         phase.complete();
     }
-    prepare(request, &ctx, r.diagnostics)
+    prepare(
+        request,
+        &ctx,
+        r.diagnostics,
+        Some(data),
+        rivers,
+        compact.map(|file| (file, bounds)),
+        emit,
+    )
 }
 fn truth(v: &Value) -> bool {
     match v {
@@ -183,7 +414,7 @@ fn truth(v: &Value) -> bool {
         Value::Number(v) => v.as_f64() != Some(0.),
     }
 }
-fn kind(tags: &Value) -> Option<&str> {
+fn kind(tags: &Value) -> Option<&'static str> {
     if tags["waterway"] == "riverbank"
         || tags["natural"] != "water" && tags["landuse"] != "reservoir"
     {
@@ -197,8 +428,8 @@ fn kind(tags: &Value) -> Option<&str> {
         "water"
     };
     ["lake", "pond", "reservoir", "basin", "water"]
-        .contains(&k)
-        .then_some(k)
+        .into_iter()
+        .find(|candidate| *candidate == k)
 }
 fn identity(props: &Value) -> Result<&str, String> {
     (if truth(&props["river_id"]) {
@@ -317,34 +548,105 @@ fn geo_length(g: &Geometry<'_>, geod: &Geod) -> Result<f64, String> {
     }
     Ok(length)
 }
+type PolygonData<'a> = (Geometry<'a>, Value, BTreeMap<String, Value>);
+
+// The native build visits polygons in source order but emits groups in ID
+// order. Keep only the file ranges between the two passes.
+enum PolygonPart<'a> {
+    Inline(Box<PolygonData<'a>>),
+    Stored {
+        offset: u64,
+        wkb_len: usize,
+        json_len: usize,
+    },
+}
+
+impl<'a> PolygonPart<'a> {
+    fn save(file: Option<&mut std::fs::File>, data: PolygonData<'a>) -> Result<Self, String> {
+        use std::io::{Seek, Write};
+        let Some(file) = file else {
+            return Ok(Self::Inline(Box::new(data)));
+        };
+        let (polygon, object, connections) = data;
+        let offset = file.stream_position().map_err(|e| e.to_string())?;
+        let wkb_len = polygon.write_wkb(file)?;
+        let metadata = serde_json::to_vec(&(object, connections)).map_err(|e| e.to_string())?;
+        file.write_all(&metadata).map_err(|e| e.to_string())?;
+        Ok(Self::Stored {
+            offset,
+            wkb_len,
+            json_len: metadata.len(),
+        })
+    }
+
+    fn load(
+        self,
+        file: Option<&mut std::fs::File>,
+        ctx: &'a Context,
+    ) -> Result<PolygonData<'a>, String> {
+        use std::io::{Read, Seek, SeekFrom};
+        match self {
+            Self::Inline(data) => Ok(*data),
+            Self::Stored {
+                offset,
+                wkb_len,
+                json_len,
+            } => {
+                let file = file.ok_or("missing waterbody polygon file")?;
+                let mut bytes = vec![
+                    0;
+                    wkb_len
+                        .checked_add(json_len)
+                        .ok_or("waterbody part size overflow")?
+                ];
+                file.seek(SeekFrom::Start(offset))
+                    .and_then(|_| file.read_exact(&mut bytes))
+                    .map_err(|e| format!("reading waterbody polygon: {e}"))?;
+                let (wkb, metadata) = bytes.split_at(wkb_len);
+                let (object, connections) =
+                    serde_json::from_slice(metadata).map_err(|e| e.to_string())?;
+                Ok((ctx.read(wkb)?, object, connections))
+            }
+        }
+    }
+}
+
 struct Group<'a> {
     qid: Option<String>,
     kind: String,
     name: Value,
-    polygons: Vec<Geometry<'a>>,
-    objects: Vec<Value>,
-    connections: BTreeMap<String, Value>,
+    parts: Vec<PolygonPart<'a>>,
 }
-fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, String> {
+fn prepare(
+    r: Request,
+    ctx: &Context,
+    diagnostics: bool,
+    source: Option<&crate::pbf::Imported>,
+    rivers: Vec<ConnectedRiver>,
+    compact: Option<(&CompactGeometry, Vec<[f64; 4]>)>,
+    emit: Option<&mut dyn FnMut(&Value) -> Result<(), String>>,
+) -> Result<Value, String> {
     let selected: HashSet<_> = r.successful_ids.iter().map(String::as_str).collect();
-    let rivers = r.catalogue["features"]
-        .as_array()
-        .ok_or("invalid connected catalogue")?
-        .iter()
-        .filter(|f| {
-            identity(&f["properties"]).is_ok_and(|id| selected.contains(id))
-                && truth(&f["geometry"])
-        })
-        .collect::<Vec<_>>();
     if rivers.is_empty() {
         return Ok(json!({"records":[],"findings":[],"fallback":{}}));
     }
     let phase = diagnostics
         .then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_geometry_index"));
-    let lines = rivers
-        .iter()
-        .map(|f| ctx.read_geojson(&f["geometry"]))
-        .collect::<Result<Vec<_>, _>>()?;
+    // GEOS indexes the envelope only. Native catalogue bounds are computed
+    // from the same segments stored in CompactGeometry, including flat bounds.
+    let lines = if let Some((_, bounds)) = &compact {
+        bounds
+            .iter()
+            .map(|&[x0, y0, x1, y1]| ctx.line(&[[x0, y0], [x1, y1]]))
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        rivers
+            .iter()
+            .map(|river| ctx.read_geojson(&river.geometry))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let compact = compact.map(|(file, _)| file);
+    let mut loaded = RiverLines::default();
     let index = ctx.spatial_index(&lines)?;
     let ways = r.ways.iter().map(|w| (w.key, w)).collect::<HashMap<_, _>>();
     if ways.len() != r.ways.len() {
@@ -375,11 +677,11 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
         }
     }
     for (position, way) in r.ways.iter().enumerate() {
-        if let Some(k) = kind(&way.tags).filter(|_| {
-            !members.contains(&way.id)
-                && way.nodes.len() >= 4
-                && way.nodes.first() == way.nodes.last()
-        }) {
+        if members.contains(&way.id) || way.nodes.len() < 4 || way.nodes.first() != way.nodes.last()
+        {
+            continue;
+        }
+        if let Some(k) = kind(way.tags.json()?.as_ref()) {
             candidates.push((false, position, HashSet::from([way.id]), k));
         }
     }
@@ -388,6 +690,10 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
     }
     let phase =
         diagnostics.then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_polygons"));
+    let mut archive = compact
+        .map(|_| tempfile::tempfile())
+        .transpose()
+        .map_err(|e| format!("creating waterbody polygon file: {e}"))?;
     let mut groups: BTreeMap<String, Group<'_>> = BTreeMap::new();
     let mut findings = Vec::new();
     for (relation, position, ids, k) in candidates {
@@ -398,15 +704,39 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
             .iter()
             .flat_map(|id| ways[id].nodes.iter().copied())
             .collect::<HashSet<_>>();
-        if node_ids.is_empty() || !node_ids.is_subset(&known) {
+        let mut local = HashMap::new();
+        let nodes = if let Some(data) = source {
+            if node_ids.is_empty() {
+                continue;
+            }
+            let mut missing = false;
+            for id in &node_ids {
+                let Some(n) = data.nodes.get(id) else {
+                    missing = true;
+                    break;
+                };
+                if n.lon.is_finite() && n.lat.is_finite() {
+                    local.insert(*id, [n.lon, n.lat]);
+                }
+            }
+            if missing {
+                continue;
+            }
+            &local
+        } else {
+            &nodes
+        };
+        if node_ids.is_empty() || (source.is_none() && !node_ids.is_subset(&known)) {
             continue;
         }
+        let way_tags;
         let (object_type, id, tags) = if relation {
             let obj = &r.relations[position];
             ("relation", obj.id, &obj.tags)
         } else {
             let obj = &r.ways[position];
-            ("way", obj.id, &obj.tags)
+            way_tags = obj.tags.json()?;
+            ("way", obj.id, way_tags.as_ref())
         };
         let note = |code: &str, detail: &str| json!({"code":code,"object_type":object_type,"osm_id":id,"name":tags["name"],"detail":detail});
         if node_ids.iter().any(|n| !nodes.contains_key(n)) {
@@ -441,7 +771,7 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
             continue;
         }
         let polygon = if relation {
-            relation_polygon(ctx, &nodes, &ways, &r.relations[position])
+            relation_polygon(ctx, nodes, &ways, &r.relations[position])
         } else {
             let way = &r.ways[position];
             let coords = way
@@ -473,25 +803,32 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
         }
         let mut connections = BTreeMap::new();
         for position in nearby {
-            let intersection = polygon.intersection(&lines[position])?;
+            let line = match compact {
+                Some(file) => loaded.get(ctx, file, position, &rivers[position].id)?,
+                None => &lines[position],
+            };
+            let intersection = polygon.intersection(line)?;
             if intersection.empty()? {
                 continue;
             }
-            let props = &rivers[position]["properties"];
-            let river_nodes = props["osm_way_ids"]
-                .as_array()
-                .unwrap_or(&vec![])
-                .iter()
-                .filter_map(Value::as_i64)
-                .filter_map(|w| ways.get(&w))
-                .flat_map(|w| w.nodes.iter().copied())
-                .collect::<HashSet<_>>();
-            if intersection.length()? <= 0. && node_ids.is_disjoint(&river_nodes) {
+            let river = &rivers[position];
+            if intersection.length()? <= 0.
+                && !river
+                    .ways
+                    .iter()
+                    .copied()
+                    .filter_map(|id| match source {
+                        Some(data) => data.ways.get(&id).map(|w| w.nodes.as_slice()),
+                        None => ways.get(&id).map(|w| w.nodes.as_ref()),
+                    })
+                    .flatten()
+                    .any(|id| node_ids.contains(id))
+            {
                 continue;
             }
-            let rid = identity(props)?;
-            let name = if truth(&props["name"]) {
-                props["name"].clone()
+            let rid = river.id.as_str();
+            let name = if truth(&river.name) {
+                river.name.clone()
             } else {
                 json!(rid)
             };
@@ -516,18 +853,31 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
             } else {
                 json!(format!("{k} ({object_type}/{id})"))
             },
-            polygons: vec![],
-            objects: vec![],
-            connections: BTreeMap::new(),
+            parts: Vec::new(),
         });
-        group.polygons.push(polygon);
-        group
-            .objects
-            .push(json!({"object_type":object_type,"osm_id":id,"tags":tags,"roles":["main"]}));
-        group.connections.extend(connections);
+        let object = json!({"object_type":object_type,"osm_id":id,"tags":tags,"roles":["main"]});
+        group.parts.push(PolygonPart::save(
+            archive.as_mut(),
+            (polygon, object, connections),
+        )?);
     }
     if let Some(phase) = phase {
         phase.complete();
+    }
+    drop(index);
+    drop(lines);
+    drop(loaded);
+    drop(ways);
+    drop(members);
+    drop(r.ways);
+    drop(r.relations);
+    drop(selected);
+    drop(r.successful_ids);
+    let mut fallback = serde_json::Map::new();
+    if compact.is_some() {
+        drop(rivers);
+    } else {
+        fallback.extend(rivers.into_iter().map(|river| (river.id, river.geometry)));
     }
     let phase = diagnostics
         .then(|| crate::worker_protocol::FinalizationPhase::start("waterbody_union_metrics"));
@@ -536,22 +886,31 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
         .ok_or("missing standing-water geodesic runtime")?
         .open()?;
     let mode = r.sum_mode.as_ref().ok_or("missing sum mode")?;
+    let mut emit = emit;
     let mut records = Vec::new();
     for (id, group) in groups {
-        let polygon = ctx.collection(7, &group.polygons)?.union()?;
-        let connections = group.connections.into_values().collect::<Vec<_>>();
+        let mut polygons = Vec::with_capacity(group.parts.len());
+        let mut objects = Vec::with_capacity(group.parts.len());
+        let mut links = BTreeMap::new();
+        for part in group.parts {
+            let (polygon, object, connections) = part.load(archive.as_mut(), ctx)?;
+            polygons.push(polygon);
+            objects.push(object);
+            links.extend(connections);
+        }
+        let polygon = ctx.collection(7, &polygons)?.union()?;
+        drop(polygons);
+        let connections = links.into_values().collect::<Vec<_>>();
         let bbox = polygon.bounds()?;
         let geometry = polygon.geojson()?;
-        let model = json!({"entity_kind":"waterbody","river_id":id,"wikidata_id":group.qid,"name":group.name,"waterbody_kind":group.kind,"area_m2":area(&polygon,&geod,mode)?,"perimeter_m":geo_length(&polygon.boundary()?,&geod)?,"connections":connections,"metadata":{"osm_objects":group.objects},"events":[],"branches":[],"passages":[],"source_branches":[]});
-        let mut relations = group
-            .objects
+        let model = json!({"entity_kind":"waterbody","river_id":id,"wikidata_id":group.qid,"name":group.name,"waterbody_kind":group.kind,"area_m2":area(&polygon,&geod,mode)?,"perimeter_m":geo_length(&polygon.boundary()?,&geod)?,"connections":connections,"metadata":{"osm_objects":objects},"events":[],"branches":[],"passages":[],"source_branches":[]});
+        let mut relations = objects
             .iter()
             .filter(|o| o["object_type"] == "relation")
             .map(|o| o["osm_id"].as_i64().unwrap())
             .collect::<Vec<_>>();
         relations.sort();
-        let mut ways = group
-            .objects
+        let mut ways = objects
             .iter()
             .filter(|o| o["object_type"] == "way")
             .map(|o| o["osm_id"].as_i64().unwrap())
@@ -560,25 +919,15 @@ fn prepare(mut r: Request, ctx: &Context, diagnostics: bool) -> Result<Value, St
         let props = json!({"entity_kind":"waterbody","feature_type":"waterbody","river_id":id,"wikidata_id":group.qid,"name":group.name,"diagram_available":true,"detail_available":true,"geometry_complete":true,"waterway_types":[group.kind],"osm_relation_ids":relations,"osm_way_ids":ways});
         let feature =
             json!({"type":"Feature","id":id,"bbox":bbox,"geometry":geometry,"properties":props});
-        records.push(json!({"model":model,"feature":feature,"geojson":{"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":[feature]}}));
+        let record = json!({"model":model,"feature":feature,"geojson":{"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":[feature]}});
+        if let Some(send) = emit.as_mut() {
+            send(&record)?;
+        } else {
+            records.push(record);
+        }
     }
     if let Some(phase) = phase {
         phase.complete();
-    }
-    // The geometric index and borrowed catalogue views are no longer needed.
-    // Move fallback geometries out of the input instead of duplicating every river.
-    drop(index);
-    drop(lines);
-    drop(rivers);
-    let mut fallback = serde_json::Map::new();
-    let Value::Array(features) = r.catalogue["features"].take() else {
-        return Err("invalid connected catalogue".into());
-    };
-    for mut f in features {
-        if identity(&f["properties"]).is_ok_and(|id| selected.contains(id)) && truth(&f["geometry"])
-        {
-            fallback.insert(identity(&f["properties"])?.to_owned(), f["geometry"].take());
-        }
     }
     let mut result = json!({"records":null,"findings":null,"fallback":null});
     result["records"] = Value::Array(records);
@@ -632,9 +981,7 @@ fn rank_shore_ports(
             .iter()
             .copied()
             .enumerate()
-            .min_by(|(_, a), (_, b)| {
-                a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1]))
-            })
+            .min_by(|(_, a), (_, b)| a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1])))
         else {
             continue;
         };
@@ -687,12 +1034,17 @@ fn rank_shore_ports(
     }
     Ok(())
 }
-fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
-    let polygon = ctx.read_geojson(&r.geometry)?;
+pub(super) fn publication_ports(
+    waterbody: Value,
+    geometry: Value,
+    rivers: impl Iterator<Item = Result<Value, String>>,
+    ctx: &Context,
+) -> Result<Value, String> {
+    let polygon = ctx.read_geojson(&geometry)?;
     let boundary = polygon.boundary()?;
     let center = polygon.centroid()?.coordinates()?[0];
     let mut ports = Vec::<Value>::new();
-    let objects = r.model["metadata"]["osm_objects"]
+    let objects = waterbody["metadata"]["osm_objects"]
         .as_array()
         .ok_or("missing waterbody objects")?
         .iter()
@@ -706,7 +1058,9 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
             ))
         })
         .collect::<Result<HashSet<_>, String>>()?;
-    for river in &r.rivers {
+    let mut unresolved = Vec::new();
+    for river in rivers {
+        let mut river = river?;
         let connection = &river["connection"];
         let model = &river["model"];
         for f in river["geojson"]["features"]
@@ -772,24 +1126,37 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
                 }
             }
         }
+        // A later connection can still supply a directed port for the same
+        // river. Preserve fallback order, retaining only main-stem geometry.
+        if !ports
+            .iter()
+            .any(|p| p["river_id"] == connection["river_id"])
+        {
+            let lines = river["geojson"]["features"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .filter(|f| f["properties"]["feature_type"] == "main_stem" && truth(&f["geometry"]))
+                .map(|f| f["geometry"].take())
+                .collect::<Vec<_>>();
+            let fallback = river
+                .get_mut("fallback")
+                .map(Value::take)
+                .unwrap_or_default();
+            unresolved.push((river["connection"].take(), lines, fallback));
+        }
     }
     rank_shore_ports(ctx, &polygon, &mut ports)?;
-    for river in &r.rivers {
-        let c = &river["connection"];
+    for (c, lines, fallback) in unresolved {
         if ports.iter().any(|p| p["river_id"] == c["river_id"]) {
             continue;
         }
         let mut geometries = Vec::new();
-        for f in river["geojson"]["features"]
-            .as_array()
-            .ok_or("invalid river features")?
-        {
-            if truth(&f["geometry"]) && f["properties"]["feature_type"] == "main_stem" {
-                geometries.push(ctx.read_geojson(&f["geometry"])?);
-            }
+        for line in lines {
+            geometries.push(ctx.read_geojson(&line)?);
         }
-        if truth(&river["fallback"]) {
-            geometries.push(ctx.read_geojson(&river["fallback"])?);
+        if truth(&fallback) {
+            geometries.push(ctx.read_geojson(&fallback)?);
         }
         let point = if geometries.is_empty() {
             boundary.interpolate(0.)?.coordinates()?[0]
@@ -826,30 +1193,21 @@ fn ports(r: Request, ctx: &Context) -> Result<Value, String> {
         )
     };
     Ok(
-        json!({"data":{"name":r.model["name"],"river_id":r.model["river_id"],"area_m2":r.model["area_m2"],"waterbody_kind":r.model["waterbody_kind"],"center":center,"ports":ports},"primary":primary,"reason":reason}),
+        json!({"data":{"name":waterbody["name"],"river_id":waterbody["river_id"],"area_m2":waterbody["area_m2"],"waterbody_kind":waterbody["waterbody_kind"],"center":center,"ports":ports},"primary":primary,"reason":reason}),
     )
 }
-pub(super) fn publication_ports(
-    model: Value,
-    geometry: Value,
-    rivers: Vec<Value>,
-    ctx: &Context,
-) -> Result<Value, String> {
-    let request = serde_json::from_value(json!({"schema_version":54,"mode":"ports",
-        "geos_library":"","geos_version":"","model":model,"geometry":geometry,"rivers":rivers}))
-    .map_err(|e| e.to_string())?;
-    ports(request, ctx)
-}
-
 pub fn run() -> Result<Value, String> {
-    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    let mut r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     if r.schema_version != 54 {
         return Err("invalid standing-water schema".into());
     }
     let ctx = Context::new(&r.geos_library, &r.geos_version)?;
     let result = match r.mode.as_str() {
-        "prepare" => prepare(r, &ctx, false)?,
-        "ports" => ports(r, &ctx)?,
+        "prepare" => {
+            let rivers = selected_rivers(r.catalogue.take(), &r.successful_ids, None)?;
+            prepare(r, &ctx, false, None, rivers, None, None)?
+        }
+        "ports" => publication_ports(r.model, r.geometry, r.rivers.into_iter().map(Ok), &ctx)?,
         "measure" => {
             let polygon = ctx.read_geojson(&r.geometry)?.union()?;
             let geod = r
@@ -866,6 +1224,44 @@ pub fn run() -> Result<Value, String> {
 #[cfg(test)]
 mod retained_tests {
     use super::*;
+
+    #[test]
+    fn scratch_geometry_random_access_and_wire_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = CompactGeometry::new(dir.path()).unwrap();
+        assert_eq!(store.entry_bytes(), 0);
+        let a = json!({"type":"LineString","coordinates":[[0.1234567890123456,2],[3,4]]});
+        let b = json!({"type":"MultiLineString","coordinates":[[[4,5],[6,7]]]});
+        let id = "Q\"ä";
+        store.insert(id.into(), &a).unwrap();
+        store.insert("W2".into(), &b).unwrap();
+        assert_eq!(store.get("W2").unwrap(), Some(b.clone()));
+        assert_eq!(store.get(id).unwrap(), Some(a.clone()));
+        assert_eq!(store.get("missing").unwrap(), None);
+        assert!(store.insert(id.into(), &b).is_err());
+        assert_eq!(store.get(id).unwrap(), Some(a.clone()));
+        let wire = json!({(id):a,"W2":b});
+        assert_eq!(
+            store.entry_bytes() + 2,
+            serde_json::to_vec(&wire).unwrap().len()
+        );
+        drop(store);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn scratch_geometry_rejects_truncated_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = CompactGeometry::new(dir.path()).unwrap();
+        store
+            .insert("W1".into(), &json!({"coordinates":[]}))
+            .unwrap();
+        store.file.get_mut().set_len(1).unwrap();
+        assert!(store
+            .get("W1")
+            .unwrap_err()
+            .contains("read river geometry W1"));
+    }
 
     fn source() -> crate::pbf::Imported {
         serde_json::from_value::<crate::dataset_input::Input>(json!({
@@ -902,6 +1298,38 @@ mod retained_tests {
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn standalone_selection_keeps_geometry_and_skips_invalid_way_ids() {
+        let geometry = json!({"type":"LineString","coordinates":[[0,0],[1,1]]});
+        let catalogue = json!({"features":[
+            {"properties":{"river_id":"W2"},"geometry":null},
+            {"properties":{"wikidata_id":"Q1","name":"Fluss","osm_way_ids":[7,true,9,7]},
+             "geometry":geometry},
+            {"properties":{"river_id":"W3"},"geometry":geometry}
+        ]});
+        let rivers = selected_rivers(catalogue, &["Q1".into(), "W2".into()], None).unwrap();
+        assert_eq!(rivers.len(), 1);
+        assert_eq!(rivers[0].id, "Q1");
+        assert_eq!(rivers[0].ways, [7, 9, 7]);
+        assert_eq!(rivers[0].name, "Fluss");
+        assert_eq!(rivers[0].geometry, geometry);
+    }
+
+    #[test]
+    fn retained_bounds_follow_selected_feature_order() {
+        let catalogue = json!({"features":[
+            {"properties":{"river_id":"W2"},"geometry":true,"bbox":[3,4,5,6]},
+            {"properties":{"river_id":"W3"},"geometry":true},
+            {"properties":{"wikidata_id":"Q1"},"geometry":true,"bbox":[0,1,1,2]}
+        ]});
+        let mut bounds = Vec::new();
+        let rivers =
+            selected_rivers(catalogue, &["Q1".into(), "W2".into()], Some(&mut bounds)).unwrap();
+        assert_eq!(rivers[0].id, "W2");
+        assert_eq!(rivers[1].id, "Q1");
+        assert_eq!(bounds, [[3., 4., 5., 6.], [0., 1., 1., 2.]]);
     }
 
     #[test]

@@ -1,7 +1,26 @@
 //! Framed sequential requests, retained JSON and native PBF dataset handles.
 #[path = "worker_batch.rs"]
 mod batch;
+#[path = "regional_archive.rs"]
+mod regional_archive;
 pub(crate) use batch::trace::feature_step;
+
+pub(crate) fn regional_checkpoint(event: &str, details: impl FnOnce() -> Value) {
+    if batch::trace::enabled() {
+        batch::trace::emit(event, None, details());
+    }
+}
+
+pub(crate) fn start_checkpoint(event: &str, river_id: &str) {
+    if batch::trace::enabled() {
+        batch::trace::emit(event, Some(river_id), json!({}));
+    }
+}
+pub(crate) fn graph_checkpoint(event: &str, state: &Value) {
+    if batch::trace::enabled() {
+        batch::trace::emit(event, state["river_id"].as_str(), json!({}));
+    }
+}
 #[path = "native_build.rs"]
 mod native_build;
 pub(crate) use native_build::memory::Phase as FinalizationPhase;
@@ -20,14 +39,49 @@ pub(crate) fn read_request<T: DeserializeOwned>() -> Result<T, serde_json::Error
         None => serde_json::from_reader(std::io::stdin().lock()),
     }
 }
-pub(crate) fn build_rivers() -> Result<Value, String> {
-    build_rivers_from_plan(read_request().map_err(|e| e.to_string())?)
+pub(crate) enum BuildOutput {
+    Json(Value),
+    File { file: std::fs::File, failed: bool },
+}
+
+impl BuildOutput {
+    pub(crate) fn print(self) -> Result<bool, String> {
+        use std::io::Write;
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        let failed = match self {
+            Self::Json(report) => {
+                if report.get("help").is_some() {
+                    return Ok(false);
+                }
+                serde_json::to_writer(&mut out, &report).map_err(|e| e.to_string())?;
+                report["summary"]["failed"].as_u64().unwrap_or(0) > 0
+            }
+            Self::File { mut file, failed } => {
+                std::io::copy(&mut file, &mut out).map_err(|e| e.to_string())?;
+                failed
+            }
+        };
+        out.write_all(b"\n")
+            .and_then(|_| out.flush())
+            .map_err(|e| e.to_string())?;
+        Ok(failed)
+    }
+}
+
+pub(crate) fn build_rivers() -> Result<BuildOutput, String> {
+    build_rivers_from_plan(read_request().map_err(|e| e.to_string())?, None)
 }
 pub(crate) fn validate_river_plan(plan: Value) -> Result<(), String> {
     native_build::validate(&serde_json::from_value(plan).map_err(|e| e.to_string())?)
 }
-pub(crate) fn build_rivers_from_plan(plan: Value) -> Result<Value, String> {
-    native_build::processes::run(plan)
+pub(crate) fn build_rivers_from_plan(
+    plan: Value,
+    cli: Option<bool>,
+) -> Result<BuildOutput, String> {
+    native_build::processes::run(plan, cli)
+}
+pub(crate) fn check_runtime(runtime: impl serde::Serialize) -> Result<(), String> {
+    native_build::processes::child_output("runtime-check", runtime, std::process::Stdio::null())
 }
 pub(crate) fn native_build_stage(stage: &str) -> Result<(), String> {
     native_build::processes::stage(stage, read_request().map_err(|e| e.to_string())?)
@@ -367,6 +421,8 @@ struct Store {
     model_pool: Option<batch::parallel::Pool>,
     values: BTreeMap<String, (Value, usize)>,
     datasets: BTreeMap<String, (std::sync::Arc<crate::pbf::Imported>, usize, u64)>,
+    batch_inputs: BTreeMap<String, Result<batch::InputFile, String>>,
+    archive: Option<regional_archive::Archive>,
     regional_indices: BTreeMap<String, crate::regional_subset::Index>,
     regional_bytes: usize,
     area_indices: BTreeMap<String, crate::areas::Index>,
@@ -438,10 +494,11 @@ impl Store {
         request: crate::areas::Request,
         bytes: usize,
     ) -> Result<Value, String> {
-        let (index, result) = crate::areas::Index::from_request(request, bytes)?;
-        self.area_indices.insert(key.clone(), index);
+        let index = crate::areas::Index::start(request, bytes)?;
+        let report = index.report(&key, schema)?;
+        self.area_indices.insert(key, index);
         self.area_bytes += bytes;
-        Ok(json!({"schema_version":schema,"key":key,"estimated_bytes":bytes,"result":result}))
+        Ok(report)
     }
     fn check_area_budget(&self, bytes: usize) -> Result<(), String> {
         let required = self
@@ -553,6 +610,8 @@ impl Store {
         command: String,
         filters: Vec<String>,
         options: PbfImportOptions,
+        mode: crate::pbf::ImportMode,
+        node_dir: Option<&Path>,
     ) -> Result<Value, String> {
         let PbfImportOptions {
             casefold: folds,
@@ -565,24 +624,37 @@ impl Store {
         {
             return Err("invalid dataset key or retained key type".into());
         }
-        let mut data =
-            crate::pbf::read_with_tag_order(paths, &command, &filters, true, preserve_tag_order)?;
+        let mut data = crate::pbf::read_with_tag_order(
+            paths,
+            &command,
+            &filters,
+            mode,
+            preserve_tag_order,
+            node_dir,
+        )?;
         let spaces: HashSet<char> = spaces.chars().collect();
         for w in data.ways.values_mut() {
-            w.name_key = crate::pbf::normalize(crate::raw::tag(&w.tags, "name"), &folds, &spaces);
+            w.name_key =
+                crate::pbf::normalize(crate::raw::tag(&w.tags, "name"), &folds, &spaces).into();
+        }
+        if node_dir.is_some() {
+            eprintln!(
+                "Rust: regional node table: {} records, {} bytes",
+                data.nodes.len(),
+                data.nodes.estimated_bytes()
+            );
         }
         self.retain_dataset(key, data)
     }
     fn estimated_dataset_bytes(data: &crate::pbf::Imported) -> usize {
         let mut bytes = data
             .nodes
-            .capacity()
-            .saturating_mul(64)
+            .estimated_bytes()
             .saturating_add(data.ways.capacity().saturating_mul(160))
             .saturating_add(data.relations.capacity().saturating_mul(128));
         let tags = |t: &crate::raw::Tags| -> usize {
             t.iter()
-                .map(|(k, v)| k.capacity().saturating_add(v.capacity()).saturating_add(96))
+                .map(|(k, v)| k.len().saturating_add(v.len()).saturating_add(96))
                 .fold(0usize, usize::saturating_add)
         };
         for t in data.node_tags.values() {
@@ -591,8 +663,8 @@ impl Store {
         for w in data.ways.values() {
             bytes = bytes
                 .saturating_add(tags(&w.tags))
-                .saturating_add(w.nodes.capacity().saturating_mul(8))
-                .saturating_add(w.name_key.capacity());
+                .saturating_add(w.nodes.len().saturating_mul(8))
+                .saturating_add(w.name_key.allocated_bytes());
         }
         for r in data.relations.values() {
             bytes = bytes
@@ -618,6 +690,8 @@ impl Store {
         Self {
             values: BTreeMap::new(),
             datasets: BTreeMap::new(),
+            batch_inputs: BTreeMap::new(),
+            archive: None,
             regional_indices: BTreeMap::new(),
             regional_bytes: 0,
             area_indices: BTreeMap::new(),
@@ -674,6 +748,7 @@ impl Store {
         key: String,
         library: String,
         version: String,
+        directory: Option<&Path>,
     ) -> Result<Value, String> {
         let (data, _, revision) = self.datasets.get(&key).ok_or("unknown retained dataset")?;
         if let Some(index) = self.regional_indices.get(&key) {
@@ -683,7 +758,7 @@ impl Store {
                 );
             }
         }
-        let index = crate::regional_subset::Index::new(data, &library, &version)?;
+        let index = crate::regional_subset::Index::new(data, &library, &version, directory)?;
         let old = self.regional_indices.get(&key).map_or(0, |i| i.bytes);
         let bytes = self
             .regional_bytes
@@ -748,8 +823,7 @@ impl Store {
         {
             return Err("invalid dataset key or retained key type".into());
         }
-        let selection = self.regional_select(&key, &river)?;
-        let data = selection.materialize(&self.datasets[&key].0);
+        let data = self.model_input(&key, &river)?;
         self.retain_dataset(target, data)
     }
     fn with_model(
@@ -946,6 +1020,8 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
     let mut store = Store {
         values: BTreeMap::new(),
         datasets: BTreeMap::new(),
+        batch_inputs: BTreeMap::new(),
+        archive: None,
         regional_indices: BTreeMap::new(),
         regional_bytes: 0,
         area_indices: BTreeMap::new(),
@@ -1256,6 +1332,8 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             whitespace,
                                             preserve_tag_order,
                                         },
+                                        crate::pbf::ImportMode::Full,
+                                        None,
                                     ),
                                     Operation::DatasetModelFeatures {
                                         key,
@@ -1267,7 +1345,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         &model_key,
                                         save_as,
                                         |data, state| {
-                                            crate::model_features::build(data, state, configuration)
+                                            crate::model_features::build(data, state, configuration,None)
                                         },
                                     ),
                                     Operation::DatasetModelFinalize {
@@ -1280,7 +1358,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         &model_key,
                                         save_as,
                                         |data, state| {
-                                            crate::model_complete::build(data, state, configuration)
+                                            crate::model_complete::build(data, state, configuration,None)
                                         },
                                     ),
                                     Operation::DatasetModelBranches {
@@ -1297,7 +1375,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                 data,
                                                 state,
                                                 configuration,
-                                                crate::model_branches::ModelInput::CallerSupplied,
+                                                crate::model_branches::ModelInput::CallerSupplied,None,
                                             )
                                         },
                                     ),
@@ -1315,7 +1393,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                 data,
                                                 state,
                                                 configuration,
-                                                crate::model_side_networks::ModelInput::CallerSupplied,
+                                                crate::model_side_networks::ModelInput::CallerSupplied,None,
                                             )
                                         },
                                     ),
@@ -1363,7 +1441,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                             .get(&key)
                                             .ok_or_else(|| "unknown retained dataset".to_string())
                                             .and_then(|(data, _, revision)| {
-                                                let mut state = crate::model_start::build(
+                                                let (mut state,_) = crate::model_start::build(
                                                     data,
                                                     configuration,
                                                     crate::model_start::ModelInput::CallerSupplied,
@@ -1488,7 +1566,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         key,
                                         geos_library,
                                         geos_version,
-                                    } => store.regional_index(key, geos_library, geos_version),
+                                    } => store.regional_index(key, geos_library, geos_version, None),
                                     Operation::DatasetRegionalSelect { key, river_id } => store
                                         .regional_select(&key, &river_id)
                                         .map(|selection| selection.value()),
@@ -1544,6 +1622,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         jobs,
                                         configuration,
                                         batch::Options {
+                                            native:false,
                                             include_graph,
                                             prepare_qa,
                                             prepare_publication,
@@ -1599,6 +1678,8 @@ mod model_update_tests {
         Store {
             values: BTreeMap::new(),
             datasets: BTreeMap::new(),
+            batch_inputs: BTreeMap::new(),
+            archive: None,
             regional_indices: BTreeMap::new(),
             regional_bytes: 0,
             area_indices: BTreeMap::new(),
@@ -1670,8 +1751,8 @@ mod model_update_tests {
     fn failed_stage_computation_preserves_source() {
         let mut s = store(10000);
         let data = crate::pbf::Imported {
-            nodes: HashMap::new(),
-            ways: HashMap::new(),
+            nodes: Default::default(),
+            ways: Default::default(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),
             tag_orders: None,

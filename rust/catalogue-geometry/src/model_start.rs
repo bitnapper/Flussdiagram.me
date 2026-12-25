@@ -23,19 +23,11 @@ fn integers(value: &Value) -> Result<Vec<i64>, String> {
         .map(|v| v.as_i64().ok_or_else(|| "invalid native ID".into()))
         .collect()
 }
-pub(crate) fn prove_terminal(
+pub(crate) fn terminal_proof(
     data: &pbf::Imported,
-    graph: &graph::GraphResponse,
-    main: &Value,
-    path: &[i64],
-) -> Result<(Value, Value), String> {
-    terminal_proof(data, graph, main, path, ModelInput::CallerSupplied)
-}
-
-fn terminal_proof(
-    data: &pbf::Imported,
-    graph: &graph::GraphResponse,
-    main: &Value,
+    edges: &[graph::Edge],
+    main_way_ids: &BTreeSet<i64>,
+    main: &main_path::GraphSelection,
     path: &[i64],
     input: ModelInput,
 ) -> Result<(Value, Value), String> {
@@ -45,40 +37,33 @@ fn terminal_proof(
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
     let endpoints = [first, last];
     let mut terminals = [BTreeSet::new(), BTreeSet::new()];
-    for edge in &graph.edges {
+    for edge in edges {
         for (ways, node) in terminals.iter_mut().zip(endpoints) {
             if edge.nodes.contains(&node) {
-                ways.extend(edge.way_ids.difference(&graph.main_way_ids).copied());
+                ways.extend(
+                    edge.way_ids
+                        .iter()
+                        .copied()
+                        .filter(|id| !main_way_ids.contains(id)),
+                );
             }
         }
     }
     // A shared parent relation must have a connecting Way at each end.
-    if matches!(input, ModelInput::BuildBatch) && terminals.iter().any(BTreeSet::is_empty) {
+    if !matches!(input, ModelInput::CallerSupplied) && terminals.iter().any(BTreeSet::is_empty) {
         return Ok((Value::Null, json!([])));
     }
-    let main_nodes = integers(&main["node_order"])?;
+    let main_nodes = main.node_order.clone();
     let mut seen = HashSet::new();
     let mut main_edges = Vec::new();
-    for (node, neighbors) in main_nodes.iter().zip(
-        main["adjacency"]
-            .as_array()
-            .ok_or("missing native adjacency")?,
-    ) {
-        for neighbor in neighbors.as_array().ok_or("invalid native adjacency")? {
-            let other = neighbor["node"].as_i64().ok_or("missing native neighbor")?;
+    for (node, neighbors) in main_nodes.iter().zip(&main.adjacency) {
+        for neighbor in neighbors {
+            let other = neighbor.node;
             if seen.insert([(*node).min(other), (*node).max(other)]) {
                 main_edges.push([*node, other]);
             }
         }
     }
-    let ways: Vec<_> = order
-        .ways
-        .iter()
-        .map(|id| {
-            let way = &data.ways[id];
-            json!({"id":way.id,"nodes":way.nodes,"tags":way.tags})
-        })
-        .collect();
     let mut memberships: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
     let mut relations = Vec::new();
     for id in &order.relations {
@@ -109,20 +94,37 @@ fn terminal_proof(
         for way in members.iter() {
             memberships.entry(way).or_default().push(*id);
         }
-        relations.push(json!({"id":id,"tags":relation.tags,
-            "main_way_ids":main_members.iter().collect::<Vec<_>>(),"member_way_ids":members.iter().collect::<Vec<_>>()}));
+        relations.push(crate::stem::Relation {
+            id: *id,
+            tags: relation.tags.clone(),
+            main_way_ids: main_members.iter().collect(),
+            member_way_ids: members.iter().collect(),
+        });
     }
-    let terminal = execute(
-        "--terminal-context",
-        json!({"schema_version":10,"path":path,
-        "main_nodes":main_nodes,"main_edges":main_edges,"main_way_ids":graph.main_way_ids,
-        "terminal_way_ids":terminals,"existing_nodes":order.nodes,"ways":ways,
-        "relations":relations,"memberships":memberships.into_iter().map(|(way_id,relation_ids)|
-            json!({"way_id":way_id,"relation_ids":relation_ids})).collect::<Vec<_>>()}),
+    let terminal = crate::stem::terminal_retained(
+        data,
+        crate::stem::TerminalRequest {
+            schema_version: 10,
+            path: path.to_vec(),
+            main_nodes,
+            main_edges,
+            main_way_ids: main_way_ids.iter().copied().collect(),
+            terminal_way_ids: terminals.map(|ids| ids.into_iter().collect()),
+            existing_nodes: Vec::new(),
+            ways: Vec::new(),
+            relations,
+            memberships: memberships
+                .into_iter()
+                .map(|(way_id, relation_ids)| crate::stem::Membership {
+                    way_id,
+                    relation_ids,
+                })
+                .collect(),
+        },
     )?;
     let mut context = terminal["context"].clone();
     let mut diagnostics = terminal["diagnostics"].clone();
-    let area = |node, mode| terminal_area(data, &graph.main_way_ids, node, mode);
+    let area = |node, mode| terminal_area(data, main_way_ids, node, mode);
     if terminal["has_candidates"] == true {
         for node in endpoints {
             if !area(node, "mouth")?["candidates"]
@@ -152,20 +154,25 @@ pub(crate) fn terminal_area(
 pub(crate) enum ModelInput {
     CallerSupplied,
     BuildBatch,
+    Native,
 }
 
 pub(super) fn build(
     data: &pbf::Imported,
     config: Configuration,
     input: ModelInput,
-) -> Result<Value, String> {
+) -> Result<(Value, Option<graph::GraphResponse>), String> {
     if config.schema_version != 75 {
         return Err("dataset model start requires schema_version 75".into());
     }
     let graph = graph::build(data, &config.river_id, Some(&config.geodesic_runtime))?;
-    let main = main_path::retained_graph(&graph, config.ordering, config.sum_mode)?;
-    let path = integers(&main["selection"]["path_node_ids"])?;
-    let (context, diagnostics) = terminal_proof(data, &graph, &main, &path, input)?;
+    crate::worker_protocol::start_checkpoint("graph_built", &config.river_id);
+    let main = main_path::from_graph(&graph, config.ordering, config.sum_mode)?;
+    crate::worker_protocol::start_checkpoint("main_selected", &config.river_id);
+    let path = main.path().to_vec();
+    let (context, diagnostics) =
+        terminal_proof(data, &graph.edges, &graph.main_way_ids, &main, &path, input)?;
+    let main = matches!(input, ModelInput::CallerSupplied).then_some(main);
     let area = |node, mode| terminal_area(data, &graph.main_way_ids, node, mode);
     let edge_lengths: HashMap<_, _> = graph
         .edges
@@ -184,6 +191,7 @@ pub(super) fn build(
                 .ok_or("missing native path edge")
         })
         .collect::<Result<_, _>>()?;
+    drop(edge_lengths);
     let positions = execute(
         "--stem-positions",
         json!({"schema_version":11,"path":path,
@@ -194,7 +202,7 @@ pub(super) fn build(
         .as_array()
         .ok_or("missing native distances")?;
     let empty = raw::Tags::new();
-    let events = execute(
+    let mut events = execute(
         "--path-events",
         json!({"schema_version":12,"feature_specs":config.feature_specs,
         "nodes":oriented.iter().zip(distances).map(|(node,distance)|json!({"id":node,"distance_m":distance,
@@ -208,12 +216,24 @@ pub(super) fn build(
     let mouth_candidates = mouth_areas["candidates"]
         .as_array()
         .ok_or("missing mouth candidates")?;
-    let mut state = json!({"schema_version":1,"river_id":config.river_id,"geodesic_runtime":config.geodesic_runtime,"graph":graph,
-        "terminal_context":context,"terminal_diagnostics":diagnostics,"positions":positions,
-        "events":events["events"],"source_waterbody":source_candidates.first(),
+    crate::worker_protocol::start_checkpoint("before_graph_state", &config.river_id);
+    let mut state = json!({"schema_version":1,"river_id":config.river_id,"geodesic_runtime":config.geodesic_runtime,"graph":null,
+        "terminal_context":null,"terminal_diagnostics":null,"positions":null,
+        "events":null,"source_waterbody":source_candidates.first(),
         "source_waterbody_candidates":source_candidates,"mouth_waterbody":mouth_candidates.first()});
-    if matches!(input, ModelInput::CallerSupplied) {
-        state["main"] = main;
+    state["terminal_context"] = context;
+    state["terminal_diagnostics"] = diagnostics;
+    state["positions"] = positions;
+    state["events"] = events["events"].take();
+    if let Some(main) = main {
+        state["main"] = serde_json::to_value(main).map_err(|e| e.to_string())?;
     }
-    Ok(state)
+    let native = if matches!(input, ModelInput::Native) {
+        state["graph"] = graph.model_metadata();
+        Some(graph)
+    } else {
+        state["graph"] = serde_json::to_value(graph).map_err(|e| e.to_string())?;
+        None
+    };
+    Ok((state, native))
 }

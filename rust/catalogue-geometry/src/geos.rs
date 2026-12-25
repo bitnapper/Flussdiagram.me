@@ -47,6 +47,8 @@ struct Api {
     reader_create: CreateReader,
     reader_destroy: Destroy,
     read: Read,
+    to_wkb: unsafe extern "C" fn(Handle, *const c_void, *mut usize) -> *mut u8,
+    free: Destroy,
     destroy: Destroy,
     clone: Unary,
     union: Unary,
@@ -141,6 +143,8 @@ impl Api {
             set_error: symbol!("GEOSContext_setErrorMessageHandler_r"),
             reader_create: symbol!("GEOSWKBReader_create_r"),
             reader_destroy: symbol!("GEOSWKBReader_destroy_r"),
+            to_wkb: symbol!("GEOSGeomToWKB_buf_r"),
+            free: symbol!("GEOSFree_r"),
             read: symbol!("GEOSWKBReader_read_r"),
             destroy: symbol!("GEOSGeom_destroy_r"),
             clone: symbol!("GEOSGeom_clone_r"),
@@ -316,7 +320,7 @@ impl Context {
             Ok(Geometry { context: self, ptr })
         }
     }
-    fn read(&self, bytes: &[u8]) -> Result<Geometry<'_>, String> {
+    pub(crate) fn read(&self, bytes: &[u8]) -> Result<Geometry<'_>, String> {
         // SAFETY: the reader/context and complete WKB buffer remain live.
         self.owned(
             unsafe { (self.api.read)(self.handle, self.reader, bytes.as_ptr(), bytes.len()) },
@@ -727,6 +731,22 @@ impl<'a> Geometry<'a> {
     pub fn length(&self) -> Result<f64, String> {
         self.number(self.context.api.length, "length")
     }
+    pub(crate) fn write_wkb(&self, out: &mut impl std::io::Write) -> Result<usize, String> {
+        let c = self.context;
+        let mut len = 0;
+        // SAFETY: GEOS returns an owned buffer of len bytes. Release it with
+        // the originating context even when writing the temporary file fails.
+        unsafe {
+            let ptr = (c.api.to_wkb)(c.handle, self.ptr, &mut len);
+            if ptr.is_null() {
+                return Err(c.error("WKB export"));
+            }
+            let result = out.write_all(std::slice::from_raw_parts(ptr, len));
+            (c.api.free)(c.handle, ptr.cast());
+            result.map_err(|e| e.to_string())?;
+        }
+        Ok(len)
+    }
     pub fn bounds(&self) -> Result<[f64; 4], String> {
         Ok([
             self.number(self.context.api.xmin, "xmin")?,
@@ -866,15 +886,19 @@ impl BoundsIndex {
         Ok(result)
     }
     fn envelope(&self, b: [f64; 4]) -> Result<Geometry<'_>, String> {
-        self.context.polygon(&[
-            [b[0], b[1]],
-            [b[2], b[1]],
-            [b[2], b[3]],
-            [b[0], b[3]],
-            [b[0], b[1]],
-        ])
+        // STRtree compares envelopes only. The diagonal has the same bounds
+        // as the rectangle, including zero-width and zero-height boxes.
+        self.context.line(&[[b[0], b[1]], [b[2], b[3]]])
     }
     pub(crate) fn query(&self, b: [f64; 4]) -> Result<Vec<i64>, String> {
+        Ok(self
+            .query_positions(b)?
+            .into_iter()
+            .map(|i| self.ids[i])
+            .collect())
+    }
+
+    pub(crate) fn query_positions(&self, b: [f64; 4]) -> Result<Vec<usize>, String> {
         let target = self.envelope(b)?;
         let mut out = Vec::<usize>::new();
         self.context.errors.borrow_mut().clear();
@@ -890,7 +914,7 @@ impl BoundsIndex {
         if !self.context.errors.borrow().is_empty() {
             return Err(self.context.error("spatial query"));
         }
-        Ok(out.into_iter().map(|i| self.ids[i]).collect())
+        Ok(out)
     }
 }
 

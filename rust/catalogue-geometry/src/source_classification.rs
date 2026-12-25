@@ -1,8 +1,8 @@
 //! Named source formations and source descriptions, preserving Python ordering.
+use crate::raw::Tags;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
-type Tags = HashMap<String, String>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Object {
@@ -76,8 +76,8 @@ fn fold(name: &str, table: &HashMap<char, String>) -> String {
     }
     result
 }
-fn nonempty(value: Option<&String>) -> Option<String> {
-    value.filter(|v| !v.is_empty()).cloned()
+fn nonempty(value: Option<&crate::raw::TagText>) -> Option<String> {
+    value.filter(|v| !v.is_empty()).map(ToString::to_string)
 }
 fn index(objects: Vec<Object>) -> Result<HashMap<i64, Tags>, String> {
     let mut index = HashMap::new();
@@ -95,12 +95,20 @@ fn side(value: Option<&str>) -> u8 {
         _ => 1,
     }
 }
-fn formation(r: FormationRequest) -> Result<Value, String> {
+fn formation(r: FormationRequest, data: Option<&crate::pbf::Imported>) -> Result<Value, String> {
     if r.schema_version != 20 {
         return Err("unsupported source formation schema_version".into());
     }
     let ways = index(r.ways)?;
     let relations = index(r.relations)?;
+    let way_tags = |id: &i64| match data {
+        Some(data) => data.ways.get(id).map(|w| w.tags.as_ref()),
+        None => ways.get(id),
+    };
+    let relation_tags = |id: &i64| match data {
+        Some(data) => data.relations.get(id).map(|r| &r.tags),
+        None => relations.get(id),
+    };
     let river_name = fold(&r.river_name, &r.casefold);
     let mut groups: Vec<Group> = Vec::new();
     let mut identities = HashMap::new();
@@ -113,7 +121,7 @@ fn formation(r: FormationRequest) -> Result<Value, String> {
         {
             continue;
         }
-        let tags = b.relation_id.and_then(|id| relations.get(&id));
+        let tags = b.relation_id.and_then(|id| relation_tags(&id));
         let ids: BTreeSet<_> = if b.way_ids.is_empty() {
             [b.way_id].into_iter().collect()
         } else {
@@ -121,7 +129,7 @@ fn formation(r: FormationRequest) -> Result<Value, String> {
         };
         let wikidata = nonempty(tags.and_then(|t| t.get("wikidata"))).or_else(|| {
             ids.iter()
-                .find_map(|id| nonempty(ways.get(id).and_then(|t| t.get("wikidata"))))
+                .find_map(|id| nonempty(way_tags(id).and_then(|t| t.get("wikidata"))))
         });
         let folded = b.label.as_deref().map(|s| fold(s, &r.casefold));
         // Option equality deliberately preserves Python's None == None contract.
@@ -151,7 +159,9 @@ fn formation(r: FormationRequest) -> Result<Value, String> {
                     way_ids: Vec::new(),
                     relation_id: b.relation_id,
                     wikidata_id: wikidata,
-                    destination: tags.and_then(|t| t.get("destination")).cloned(),
+                    destination: tags
+                        .and_then(|t| t.get("destination"))
+                        .map(ToString::to_string),
                     waterway_type: nonempty(tags.and_then(|t| t.get("waterway")))
                         .or(b.waterway_type),
                     side: b.side,
@@ -253,7 +263,7 @@ fn description(r: DescriptionRequest) -> Result<Value, String> {
             wikidata_id: area.wikidata_id,
         }
     } else {
-        let natural = r.node_tags.get("natural").map(String::as_str);
+        let natural = r.node_tags.get("natural").map(|v| v.as_str());
         let (kind, subtype) = if matches!(natural, Some("spring" | "hot_spring")) {
             (
                 "spring",
@@ -268,17 +278,26 @@ fn description(r: DescriptionRequest) -> Result<Value, String> {
             kind: kind.into(),
             object_type: "node".into(),
             osm_id: r.source_node_id,
-            name: r.node_tags.get("name").cloned(),
+            name: r.node_tags.get("name").map(ToString::to_string),
             subtype,
-            wikidata_id: r.node_tags.get("wikidata").cloned(),
+            wikidata_id: r.node_tags.get("wikidata").map(ToString::to_string),
         }
     };
     Ok(json!({"schema_version":1,"source":source}))
 }
+pub(crate) fn retained_formation(
+    data: &crate::pbf::Imported,
+    request: Value,
+) -> Result<Value, String> {
+    let r = serde_json::from_value(request)
+        .map_err(|e| format!("invalid source formation request: {e}"))?;
+    formation(r, Some(data))
+}
+
 pub fn run_formation() -> Result<Value, String> {
     let r = crate::worker_protocol::read_request()
         .map_err(|e| format!("invalid source formation request: {e}"))?;
-    formation(r)
+    formation(r, None)
 }
 pub fn run_description() -> Result<Value, String> {
     let r = crate::worker_protocol::read_request()
@@ -288,6 +307,71 @@ pub fn run_description() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_formation_matches_request_for_relation_and_way_metadata() {
+        let mut request = json!({
+            "schema_version":20, "source_node_id":1, "river_name":"Ziel",
+            "wikidata_id":"Q1", "casefold":{},
+            "ways":[{"id":10,"tags":{"wikidata":"Q10"}},{"id":11,"tags":{"wikidata":"Q11"}}],
+            "relations":[{"id":20,"tags":{"wikidata":"Q20","destination":"Ziel","waterway":"stream"}}],
+            "branches":[
+                {"way_id":10,"kind":"tributary","label":"A","junction_node_id":1,"way_ids":[],"relation_id":20},
+                {"way_id":11,"kind":"tributary","label":"B","junction_node_id":1,"way_ids":[11,99]}
+            ]
+        });
+        let input: FormationRequest = serde_json::from_value(request.clone()).unwrap();
+        let data = crate::pbf::Imported {
+            nodes: Default::default(),
+            node_tags: Default::default(),
+            tag_orders: None,
+            order: None,
+            ways: input
+                .ways
+                .into_iter()
+                .map(|w| {
+                    (
+                        w.id,
+                        crate::raw::RawWay {
+                            id: w.id,
+                            tags: w.tags.into(),
+                            nodes: Vec::new().into(),
+                            name_key: Default::default(),
+                        },
+                    )
+                })
+                .collect(),
+            relations: input
+                .relations
+                .into_iter()
+                .map(|r| {
+                    (
+                        r.id,
+                        crate::raw::Relation {
+                            id: r.id,
+                            tags: r.tags,
+                            members: Vec::new(),
+                        },
+                    )
+                })
+                .collect(),
+        };
+        for target in ["Q1", "Q11"] {
+            request["wikidata_id"] = json!(target);
+            let expected =
+                formation(serde_json::from_value(request.clone()).unwrap(), None).unwrap();
+            let mut retained = request.clone();
+            retained["ways"] = json!([]);
+            retained["relations"] = json!([]);
+            assert_eq!(retained_formation(&data, retained).unwrap(), expected);
+            if target == "Q1" {
+                assert_eq!(expected["source_branches"][0]["wikidata_id"], "Q20");
+                assert_eq!(expected["source_branches"][1]["wikidata_id"], "Q11");
+            } else {
+                assert_eq!(expected["rejected_reason"], "target_continuation");
+            }
+        }
+    }
+
     #[test]
     fn unicode_folding_expands_without_trimming() {
         let table = HashMap::from([('ß', "ss".into()), ('İ', "i\u{307}".into())]);

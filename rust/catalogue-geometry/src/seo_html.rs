@@ -5,49 +5,49 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 const LIMIT: u64 = 512 * 1024 * 1024;
 const INPUT_LIMIT: u64 = 16 * 1024 * 1024;
 const ORIGIN: &str = "https://flussdiagram.me/";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Template {
-    name: String,
-    path: PathBuf,
-    bytes: u64,
-    mtime_ns: i64,
-    sha256: String,
+pub(crate) struct Template {
+    pub(crate) name: String,
+    pub(crate) path: PathBuf,
+    pub(crate) bytes: u64,
+    pub(crate) mtime_ns: i64,
+    pub(crate) sha256: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Record {
-    river_id: String,
-    name: String,
-    waterbody: bool,
-    length: Option<String>,
-    length_km: Option<f64>,
-    area_m2: Option<f64>,
-    canonical: String,
-    app_url: String,
-    wikidata_url: Option<String>,
-    relative_url: String,
+pub(crate) struct Record {
+    pub(crate) river_id: String,
+    pub(crate) name: String,
+    pub(crate) waterbody: bool,
+    pub(crate) length: Option<String>,
+    pub(crate) length_km: Option<f64>,
+    pub(crate) area_m2: Option<f64>,
+    pub(crate) canonical: String,
+    pub(crate) app_url: String,
+    pub(crate) wikidata_url: Option<String>,
+    pub(crate) relative_url: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
-    schema_version: u32,
-    root: PathBuf,
-    staging_root: PathBuf,
-    input_limit_bytes: u64,
-    output_limit_bytes: u64,
-    site_url: String,
-    index_url: String,
-    stylesheet: String,
-    favicon: String,
-    css_version: String,
-    favicon_version: String,
-    templates: Vec<Template>,
-    records: Vec<Record>,
+pub(crate) struct Request {
+    pub(crate) schema_version: u32,
+    pub(crate) root: PathBuf,
+    pub(crate) staging_root: PathBuf,
+    pub(crate) input_limit_bytes: u64,
+    pub(crate) output_limit_bytes: u64,
+    pub(crate) site_url: String,
+    pub(crate) index_url: String,
+    pub(crate) stylesheet: String,
+    pub(crate) favicon: String,
+    pub(crate) css_version: String,
+    pub(crate) favicon_version: String,
+    pub(crate) templates: Vec<Template>,
+    pub(crate) records: Vec<Record>,
 }
 fn html(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -194,7 +194,7 @@ fn page(r: &Request, record: &Record) -> String {
         v16 = html(&record.name)
     )
 }
-fn index(r: &Request, links: &[String]) -> String {
+fn index(r: &Request, links: &str) -> String {
     format!(
         r###"<!doctype html>
 <html lang="de">
@@ -224,7 +224,7 @@ fn index(r: &Request, links: &[String]) -> String {
         v1 = r.favicon_version,
         v2 = r.css_version,
         v3 = html(&r.site_url),
-        v4 = links.join("\n")
+        v4 = links
     )
 }
 fn german_number(value: f64, decimals: usize) -> String {
@@ -342,25 +342,7 @@ fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {
     };
     i64::try_from(ns).map_err(|e| e.to_string())
 }
-fn write(
-    directory: &Path,
-    name: &str,
-    text: &str,
-    total: &mut u64,
-    limit: u64,
-) -> Result<Value, String> {
-    *total = total
-        .checked_add(text.len() as u64)
-        .ok_or("SEO HTML output overflow")?;
-    if *total > limit {
-        return Err("SEO HTML aggregate output limit".into());
-    }
-    std::fs::write(directory.join(name), text).map_err(|e| e.to_string())?;
-    Ok(
-        json!({"path":name,"bytes":text.len(),"sha256":format!("{:x}",Sha256::digest(text.as_bytes()))}),
-    )
-}
-fn build(r: Request) -> Result<Value, String> {
+fn build(r: Request, mut written: impl FnMut(&str, &str)) -> Result<(usize, usize), String> {
     if r.schema_version != 116
         || !r.root.is_absolute()
         || !r.staging_root.is_absolute()
@@ -389,8 +371,18 @@ fn build(r: Request) -> Result<Value, String> {
     }
     let owned = tempfile::tempdir_in(&stage).map_err(|e| e.to_string())?;
     std::fs::create_dir(owned.path().join("rivers")).map_err(|e| e.to_string())?;
-    let mut files = Vec::new();
-    let mut total = 0;
+    let mut total = 0u64;
+    let mut write = |name: &str, text: &str| -> Result<(), String> {
+        total = total
+            .checked_add(text.len() as u64)
+            .ok_or("SEO HTML output overflow")?;
+        if total > r.output_limit_bytes {
+            return Err("SEO HTML aggregate output limit".into());
+        }
+        std::fs::write(owned.path().join(name), text).map_err(|e| e.to_string())?;
+        written(name, text);
+        Ok(())
+    };
     let mut legal = String::new();
     for (name, input) in ["index.html", "impressum.html", "datenschutz.html"]
         .into_iter()
@@ -429,20 +421,14 @@ fn build(r: Request) -> Result<Value, String> {
         if name == "impressum.html" {
             legal.clone_from(&text);
         }
-        files.push(write(
-            owned.path(),
-            name,
-            &text,
-            &mut total,
-            r.output_limit_bytes,
-        )?);
+        write(name, &text)?;
     }
     let id =
         regex::Regex::new(r"^(?:Q[0-9A-Za-z_-]+|[RW][1-9][0-9]*)$").map_err(|e| e.to_string())?;
     let length_pattern =
         regex::Regex::new(r"^-?(?:[0-9]+\.[0-9]{2}|inf|nan)$").map_err(|e| e.to_string())?;
     let mut last = BTreeMap::new();
-    let mut links = Vec::new();
+    let mut links = String::new();
     for (position, record) in r.records.iter().enumerate() {
         if !id.is_match(&record.river_id)
             || record.relative_url != format!("rivers/{}.html", record.river_id)
@@ -469,46 +455,52 @@ fn build(r: Request) -> Result<Value, String> {
                 &record.river_id[1..]
             )
         };
-        links.push(format!(
+        use std::fmt::Write;
+        if position != 0 {
+            links.push('\n');
+        }
+        write!(
+            links,
             "      <li><a href=\"{}\">{}</a> <small>({})</small></li>",
             record.relative_url,
             html(&record.name),
             html(&display_id)
-        ));
+        )
+        .expect("writing to a String");
     }
     for (identity, position) in &last {
         let name = format!("rivers/{identity}.html");
-        files.push(write(
-            owned.path(),
-            &name,
-            &page(&r, &r.records[*position]),
-            &mut total,
-            r.output_limit_bytes,
-        )?);
+        write(&name, &page(&r, &r.records[*position]))?;
     }
-    files.push(write(
-        owned.path(),
-        "rivers.html",
-        &index(&r, &links),
-        &mut total,
-        r.output_limit_bytes,
-    )?);
-    files.push(write(
-        owned.path(),
+    write("rivers.html", &index(&r, &links))?;
+    drop(links);
+    write(
         "statistik.html",
         &statistics(&r, last.values().copied(), &legal),
-        &mut total,
-        r.output_limit_bytes,
-    )?);
-    files.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+    )?;
     std::fs::rename(owned.path(), stage.join("result")).map_err(|e| e.to_string())?;
-    Ok(json!({"schema_version":116,"records":r.records.len(),"pages":last.len(),"files":files}))
+    Ok((r.records.len(), last.len()))
 }
-pub(crate) fn publish(request: Value) -> Result<Value, String> {
-    build(serde_json::from_value(request).map_err(|e| e.to_string())?)
+
+// The native publisher inventories the finished site separately. Only
+// keep the paths needed to adopt the staged pages here.
+pub(crate) fn publish(request: Request) -> Result<Vec<String>, String> {
+    let mut paths = Vec::with_capacity(request.records.len() + 5);
+    build(request, |name, _| paths.push(name.to_owned()))?;
+    paths.sort_unstable();
+    Ok(paths)
 }
+
 pub fn run() -> Result<Value, String> {
-    build(crate::worker_protocol::read_request().map_err(|e| e.to_string())?)
+    let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    let mut files = Vec::new();
+    let (records, pages) = build(request, |name, text| {
+        files.push(json!({"path":name,"bytes":text.len(),"sha256":format!("{:x}",Sha256::digest(text.as_bytes()))}));
+    })?;
+    files.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+    let mut result = json!({"schema_version":116,"records":records,"pages":pages});
+    result["files"] = Value::Array(files);
+    Ok(result)
 }
 #[cfg(test)]
 mod tests {

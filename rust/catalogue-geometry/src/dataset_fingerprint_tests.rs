@@ -14,7 +14,7 @@ fn previous_native_river<'a>(
     // Selection order becomes the model's DatasetOrder. It can affect
     // traversal and serialization, so do not sort these IDs.
     for id in &selection.nodes {
-        let node = &data.nodes[id];
+        let node = &data.nodes.at(id);
         hash.add((
             "node",
             id,
@@ -44,8 +44,8 @@ fn previous_native_river<'a>(
 
 fn fixture(count: usize, tagged_every: usize) -> (pbf::Imported, Selection) {
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
-        ways: HashMap::new(),
+        nodes: Default::default(),
+        ways: Default::default(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
         tag_orders: Some(Default::default()),
@@ -78,8 +78,8 @@ fn fixture(count: usize, tagged_every: usize) -> (pbf::Imported, Selection) {
                 nodes: (id * 16..id * 16 + 32)
                     .map(|n| n % count as i64 + 1)
                     .collect(),
-                tags: raw_tags(),
-                name_key: format!("bach {id}"),
+                tags: raw_tags().into(),
+                name_key: format!("bach {id}").into(),
             },
         );
         if id % 3 == 0 {
@@ -95,7 +95,7 @@ fn fixture(count: usize, tagged_every: usize) -> (pbf::Imported, Selection) {
             id,
             crate::raw::Relation {
                 id,
-                tags: BTreeMap::from([
+                tags: crate::raw::Tags::from([
                     ("type".into(), "waterway".into()),
                     ("name".into(), "Öker".into()),
                 ]),
@@ -118,7 +118,7 @@ fn fixture(count: usize, tagged_every: usize) -> (pbf::Imported, Selection) {
 }
 
 fn raw_tags() -> crate::raw::Tags {
-    BTreeMap::from([
+    crate::raw::Tags::from([
         ("name".into(), "Wehr \"Öker\"\n\\東".into()),
         ("waterway".into(), "weir".into()),
     ])
@@ -200,7 +200,7 @@ fn absent_and_empty_tags_and_order_stay_distinct() {
     selected.ways.clear();
     selected.relations.clear();
     let original = native_river(&data, &selected, "QTEST", "context", link).unwrap();
-    data.node_tags.insert(1, BTreeMap::new());
+    data.node_tags.insert(1, crate::raw::Tags::new());
     let empty_tags = native_river(&data, &selected, "QTEST", "context", link).unwrap();
     assert_ne!(original, empty_tags);
     assert_eq!(
@@ -221,8 +221,8 @@ fn absent_and_empty_tags_and_order_stay_distinct() {
 #[test]
 fn native_fingerprint_keeps_the_independent_golden_digest() {
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
-        ways: HashMap::new(),
+        nodes: Default::default(),
+        ways: Default::default(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
         tag_orders: None,
@@ -240,16 +240,16 @@ fn native_fingerprint_keeps_the_independent_golden_digest() {
         17,
         crate::raw::RawWay {
             id: 17,
-            nodes: vec![-1],
-            tags: BTreeMap::new(),
-            name_key: String::new(),
+            nodes: vec![-1].into(),
+            tags: crate::raw::Tags::new().into(),
+            name_key: Default::default(),
         },
     );
     data.relations.insert(
         9,
         crate::raw::Relation {
             id: 9,
-            tags: BTreeMap::from([("type".into(), "waterway".into())]),
+            tags: crate::raw::Tags::from([("type".into(), "waterway".into())]),
             members: vec![crate::raw::Member {
                 kind: "way".into(),
                 r#ref: Some(17),
@@ -317,4 +317,54 @@ fn compare_native_fingerprints() {
             eprintln!("nodes={count} tagged_every={tagged_every} round={round} previous={old:.6}s fast={new:.6}s ratio={:.4}",new/old);
         }
     }
+}
+
+#[test]
+fn regional_partition_keeps_original_records_and_signatures() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut data, selection) = fixture(128, 7);
+    data.ways.get_mut(&1).unwrap().tags =
+        crate::raw::Tags::from([("bridge".into(), "yes".into())]).into();
+    data.relations.get_mut(&1).unwrap().members[1].role = Some("tributary".into());
+    let original = native_river(&data, &selection, "QTEST", "context", link).unwrap();
+    let way = serde_json::to_vec(&data.ways[&2]).unwrap();
+    let relation = serde_json::to_vec(&data.relations[&1]).unwrap();
+    let source = crate::regional_source::Source::partition(dir.path(), &mut data).unwrap();
+    assert_eq!(data.ways[&1].tags["bridge"], "yes");
+    assert_eq!(data.ways[&2].tags["waterway"], "weir");
+    assert!(!data.ways[&2].tags.contains_key("name"));
+    assert!(data.relations[&1].members[0].role.is_none());
+    assert_eq!(
+        data.relations[&1].members[1].role.as_deref(),
+        Some("tributary")
+    );
+    // Exercise the same private stream used across the process boundary.
+    let mut bytes = Vec::new();
+    source.ways.export(&mut bytes).unwrap();
+    source.relations.export(&mut bytes).unwrap();
+    let mut input = bytes.as_slice();
+    use crate::regional_source::{Records, Source};
+    let ways = Records::restore(dir.path(), &mut input).unwrap();
+    let mut truncated = &input[..input.len() - 1];
+    assert!(Records::restore(dir.path(), &mut truncated).is_err());
+    let relations = Records::restore(dir.path(), &mut input).unwrap();
+    assert!(input.is_empty());
+    assert!(!data.node_tags.is_empty());
+    let node_tags = serde_json::from_slice(&serde_json::to_vec(&data.node_tags).unwrap()).unwrap();
+    data.node_tags.clear();
+    let source = Source {
+        ways,
+        relations,
+        node_tags,
+    };
+    let mut buf = Vec::new();
+    assert!(!source.ways.read(1, &mut buf).unwrap());
+    assert!(source.relations.read(1, &mut buf).unwrap());
+    assert_eq!(buf, relation);
+    assert!(source.ways.read(2, &mut buf).unwrap());
+    assert_eq!(buf, way);
+    assert_eq!(
+        native_river_source(&data, &selection, "QTEST", "context", link, Some(&source)).unwrap(),
+        original
+    );
 }

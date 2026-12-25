@@ -194,11 +194,29 @@ begrenzten Batches; das ist keine Garantie für den gesamten Speicherverbrauch.
 
 Rust meldet Importbeginn und -abschluss mit Objektzahlen, ausgewählte Zielzahl,
 Index-/QA-Phasen, Gebietsdatenimport und Fortschritt nach dem ersten, jedem 25.
-und dem letzten Batch. Der regionale CLI reicht stderr während des Prozesses
-weiter; stdout bleibt der abschließende JSON-Bericht. `--quiet` unterdrückt die
+und dem letzten Batch. Die regionale CLI reicht stderr während des Prozesses
+weiter. Der direkte Rust-Aufruf mit `--native-build` schreibt standardmäßig den
+vollständigen JSON-Bericht auf stdout. Die Python-CLI fordert mit
+`--cli-report summary` eine kompakte Ausgabe mit den Abschlusszahlen und
+Problemmeldungen an. Bei `--stats` nutzt sie `--cli-report timings`, damit
+Python die langsamsten Flüsse wie bisher aus den Phasenzeiten ermitteln kann.
+Die Datei `build-report.json` bleibt in beiden Fällen vollständig. Für die
+neue Option müssen Python-CLI und Rust-Binary gemeinsam aktualisiert werden.
+
+Bei getrennter Finalisierung liest der Hauptprozess den Modellbericht
+flussweise. Er schreibt die vollständigen Zeilen in eine temporäre Datei
+und bei Bedarf parallel die gekürzten CLI-Zeilen in eine zweite Datei.
+Das gilt auch bei Wiederverwendung des gesamten Builds. Nach Prüfung des
+Zwischenstands ersetzt der fertige Bericht die bisherige Datei atomar.
+Der vollständige Bericht wird direkt aus der Datei ausgegeben. Die
+übrigen Berichtsfelder einschließlich der Dateilisten für Gewässer und
+Website liegen während des Zusammenführens weiterhin im Speicher. Für
+die temporären Dateien wird zusätzlicher Platz im Ausgabeverzeichnis
+benötigt.
+
+`--quiet` unterdrückt die
 laufenden Meldungen, zeigt bei fatalen Fehlern aber die letzten 200 stderr-Zeilen.
-Für diese Änderung muss das Rust-Binary neu gebaut und am konfigurierten
-`BUILD_RUST_COMMAND` aktualisiert werden; außerdem den Python-Aufrufer aktualisieren.
+Das neu gebaute Rust-Binary muss unter `BUILD_RUST_COMMAND` erreichbar sein.
 
 Der Regressionstest umfasst 100.002 automatisch ausgewählte Ziele sowie
 Duplikate und Ausschlüsse. Das ist kein vollständiger DACH-Build und keine
@@ -206,6 +224,251 @@ Duplikate und Ausschlüsse. Das ist kein vollständiger DACH-Build und keine
 `native selection exceeds 100000 rivers` bezeichnete eine feste Anzahlgrenze,
 keinen RAM-Peak oder OOM. Ein höheres `--native-cache-mib` beseitigt diese
 Anzahlgrenze in einem alten Binary nicht.
+
+## Dateibasierte Knotenkoordinaten (experimentell)
+
+Mit `FLUSSDIAGRAMME_MAPPED_NODES=1` schreiben Modellprozess,
+Finalisierung und Replay Koordinaten jeweils in eine temporäre Datei unterhalb des Build-Verzeichnisses.
+Ein normaler Testlauf mit eigener Ausgabe und lokalem Eingabeextrakt gelingt
+beispielsweise mit folgendem Aufruf.
+
+```sh
+FLUSSDIAGRAMME_MAPPED_NODES=1 make build \
+  ARGS="-v --jobs 1 --native-cache-mib 512 --output dist-mapped-test"
+```
+
+Bei mehreren PBF-Dateien führt der Import die Koordinaten jeder weiteren
+Quelle mit der bisherigen sortierten Datei zusammen. Für aufsteigende IDs
+je Quelle genügen je 256 KiB Lese- und Schreibpuffer und einzelne Knoten.
+Die ID-Bereiche verschiedener Quellen dürfen sich überlappen. Bei gleichen
+IDs bleibt die erste Position in der Eingabereihenfolge erhalten, die
+zuletzt gelesenen Koordinaten gewinnen. Die alte und die neue Tabelle
+benötigen während des Zusammenführens gleichzeitig temporären Plattenplatz.
+Für jede zusätzliche Quelle wird die bisherige Tabelle einmal durchlaufen.
+
+Fällt die ID innerhalb einer einzelnen Quelle ab, bleibt der bis dahin
+zusammengeführte Bestand als schreibgeschützte Datei erhalten. Der Import
+sammelt den Rest dieser Quelle in einer Hash-Tabelle im RAM und sortiert
+die Änderungen vor dem nächsten Dateiwechsel oder dem Abschluss. Bei stark
+unsortierten Eingaben kann dieser Rest entsprechend groß sein.
+
+Die binäre Suche greift auf schreibgeschützte, vom Betriebssystem eingeblendete
+Seiten zu. Pro Knoten werden 24 Bytes für ID und Koordinaten reserviert und
+im Speicherbudget berücksichtigt. Die tatsächliche Zahl residenter Seiten
+hängt vom Zugriffsmuster ab. Das Betriebssystem darf alle Seiten im RAM halten.
+Die Datei verschwindet mit der letzten Referenz auf den regionalen Datensatz.
+Es gibt keinen dauerhaften Cache zwischen Builds.
+
+Knotenreihenfolge, Tags, Ways, Relationen und räumliche Indizes bleiben im
+RAM. Die ausgewählten Flussdaten werden wie bisher separat materialisiert.
+Externe Worker-Anfragen verwenden weiter den bisherigen Import. Ohne die
+Umgebungsvariable bleibt die bisherige Hash-Tabelle aktiv.
+
+Die Finalisierung importiert die PBF bei fehlendem Cache-Treffer erneut.
+Für Gewässerflächen erzeugt sie Kataloggeometrien nur für erfolgreiche
+Flüsse. Für die Veröffentlichung prüft sie einen gesetzten Gebietsausschnitt
+direkt an den Liniensegmenten vor der JSON-Erzeugung. Danach wird der
+Regionaldatensatz vor der Erstellung der Kacheln und der Website freigegeben.
+
+## Regionale Vorbereitung in zwei Prozessen
+
+`FLUSSDIAGRAMME_REGION_PROCESS=1` verlagert bei aktiviertem Regionalarchiv
+und separater Finalisierung die regionale Vorbereitung in zwei Prozesse.
+Der Prozess `region-import` importiert die PBF-Dateien, wählt die Ziele
+aus, prüft die Struktur und partitioniert die Quelldaten. Er schreibt
+Koordinaten, Originaldatensätze, reduzierte Indexdaten und Prüfergebnisse
+in eine anonyme Datei. Erst nach erfolgreichem Prozessende liest
+`region` diese Datei, prüft die Objektzahlen und baut Index und Archiv
+auf. Die PBF-Dateien werden dafür kein zweites Mal gelesen. Die
+Übergabedatei wird nach dem Einlesen freigegeben. Während des Einlesens
+belegen sie und die wiederhergestellten temporären Dateien gleichzeitig
+Platz im temporären Verzeichnis. Die Lesezeit zählt zu `import_seconds`.
+Beide Prozesse enden vor der ersten Modellgruppe.
+
+```sh
+FLUSSDIAGRAMME_REGION_PROCESS=1 FLUSSDIAGRAMME_REGIONAL_ARCHIVE=1 \
+FLUSSDIAGRAMME_BATCH_PROCESS=1 FLUSSDIAGRAMME_MAPPED_NODES=1 \
+FLUSSDIAGRAMME_AREA_ARCHIVE=1 FLUSSDIAGRAMME_AREA_PROCESS=1 \
+  make build ARGS="-v --jobs 1 --native-cache-mib 3072 --output dist-region-process"
+```
+
+Der Prozess `region` schreibt die Auswahl pro Fluss, gemeinsame Datensätze,
+Koordinaten und ein Verzeichnis in eine temporäre Datei im Build-Verzeichnis.
+Während der Übergabe benötigen das ursprüngliche Archiv und seine Kopie
+gleichzeitig Plattenplatz. Der Koordinator bindet die Koordinaten und
+gemeinsamen Datensätze schreibgeschützt ein. Die Auswahl wird je Fluss
+gelesen. Unter anderem bleiben Knotentags, Tagreihenfolge, Verweise und
+Prüfergebnisse im RAM. Die Ausgabe der separaten Finalisierung verwendet
+weiterhin ihren eigenen Import bei fehlendem Cache-Treffer.
+
+## Kurzlebige Modellprozesse pro Flussgruppe
+
+`FLUSSDIAGRAMME_BATCH_PROCESS=1` startet im nativen Build für jede Gruppe
+mit offenen Modelljobs einen eigenen Prozess. Die Größe bestimmt
+`--native-model-batch-size`. Die Workerzahl gilt innerhalb der Gruppe.
+Der Koordinator schreibt die ausgewählten Teilnetze einzeln in temporäre
+Dateien im Build-Verzeichnis. Das Kind liest sie bei Bedarf, ohne die PBF
+erneut zu importieren. Sein Budget entspricht dem verbleibenden Anteil des
+konfigurierten Speicherbudgets. Nach der Modellberechnung übergibt es
+die Ergebnisse über eine temporäre Datei und beendet sich vor der
+Veröffentlichung. Der Koordinator prüft und speichert die Ergebnisse wie
+bisher. Reine Cache-Treffer benötigen keinen Gruppenprozess.
+
+Bei mehreren Workern übergibt der Koordinator auch die Knotenzahl jeder
+Datei. Vor dem Einlesen fasst der Gruppenprozess aufeinanderfolgende
+Aufträge zu einer Welle zusammen. Sie endet, sobald die angeforderte
+Workerzahl erreicht ist oder das nächste Teilnetz die Summe über 524.288
+Knoten heben würde. Ein einzelnes größeres Teilnetz läuft allein. Geteilte
+Knoten zählen je Teilnetz, da jedes Modell eine eigene Kopie lädt. Erst nach
+Abschluss einer Welle liest der Prozess die nächste ein. Die Ergebnisreihenfolge
+bleibt erhalten. Im Bericht zeigt `parallel.waves` die tatsächliche Zahl
+der Wellen.
+
+Der Richtwert stammt aus dem Bayern-Vollbuild mit Vierergruppen. Die
+Knotenzahl ist ein Näherungswert für den Speicherbedarf. Das konfigurierte
+Speicherbudget wird weiterhin je Welle geprüft. Eine feste RSS-Obergrenze
+ergibt sich daraus nicht. Ohne isolierten Gruppenprozess bleibt die
+bisherige Aufteilung nach Workerzahl bestehen.
+
+Der Modus ist experimentell. Er benötigt zusätzlichen Plattenplatz und
+Zeit für die Übergabe. Der Koordinator hält die regionale Auswahl während
+der Kindlaufzeit weiter vor. Die protokollierten Prozessspitzen sind keine
+Messung der gleichzeitigen RAM-Belegung. Ohne Schalter bleiben die Jobs im
+bisherigen Modellprozess.
+
+## Temporäres Archiv für regionale Teilnetze
+
+Mit `FLUSSDIAGRAMME_REGIONAL_ARCHIVE=1` trennt der isolierte Modellprozess
+die regionale Auswahl von der Modellberechnung. Der Modus lässt sich mit
+der dateibasierten Knotentabelle kombinieren.
+
+```sh
+FLUSSDIAGRAMME_MAPPED_NODES=1 FLUSSDIAGRAMME_REGIONAL_ARCHIVE=1 \
+  make build ARGS="-v --jobs 1 --native-cache-mib 3072 --output dist-archive-test"
+```
+
+Der Modellprozess schreibt die Zuordnung von Knoten zu Ways direkt in
+eine temporäre Datei. Ein erster Durchlauf bestimmt den Wertebereich der
+Knoten-IDs. Wenn die Differenz zur kleinsten ID und die Eingabeposition
+des Ways gemeinsam in 64 Bit passen, benötigt jedes Vorkommen schon beim
+Sortieren 8 Bytes. Andernfalls bleiben es 16 Bytes. Der Prozess sortiert
+im eingeblendeten Dateibereich nach Knoten-ID und Eingabeposition des Ways.
+An Verzweigungen bestimmen die ursprünglichen Way-IDs die Reihenfolge.
+Doppelte Zuordnungen werden übersprungen. Die binäre Suche liest den
+Abschnitt eines Knotens. Die Zuordnung von Ways zu Relationen bleibt im RAM.
+
+Beim Aufbau der räumlichen Indizes für Wasserflächen, Brücken,
+Wasserrelationen und Bauwerke bestimmt GEOS zunächst die räumliche
+Reihenfolge. Bei mehr als 1.000 Einträgen wird der jeweilige GEOS-Baum
+danach freigegeben. Der Prozess schreibt ID und Begrenzungsrahmen in
+dieser Reihenfolge in eine temporäre Datei. Ein Block enthält bis zu
+100 Einträge zu je 40 Bytes. Im RAM bleiben die hierarchisch gruppierten
+Blockgrenzen und bis zu 16 gelesene Blöcke je Datei. Die Suche prüft die
+Grenzen von außen nach innen. Sie berücksichtigt auch bloße Randkontakte
+und prüft jeden passenden Eintrag in der ursprünglichen Reihenfolge.
+Ein Objekt ist auch dann nur einmal gespeichert, wenn es über mehrere
+Gebiete reicht.
+
+Kleinere Indizes und der Betrieb ohne Regionalarchiv nutzen weiterhin
+GEOS direkt. Die Budgetschätzung reserviert wie bisher den Platz für den
+Aufbau mit GEOS. Die Aufteilung betrifft die räumliche Suche während
+der Flussauswahl. Der PBF-Import und die regionalen Quelldaten bleiben
+davon unabhängig.
+
+Anschließend berechnet der Modellprozess die Auswahl und Cache-Signatur
+jedes Ziels. Er schreibt jeden ausgewählten Way und jede ausgewählte Relation
+einmal in eine gemeinsame Datei. Für Ways und Relationen gibt es je eine
+temporäre Datei mit den Positionen der archivierten Datensätze. Beim
+Aufbau wird jeweils eine Liste der Quell-IDs sortiert und danach freigegeben.
+Die Einträge belegen 24 Bytes je Quell-ID auf dem Datenträger. Im RAM
+bleiben die erste ID jedes Blocks mit 128 Einträgen und pro Objekttyp
+höchstens 256 geladene Blöcke. Beim Ersetzen eines geänderten Blocks
+schreibt der Prozess diesen zurück. Nach der letzten Auswahl werden beide
+Dateien und die zugehörigen Caches freigegeben.
+Eine zweite Datei enthält pro Ziel die Knoten-IDs und die Verweise auf
+die gemeinsamen Datensätze in Auswahlreihenfolge. Nur die Verweise und
+Knoten-IDs wiederholen sich bei überlappenden Teilnetzen. Die Logmeldung
+`regional archive ready` summiert beide Dateien ohne den temporären
+Knoten-Weg-Index. Die Dateiseiten können während der Sortierung und beim
+Lesen resident sein. Auch für spätere Cache-Treffer fällt die Vorbereitung
+an. Die Zeit dafür erscheint im Log unter `regional archive prepared`.
+
+Vor dem Aufbau des Gebietsindex werden der räumliche Regionalindex und die
+vollständigen Way- und Relationstabellen freigegeben. Koordinaten, Knoten-Tags
+und die Reihenfolge der Tags bleiben verfügbar. Der Koordinator liest nur
+die Teilnetze der aktuellen Jobs. Nach der Modellphase wird die Archivdatei
+geschlossen und entfernt. Weder der anfängliche Import noch die getrennte
+Finalisierung sind damit speicherbegrenzt. Der Modus ist experimentell und
+bleibt bei direkten Builds ohne separaten Finalisierungsprozess inaktiv.
+
+## Temporäres Flächenarchiv
+
+Mit `FLUSSDIAGRAMME_AREA_ARCHIVE=1` schreibt der Gebietsindex jedes
+fertige Polygon als binäre GEOS-Geometrie (WKB) in eine temporäre Datei
+im System-Tempverzeichnis. Der räumliche Index hält die Begrenzungsrechtecke
+und Metadaten. Für die exakte Prüfung werden nur Kandidaten geladen.
+Pro Abfragegruppe wird jede Geometrie höchstens einmal dekodiert. Nach
+der Gruppe wird der Cache freigegeben, beim Schließen des Index die Datei.
+Die Flussanreicherung bündelt bis zu 1024 Abfragen desselben Flusses.
+
+Der Schalter ist unabhängig vom Regionalarchiv. Der Import und der Aufbau
+aller Grenzpolygone bleiben erforderlich. Die Budgetprüfung verwendet
+weiterhin die konservative Schätzung für den vollständigen Index.
+Bei aktiviertem Flächenarchiv schreibt der PBF-Import die Grenzknoten
+direkt ins temporäre Verzeichnis (24 Bytes je Knoten). Der Index liest
+die Koordinaten aus derselben schreibgeschützten Datei. Nach dem Aufbau
+der Polygone wird die Zuordnung freigegeben. Die Logmeldung
+`mapped boundary nodes` zeigt die Dateigröße. Für die Budgetprüfung zählt
+die gesamte eingeblendete Datei. Ihre Seiten können im RAM liegen.
+
+Für Grenzknoten gilt dieselbe dateibasierte Zusammenführung wie für
+Flussknoten. Die Quellsignatur berücksichtigt die Eingabereihenfolge.
+Ohne Flächenarchiv werden die Grenzknoten nach der Signaturberechnung
+im RAM sortiert. Auch Wege und Relationen bleiben dann bis zum Abschluss
+des Polygonaufbaus im RAM.
+
+Bei aktiviertem Flächenarchiv schreibt der Import Grenzwege und Relationen
+laufend in eine weitere temporäre Datei. Im RAM bleiben die Reihenfolge
+und je Objekttyp ein Verzeichnis der Dateipositionen. Bei mehrfachen IDs
+zeigt der Eintrag auf den aktuellen Datensatz. Frühere Versionen belegen
+bis zum Schließen der Datei weiterhin Platz. Die Logmeldung
+`boundary archive` nennt die Zahl eindeutiger Wege und Relationen sowie
+die Dateigröße einschließlich ersetzter Datensätze.
+
+Signatur und Budgetprüfung lesen die Einträge nacheinander. Beim Aufbau
+eines Polygons werden die aktuelle Relation und ihre Mitgliedswege geladen.
+Einzelne große Relationen können entsprechend viel Arbeitsspeicher benötigen.
+Gemeinsame Wege werden für die nächste Relation erneut gelesen. Nach der
+Polygonbildung werden die Quelldateien und ihre Verzeichnisse freigegeben.
+Das getrennte WKB-Archiv bleibt für die Flussabfragen verfügbar.
+
+## Flächenaufbereitung in einem separaten Prozess
+
+Bei aktivierter Flächenanreicherung und `FLUSSDIAGRAMME_AREA_ARCHIVE=1`
+schaltet `FLUSSDIAGRAMME_AREA_PROCESS=1` einen separaten Vorlauf ein.
+
+```sh
+FLUSSDIAGRAMME_AREA_ARCHIVE=1 FLUSSDIAGRAMME_AREA_PROCESS=1 \
+FLUSSDIAGRAMME_MAPPED_NODES=1 FLUSSDIAGRAMME_REGIONAL_ARCHIVE=1 \
+  make build ARGS="-v --jobs 1 --native-cache-mib 3072 --output dist-area-process"
+```
+
+Der Vorlauf importiert Grenzen, berechnet die Quellsignatur und erzeugt
+die Polygone. Er übergibt WKB-Daten, Dateipositionen, Begrenzungsrechtecke,
+Metadaten und die bisherige Indexschätzung über eine temporäre Datei im
+Build-Verzeichnis. Während der Übergabe liegen kurzzeitig zwei Kopien
+der WKB-Daten auf dem Datenträger. Der Modellprozess wartet auf das
+Ende des Vorlaufs, bevor er den regionalen PBF-Import startet. Er baut
+den Suchindex erst bei der ersten Abfrage auf und lädt dann wie beim
+Flächenarchiv nur passende Polygone. Die Datei wird nach der Nutzung
+geschlossen und bei Abbruch mit dem Prozess freigegeben.
+
+Die Meldung `area preparation completed` enthält die Speicherspitze des
+Vorlaufs. Seine Dauer zählt zu `area_source_seconds`. Der spätere Aufbau
+des Suchindex zählt zu `area_geos_seconds`. Die automatische Zielauswahl
+folgt erst nach dem Vorlauf. Daher können auch leere Auswahlen oder
+einzelne Cache-Treffer die Polygonbildung verursachen. Die Wiederverwendung
+eines vollständig geprüften Builds überspringt weiterhin den Modellprozess.
 
 ## Speicherreservierung des Gebietsindex
 
@@ -348,7 +611,7 @@ für erfolgreiche/fehlgeschlagene Flüsse werden fortgeschrieben; die bisherigen
 zwei vollständigen Durchläufe über alle bisherigen Ergebnisse je Fluss entfallen.
 
 Für eine Diagnose zunächst nach Aktualisierung und Neubau des konfigurierten
-Rust-Binary `make incremental ARGS="--native-cache-mib auto --jobs auto"`
+Rust-Binary `make incremental ARGS="-v --native-cache-mib auto --jobs auto"`
 starten und die ersten drei bis fünf Fortschritts- und Timing-Meldungen
 einschließlich Prozessspeicherwerten prüfen. Ein neues Binary kann bestehende
 Cachekennungen ungültig machen. Es ist dafür kein mehrstündiger Vollaufbau nötig.
@@ -388,9 +651,27 @@ Mit `FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=1` erzeugt der native Prozess zusätzlic
 Diagnose aus. Der regionale CLI leitet die Zeilen wie andere Fortschrittsmeldungen
 weiter; `--quiet` unterdrückt auch diese Meldungen.
 
+Für das Regionalarchiv begrenzt `FLUSSDIAGRAMME_TRACE_ARCHIVE_TARGETS=2000`
+die Detailmessung auf die ersten 2.000 Ziele. Sie setzt zusätzlich
+`FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=1` voraus. Ohne positive Anzahl bleiben
+die Detailmesspunkte aus. `details.position` zählt ab eins.
+`regional_selection_begin` und `regional_selection_ready` grenzen die
+Auswahl ein, danach folgen `regional_signature_ready` und
+`regional_records_written`. Bei einem Auswahlfehler endet die Folge mit
+`regional_selection_failed`. Der Schreibmesspunkt erfasst auch das
+Aktualisieren des Verzeichnisses. Die Auswahl ist zu diesem Zeitpunkt
+noch nicht vollständig freigegeben. Unter macOS ergänzt
+`FLUSSDIAGRAMME_TRACE_HEAP=1` die Heap-Werte in Bytes.
+
 Die Ereignisse nennen Batch-Ziele, Fluss-ID, Thread, Zeit seit dem ersten
-Trace-Ereignis und Prozesswerte in **KiB** (`rss_kib`, `peak_rss_kib`,
-`swap_kib`). Ohne Linux-Prozesswerte bleibt `process` leer. Alle Speicherwerte
+Trace-Ereignis und Prozesswerte in **KiB**. Linux und macOS liefern
+`rss_kib` und `peak_rss_kib`, Linux zusätzlich `swap_kib`. Unter macOS
+liefert Mach die Werte über `MACH_TASK_BASIC_INFO`. Ohne Messwerte bleibt
+`process` leer. Die Ereignisse `before_pbf_import` und `after_pbf_import`
+grenzen den ersten Import ein. Der Spitzenwert gilt seit Prozessstart.
+Der RSS-Rückgang nach einer Freigabe zeigt nur die Änderung des residenten
+Speichers. Der Allocator kann freigegebene Seiten zur Wiederverwendung behalten.
+Alle Speicherwerte
 gehören zum **gesamten Rust-Prozess**, nicht zum genannten Modellthread;
 parallele Ereignisse dürfen nicht als getrennte Speicherverbräuche addiert
 oder einzelne Phasendifferenzen als sicherer Verbrauch dieses Flusses
@@ -418,7 +699,7 @@ Beispiel nach Neubau des konfigurierten Release-Binary:
 
 ```sh
 FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY=1 make incremental \
-  ARGS="--native-cache-mib auto --jobs auto" 2>&1 | tee build-memory-trace.log
+  ARGS="-v --native-cache-mib auto --jobs auto" 2>&1 | tee build-memory-trace.log
 ```
 
 Beim deutlichen Speicher-/Swap-Anstieg abbrechen und das Log auswerten.
@@ -466,3 +747,130 @@ Zunächst die gewöhnlichen Speicher-/Timing-Zeilen um die zuvor auffälligen
 Ziele 1900–2500 prüfen. Bei erneut stark wachsendem Swap abbrechen.
 Ein vollständiger DACH-Lauf auf 30 GiB RAM ist weiterhin nicht abgenommen.
 
+
+## Prozesswechsel beim Katalogbau
+
+Wenn die Finalisierung die regionalen Quelldaten benötigt, übernimmt ein
+eigener Prozess den PBF-Import, die aktivierte Gewässerveröffentlichung
+und bei aktivierter Site-Veröffentlichung den Aufbau von Manifest und
+Katalog. Das gilt auch für den diagnostischen Lauf mit `--finalize-from`.
+Ein vollständiger Cache-Treffer überspringt diesen Import weiterhin.
+
+Nach `isolated catalogue process exited` liest der wartende Prozess bei
+einer neu zu erstellenden Site die vorbereiteten Dateien aus dem privaten
+Build-Verzeichnis. Vorher prüft er die Signatur der Veröffentlichungsdaten
+erneut. Die Phase `site_reload` misst das Einlesen. Erst danach folgen
+Kacheln, Website und Installation. Die Ausgabesperre bleibt dabei erhalten.
+Die temporären Übergabedateien werden mit dem Build-Verzeichnis entfernt.
+
+Die Werte für `peak_rss` gelten jeweils für einen Prozess. Für das Maximum
+des gesamten Builds müssen auch die gleichzeitig laufenden Prozesse,
+insbesondere osmium während des Imports, erfasst werden.
+
+## Optionaler Zwischenspeicher beim PBF-Import
+
+Mit `FLUSSDIAGRAMME_MAPPED_NODES=1` und `FLUSSDIAGRAMME_STAGE_PBF=1`
+schreibt osmium die gefilterten Daten pro Eingabe in eine temporäre Datei
+im Arbeitsverzeichnis des Imports. Rust liest die Datei erst nach einem
+erfolgreichen Prozessende. Beim Schließen wird die Datei entfernt.
+Bei mehreren Eingaben bleiben die schon importierten Daten für die
+Zusammenführung erhalten. Der zusätzliche Platzbedarf entspricht höchstens
+einer gefilterten PBF-Datei pro gleichzeitig laufendem Import.
+
+Standardmäßig liest Rust direkt aus der Pipe. Im Bayern-Vergleich senkte
+die temporäre Datei zwar die gleichzeitige Belegung durch Rust, aber nicht
+die gemessene Spitze des gesamten Prozessbaums.
+
+## Nativer PBF-Filter für Snapshots
+
+`FLUSSDIAGRAMME_NATIVE_PBF=1` aktiviert die Rust-Auswahl für gewöhnliche
+PBF-Snapshots. Der Standard bleibt `osmium tags-filter`. Die native Auswahl
+hat Vorrang vor `FLUSSDIAGRAMME_STAGE_PBF`. Andere Verwendungen von osmium,
+etwa zum Lesen von Quelldaten für die Website, bleiben bestehen.
+
+Unterstützt werden explizite Objekttypen n, w und r, auch kombiniert,
+mit einem Schlüssel und optional einer Liste exakter Werte. Beispiele
+sind `w/waterway`, `n/natural=spring` und `wr/boundary=administrative,national_park,protected_area`.
+Schlüssel und Werte dürfen ASCII-Buchstaben, Ziffern, Unterstrich,
+Doppelpunkt und Bindestrich enthalten. Für andere Ausdrücke, Dateien
+ohne die Endung `.pbf` und `.osh.pbf` bleibt die gesamte Auswahl bei osmium.
+Der native Pfad ist für Snapshots mit einer Version je Objekt ausgelegt.
+
+Der erste Durchlauf vermerkt pro Wegblock die Dateiposition und die
+kleinste und größte Weg-ID. Er sammelt die Knoten-IDs direkt passender
+Wege sowie die Mitglieds-IDs der Relationen. Nach der rekursiven Auswahl
+der Relationen werden die Mitgliedslisten freigegeben. Für zusätzlich
+benötigte Wege liest Rust nur die Blöcke erneut, deren ID-Bereich noch
+gesuchte Wege enthalten kann. Die Bereiche dürfen sich überschneiden.
+Der Index gilt nur für die gerade geöffnete Datei. Der abschließende
+Durchlauf übernimmt die ausgewählten Objekte und zusätzlich direkt
+passende Knoten in Eingabereihenfolge. Jede Eingabedatei hat eine eigene
+Auswahl. Die Daten früherer Eingaben bleiben zum Zusammenführen erhalten.
+
+Im letzten Durchlauf prüft Rust die Knoten-IDs und die Tag-Verweise
+direkt im entpackten PBF-Block. Nur ausgewählte Knoten erhalten eigene
+Objekte mit Koordinaten und Tag-Listen. Bei dicht kodierten Knoten werden
+die Differenzen übersprungener Knoten in die nächste übernommene Position
+eingerechnet. Das Entpacken des Blocks und das Lesen der Differenzen bleiben
+erforderlich. Die Auswahl verändert die Reihenfolge der Knoten nicht.
+
+## Regionaldaten im selben Build weiterreichen
+
+Mit `FLUSSDIAGRAMME_FINALIZATION_ARCHIVE=1` schreibt der regionale Import
+vor der Auswahl der Modellobjekte ein temporäres Archiv neben das
+Ausgabeverzeichnis. Die Koordinaten werden in diesem Modus dateigestützt
+gehalten. Beim Erzeugen der Flussgruppen schreibt der Prozess jede Gruppe
+direkt ins Archiv, bevor der regionale Auswahlfilter angewandt wird.
+Das Archiv enthält die Flussgruppen in Katalogreihenfolge,
+die Wege dieser Gruppen sowie mögliche Gewässerpolygone mit ihren
+Mitgliedswegen. Für die Polygone und ihre Mitglieder bleiben die Tags
+und ihre ursprüngliche Reihenfolge erhalten. Knoten-Tags und die
+Knotenreihenfolge entfallen. Das separat schaltbare
+`FLUSSDIAGRAMME_REGIONAL_ARCHIVE` für Modellteilmengen kann parallel aktiv
+sein. Der native PBF-Filter ist für diese Übergabe optional.
+
+Der Supervisor hält das private Verzeichnis über den Prozesswechsel
+hinweg. Die Finalisierung prüft weiterhin die Eingabesignatur und die
+Flussdateien. Der Katalogprozess prüft die Archiv-Prüfsumme, lädt die
+Daten unter dem bestehenden Speicherlimit und vergleicht die im Archiv
+gespeicherten ursprünglichen Importzahlen mit dem Build-Bericht.
+Eine beschädigte Übergabe bricht die Finalisierung ab. Beim Einlesen
+entsteht vorübergehend eine weitere Koordinatendatei. Der Katalogprozess
+liest die gespeicherten Gruppen für die Veröffentlichung und die
+Gewässerauswahl jeweils einzeln. Beide Durchläufe verwenden dieselben
+Koordinaten und Weggeometrien.
+
+Das Archiv wird bei regulärem Abschluss oder einem zurückgemeldeten
+Fehler entfernt. Nach einem harten Abbruch des Supervisors kann ein
+Verzeichnis mit dem Präfix `.regional-snapshot-` zurückbleiben. Es wird
+nicht für spätere Builds verwendet. Ein eigenständiges `--finalize-from`
+importiert die PBF weiterhin selbst. Die separate Grenzaufbereitung bleibt
+unverändert. Bei einem vollständigen Cache-Treffer der Finalisierung wird
+das Archiv nicht eingelesen.
+
+## Gemeinsame Vorfilterung für Grenzen und Gewässer
+
+Bei aktivierter Flächenanreicherung kann der Grenzprozess die Quelldaten
+für beide Importe gemeinsam vorfiltern. Dafür gelten diese Einstellungen.
+
+```sh
+export FLUSSDIAGRAMME_NATIVE_PBF=1
+export FLUSSDIAGRAMME_AREA_ARCHIVE=1
+export FLUSSDIAGRAMME_AREA_PROCESS=1
+export FLUSSDIAGRAMME_SHARED_PBF=1
+```
+
+Der native Filter ermittelt die Vereinigung der benötigten Objekte samt
+Referenzen. Er schreibt pro Eingabe eine temporäre Datei mit unkomprimierten
+Datenblöcken und den ursprünglichen Zeichenkettentabellen in das private
+Build-Verzeichnis. Die Dateien dienen nur dem internen Datenaustausch.
+Grenzprozess und Regionalimport filtern diese Daten nacheinander nach
+ihren jeweiligen Regeln. Die Eingabereihenfolge bei überlappenden
+Auszügen bleibt erhalten. Die Zeit der Vorfilterung zählt zu
+`area_source_seconds`. Nach der regionalen Vorbereitung werden die Dateien
+entfernt. Für nicht unterstützte Filter oder Eingabetypen bleiben die
+getrennten Importwege aktiv.
+
+Für die anschließende Finalisierung kann zusätzlich
+`FLUSSDIAGRAMME_FINALIZATION_ARCHIVE=1` gesetzt werden. Andernfalls
+liest der Katalogprozess weiterhin die ursprünglichen Quelldateien.

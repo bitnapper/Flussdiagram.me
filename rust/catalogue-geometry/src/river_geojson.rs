@@ -100,83 +100,83 @@ struct Request {
     #[serde(default)]
     output_path: Option<std::path::PathBuf>,
 }
-fn geometry_json(g: &Value) -> String {
-    if g["type"] == "GeometryCollection" {
-        crate::artifact_json::named_raw([
-            ("type", crate::artifact_json::encode(&g["type"])),
-            (
-                "geometries",
-                format!(
-                    "[{}]",
-                    g["geometries"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(geometry_json)
-                        .collect::<Vec<_>>()
-                        .join(",")
-                ),
-            ),
-        ])
+// Append nested coordinate arrays without assembling a string per point.
+fn append_coordinates(out: &mut String, value: &Value) {
+    if let Some(points) = value.as_array() {
+        out.push('[');
+        for (i, point) in points.iter().enumerate() {
+            if i != 0 {
+                out.push(',');
+            }
+            append_coordinates(out, point);
+        }
+        out.push(']');
     } else {
-        crate::artifact_json::object([("type", &g["type"]), ("coordinates", &g["coordinates"])])
+        out.push_str(&crate::artifact_json::encode(value));
     }
 }
-fn artifact_json(data: &Value) -> String {
-    let features = data["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .enumerate()
-        .map(|(index, f)| {
-            let p = &f["properties"];
-            let mut keys = if index == 0 {
-                vec!["feature_type", "name", "wikidata_id"]
-            } else {
-                vec![
-                    "feature_type",
-                    "diagram_object_type",
-                    "kind",
-                    "label",
-                    "osm_node_ids",
-                    "osm_way_ids",
-                    "osm_relation_ids",
-                ]
-            };
-            if index == 0 {
-                if p.get("river_id").is_some() {
-                    keys.push("river_id")
-                }
-                keys.extend([
-                    "osm_relation_ids",
-                    "source_node_id",
-                    "mouth_node_id",
-                    "length_km",
-                    "coordinate_order",
-                ]);
+
+fn append_geometry(out: &mut String, g: &Value) {
+    out.push_str(r#"{"type":"#);
+    out.push_str(&crate::artifact_json::encode(&g["type"]));
+    if g["type"] == "GeometryCollection" {
+        out.push_str(r#","geometries":["#);
+        for (i, geometry) in g["geometries"].as_array().unwrap().iter().enumerate() {
+            if i != 0 {
+                out.push(',');
             }
-            let properties =
-                crate::artifact_json::object(keys.into_iter().map(|key| (key, &p[key])));
-            crate::artifact_json::named_raw([
-                ("type", crate::artifact_json::encode(&f["type"])),
-                ("id", crate::artifact_json::encode(&f["id"])),
-                ("properties", properties),
-                ("geometry", geometry_json(&f["geometry"])),
-            ])
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    crate::artifact_json::named_raw([
-        ("type", crate::artifact_json::encode(&data["type"])),
-        (
-            "schema_version",
-            crate::artifact_json::encode(&data["schema_version"]),
-        ),
-        ("bbox", crate::artifact_json::encode(&data["bbox"])),
-        ("features", format!("[{features}]")),
-    ])
+            append_geometry(out, geometry);
+        }
+        out.push(']');
+    } else {
+        out.push_str(r#","coordinates":"#);
+        append_coordinates(out, &g["coordinates"]);
+    }
+    out.push('}');
 }
+
+fn append_feature(out: &mut String, f: &Value, main: bool) {
+    let p = &f["properties"];
+    let mut keys = if main {
+        vec!["feature_type", "name", "wikidata_id"]
+    } else {
+        vec![
+            "feature_type",
+            "diagram_object_type",
+            "kind",
+            "label",
+            "osm_node_ids",
+            "osm_way_ids",
+            "osm_relation_ids",
+        ]
+    };
+    if main {
+        if p.get("river_id").is_some() {
+            keys.push("river_id")
+        }
+        keys.extend([
+            "osm_relation_ids",
+            "source_node_id",
+            "mouth_node_id",
+            "length_km",
+            "coordinate_order",
+        ]);
+    }
+    let properties = crate::artifact_json::object(keys.into_iter().map(|key| (key, &p[key])));
+    if !main {
+        out.push(',');
+    }
+    out.push_str(r#"{"type":"Feature","id":"#);
+    out.push_str(&crate::artifact_json::encode(&f["id"]));
+    out.push_str(r#","properties":"#);
+    out.push_str(&properties);
+    out.push_str(r#","geometry":"#);
+    append_geometry(out, &f["geometry"]);
+    out.push('}');
+}
+
 struct View<'a> {
+    retained: Option<(&'a crate::node_store::Nodes, &'a HashSet<i64>)>,
     nodes: HashMap<i64, &'a Node>,
     ways: HashMap<i64, &'a Way>,
     relations: HashMap<i64, &'a Relation>,
@@ -186,10 +186,18 @@ fn ordered_ids(ids: impl IntoIterator<Item = i64>) -> Vec<i64> {
     ids.into_iter().filter(|id| seen.insert(*id)).collect()
 }
 impl View<'_> {
+    fn coordinate(&self, id: &i64) -> Option<Value> {
+        if let Some((nodes, selected)) = self.retained {
+            if !selected.contains(id) {
+                return None;
+            }
+            let n = nodes.get(id)?;
+            return Some(json!([n.lon, n.lat]));
+        }
+        self.nodes.get(id).map(|n| json!([n.lon, n.lat]))
+    }
     fn coordinates(&self, ids: &[i64]) -> Option<Vec<Value>> {
-        ids.iter()
-            .map(|id| self.nodes.get(id).map(|n| json!([n.lon, n.lat])))
-            .collect()
+        ids.iter().map(|id| self.coordinate(id)).collect()
     }
     fn way(&self, id: i64, force_line: bool) -> Option<Value> {
         let way = self.ways.get(&id)?;
@@ -227,9 +235,8 @@ impl View<'_> {
     fn object(&self, kind: &str, id: i64) -> Result<Option<Value>, String> {
         match kind {
             "node" => Ok(self
-                .nodes
-                .get(&id)
-                .map(|n| json!({"type":"Point","coordinates":[n.lon,n.lat]}))),
+                .coordinate(&id)
+                .map(|point| json!({"type":"Point","coordinates":point}))),
             "way" => Ok(self.way(id, false)),
             "relation" => {
                 let Some(root) = self.relations.get(&id) else {
@@ -338,6 +345,26 @@ fn build(r: Request) -> Result<Value, String> {
     build_output(r, false)
 }
 fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
+    let path = r.output_path.clone();
+    let wid = r.model.wikidata_id.clone();
+    let (data, encoded) = build_with_nodes(r, file_only, None)?;
+    if let Some(path) = path {
+        crate::artifact_json::write(&path, &encoded)?;
+        if file_only {
+            return Ok(
+                json!({"schema_version":92,"river_id":wid,"output_path":path,"bytes":encoded.len()}),
+            );
+        }
+    }
+    let mut result = json!({"schema_version":1});
+    result["geojson"] = data;
+    Ok(result)
+}
+fn build_with_nodes(
+    r: Request,
+    file_only: bool,
+    retained: Option<(&crate::node_store::Nodes, &HashSet<i64>)>,
+) -> Result<(Value, String), String> {
     if !matches!(
         (r.schema_version, r.output_path.is_some()),
         (47, false) | (50, true)
@@ -345,6 +372,7 @@ fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
         return Err("invalid river GeoJSON schema".into());
     }
     let mut view = View {
+        retained,
         nodes: HashMap::new(),
         ways: HashMap::new(),
         relations: HashMap::new(),
@@ -375,7 +403,10 @@ fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
     let missing: Vec<_> = m
         .main_path
         .iter()
-        .filter(|n| !view.nodes.contains_key(n))
+        .filter(|n| match retained {
+            Some((nodes, ids)) => !ids.contains(n) || !nodes.contains_key(n),
+            None => !view.nodes.contains_key(n),
+        })
         .collect();
     if !missing.is_empty() {
         let text = missing
@@ -428,17 +459,34 @@ fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
     if wid.starts_with(['R', 'W']) {
         properties["river_id"] = json!(wid)
     }
-    let mut features = vec![
-        json!({"type":"Feature","id":format!("river-{wid}"),"properties":properties,"geometry":{"type":"LineString","coordinates":coordinates}}),
-    ];
+    let mut main = json!({"type":"Feature","id":format!("river-{wid}"),"properties":properties,"geometry":{"type":"LineString"}});
+    main["geometry"]["coordinates"] = Value::Array(coordinates);
+    // File-only callers can release each feature before building the next.
+    let mut features = Vec::new();
+    let mut encoded = String::new();
+    let encode = file_only || r.output_path.is_some();
+    if encode {
+        encoded.push_str(r#"{"type":"FeatureCollection","schema_version":2,"bbox":"#);
+        encoded.push_str(&crate::artifact_json::encode(&json!(bbox)));
+        encoded.push_str(r#","features":["#);
+    }
+    let mut push = |feature: Value, main: bool| {
+        if encode {
+            append_feature(&mut encoded, &feature, main);
+        }
+        if !file_only {
+            features.push(feature);
+        }
+    };
+    push(main, true);
     for e in &m.events {
         if let Some(f) = event(&view, e)? {
-            features.push(f)
+            push(f, false)
         }
     }
     for b in &m.branches {
         if let Some(f) = branch(&view, b)? {
-            features.push(f)
+            push(f, false)
         }
         for (index, route) in b.side_paths.iter().enumerate() {
             if let Some(f) = feature(
@@ -449,17 +497,17 @@ fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
                 view.ways(&route.way_ids, true),
                 [vec![], route.way_ids.clone(), vec![]],
             ) {
-                features.push(f)
+                push(f, false)
             }
         }
         for child in &b.side_tributaries {
             if let Some(f) = branch(&view, child)? {
-                features.push(f)
+                push(f, false)
             }
         }
         for e in &b.side_events {
             if let Some(f) = event(&view, e)? {
-                features.push(f)
+                push(f, false)
             }
         }
     }
@@ -472,7 +520,7 @@ fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
             view.object(&passage.object_type, passage.osm_id)?,
             identity(&passage.object_type, passage.osm_id)?,
         ) {
-            features.push(f)
+            push(f, false)
         }
     }
     for (role, object) in [
@@ -493,7 +541,7 @@ fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
                 view.object(&o.object_type, o.osm_id)?,
                 identity(&o.object_type, o.osm_id)?,
             ) {
-                features.push(f)
+                push(f, false)
             }
         }
     }
@@ -507,21 +555,18 @@ fn build_output(r: Request, file_only: bool) -> Result<Value, String> {
             view.branch_geometry(b.relation_id, &ways)?,
             [vec![], ways, b.relation_id.into_iter().collect()],
         ) {
-            features.push(f)
+            push(f, false)
         }
     }
-    let data =
-        json!({"type":"FeatureCollection","schema_version":2,"bbox":bbox,"features":features});
-    if let Some(path) = &r.output_path {
-        let encoded = artifact_json(&data);
-        crate::artifact_json::write(path, &encoded)?;
-        if file_only {
-            return Ok(
-                json!({"schema_version":92,"river_id":wid,"output_path":path,"bytes":encoded.len()}),
-            );
-        }
+    if encode {
+        encoded.push_str("]}");
     }
-    Ok(json!({"schema_version":1,"geojson":data}))
+    if file_only {
+        return Ok((Value::Null, encoded));
+    }
+    let mut data = json!({"type":"FeatureCollection","schema_version":2,"bbox":bbox});
+    data["features"] = Value::Array(features);
+    Ok((data, encoded))
 }
 // Preserve the publication adapter's exact OSM selection and staged file path.
 #[derive(Deserialize)]
@@ -569,22 +614,18 @@ pub(crate) fn build_native_file(
         source
             .iter()
             .filter(|(key, _)| fields.contains(&key.as_str()))
-            .map(|(key, value)| (key.clone(), json!(value)))
+            .map(|(key, value)| (key.to_string(), json!(value)))
             .collect()
     };
-    let nodes = order
-        .nodes
-        .iter()
-        .filter(|id| node_ids.contains(*id))
-        .map(|id| {
-            let node = &data.nodes[id];
-            Node {
-                key: *id,
-                lon: json!(node.lon),
-                lat: json!(node.lat),
-            }
-        })
-        .collect();
+    for id in &node_ids {
+        if data
+            .nodes
+            .get(id)
+            .is_some_and(|n| !n.lon.is_finite() || !n.lat.is_finite())
+        {
+            return Err("invalid GeoJSON node".into());
+        }
+    }
     let ways = order
         .ways
         .iter()
@@ -593,7 +634,7 @@ pub(crate) fn build_native_file(
             let way = &data.ways[id];
             Way {
                 key: *id,
-                nodes: way.nodes.clone(),
+                nodes: way.nodes.to_vec(),
                 tags: tags(&way.tags, &["area", "natural", "water"]),
             }
         })
@@ -618,18 +659,18 @@ pub(crate) fn build_native_file(
             }
         })
         .collect();
-    let built = build_output(
+    let (_, encoded) = build_with_nodes(
         Request {
             schema_version: 47,
-            nodes,
+            nodes: Vec::new(),
             ways,
             relations,
             model: retained_model(model, river_id)?,
             output_path: None,
         },
-        false,
+        true,
+        Some((&data.nodes, &node_ids)),
     )?;
-    let encoded = artifact_json(&built["geojson"]);
     if encoded.len() as u64 > byte_limit {
         return Err("prepared GeoJSON file byte limit exceeded".into());
     }
@@ -863,6 +904,52 @@ mod roots_tests {
             retained_roots(&model, "R20").unwrap(),
             json!({"schema_version":93,"river_id":"R20",
             "node_ids":[0,1,2,3],"way_ids":[10,11,12,13,14],"relation_ids":[20,21,22]})
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_only_matches_value_output_without_retaining_features() {
+        let request = || {
+            serde_json::from_value(json!({
+                "schema_version":47,
+                "nodes":[{"key":1,"lon":-0.0,"lat":1.5},{"key":2,"lon":2,"lat":3}],
+                "ways":[],"relations":[],
+                "model":{"wikidata_id":"R20","name":"Fluss \"Ä\"","main_path":[2,1],
+                    "source_node_id":1,"mouth_node_id":2,"main_length_km":1.0,
+                    "events":[{"object_type":"node","osm_id":1,"node_id":1,"kind":"weir"}],
+                    "branches":[],"passages":[],"source_branches":[]}
+            }))
+            .unwrap()
+        };
+        let (data, encoded) = build_with_nodes(request(), false, None).unwrap();
+        assert!(encoded.is_empty());
+        assert_eq!(data["features"].as_array().unwrap().len(), 2);
+        let (empty, encoded) = build_with_nodes(request(), true, None).unwrap();
+        assert!(empty.is_null());
+        assert_eq!(serde_json::from_str::<Value>(&encoded).unwrap(), data);
+        assert!(encoded.starts_with(
+            r#"{"type":"FeatureCollection","schema_version":2,"bbox":[-0.0,1.5,2,3],"features":["#
+        ));
+    }
+
+    #[test]
+    fn collection_preserves_geometry_order_and_coordinate_spelling() {
+        let mut out = String::new();
+        append_geometry(
+            &mut out,
+            &json!({"type":"GeometryCollection","geometries":[
+                {"type":"Point","coordinates":[-0.0,3]},
+                {"type":"LineString","coordinates":[[1,2],[3,4]]}
+            ]}),
+        );
+        assert_eq!(
+            out,
+            r#"{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[-0.0,3]},{"type":"LineString","coordinates":[[1,2],[3,4]]}]}"#
         );
     }
 }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
-type Tags = HashMap<String, String>;
+use crate::raw::Tags;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Node {
@@ -74,7 +74,7 @@ struct Candidate {
     wikidata_id: Option<String>,
 }
 fn tag<'a>(tags: &'a Tags, key: &str) -> Option<&'a str> {
-    tags.get(key).map(String::as_str)
+    tags.get(key).map(|v| v.as_str())
 }
 fn present(value: Option<&str>) -> bool {
     value.is_some_and(|v| !v.is_empty())
@@ -105,7 +105,10 @@ fn kind(tags: &Tags, source: bool) -> Option<String> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or("wetland"),
         )
-    } else if crate::raw::marine(tag(tags, "natural").unwrap_or(""), tag(tags, "water").unwrap_or("")) {
+    } else if crate::raw::marine(
+        tag(tags, "natural").unwrap_or(""),
+        tag(tags, "water").unwrap_or(""),
+    ) {
         Some("sea")
     } else if tag(tags, "natural") == Some("water") {
         Some(
@@ -126,10 +129,10 @@ fn candidate(object_type: &'static str, osm_id: i64, tags: &Tags, source: bool) 
     Candidate {
         object_type,
         osm_id,
-        name: tags.get("name").cloned(),
+        name: tags.get("name").map(ToString::to_string),
         kind: kind(tags, source),
         bank: None,
-        wikidata_id: tags.get("wikidata").cloned(),
+        wikidata_id: tags.get("wikidata").map(ToString::to_string),
     }
 }
 fn point_in_ring([px, py]: [f64; 2], ring: &[[f64; 2]]) -> bool {
@@ -160,16 +163,16 @@ fn point_in_ring([px, py]: [f64; 2], ring: &[[f64; 2]]) -> bool {
     }
     inside
 }
-fn closed_rings(
+fn closed_rings<'a>(
     ids: &[i64],
-    ways: &HashMap<i64, &Way>,
-    nodes: &HashMap<i64, [f64; 2]>,
+    ways: &impl Fn(&i64) -> Option<&'a [i64]>,
+    nodes: &impl Fn(&i64) -> Option<[f64; 2]>,
 ) -> Vec<Vec<[f64; 2]>> {
     let mut remaining: Vec<_> = ids
         .iter()
-        .filter_map(|id| ways.get(id))
-        .filter(|way| way.nodes.len() >= 2)
-        .map(|way| way.nodes.clone())
+        .filter_map(ways)
+        .filter(|way| way.len() >= 2)
+        .map(|way| way.to_vec())
         .collect();
     let mut rings = Vec::new();
     while !remaining.is_empty() {
@@ -196,7 +199,7 @@ fn closed_rings(
         if ids.first() != ids.last() {
             continue;
         }
-        let coordinates: Vec<_> = ids.iter().filter_map(|id| nodes.get(id).copied()).collect();
+        let coordinates: Vec<_> = ids.iter().filter_map(|id| nodes(id)).collect();
         if coordinates.len() == ids.len() {
             rings.push(coordinates);
         }
@@ -211,11 +214,11 @@ fn role_ids(relation: &Relation, role: &str) -> Vec<i64> {
         .filter_map(Member::way_id)
         .collect()
 }
-fn relation_contains(
+fn relation_contains<'a>(
     relation: &Relation,
     point: [f64; 2],
-    ways: &HashMap<i64, &Way>,
-    nodes: &HashMap<i64, [f64; 2]>,
+    ways: &impl Fn(&i64) -> Option<&'a [i64]>,
+    nodes: &impl Fn(&i64) -> Option<[f64; 2]>,
 ) -> bool {
     closed_rings(&role_ids(relation, "outer"), ways, nodes)
         .iter()
@@ -228,7 +231,7 @@ fn build(r: Request) -> Result<Value, String> {
     if r.schema_version != 19 {
         return Err("unsupported terminal waterbodies schema_version".into());
     }
-    let source = r.mode == Mode::Source;
+
     let mut nodes = HashMap::new();
     for n in r.nodes {
         if !n.lon.is_finite() || !n.lat.is_finite() || nodes.insert(n.id, [n.lon, n.lat]).is_some()
@@ -236,7 +239,7 @@ fn build(r: Request) -> Result<Value, String> {
             return Err("invalid or duplicate terminal node".into());
         }
     }
-    let point = *nodes.get(&r.node_id).ok_or("missing terminal node")?;
+
     if r.main_way_ids.windows(2).any(|w| w[0] >= w[1]) {
         return Err("main way IDs must be sorted and unique".into());
     }
@@ -247,10 +250,32 @@ fn build(r: Request) -> Result<Value, String> {
             return Err("duplicate terminal way".into());
         }
     }
+    select(
+        r.mode,
+        r.node_id,
+        &|id| main.contains(id),
+        |id| nodes.get(id).copied(),
+        |id| ways.get(id).map(|w| w.nodes.as_slice()),
+        r.ways.iter().map(|w| (w.id, w.nodes.as_slice(), &w.tags)),
+        r.relations,
+    )
+}
+
+fn select<'a>(
+    mode: Mode,
+    node_id: i64,
+    main: &impl Fn(&i64) -> bool,
+    nodes: impl Fn(&i64) -> Option<[f64; 2]>,
+    ways: impl Fn(&i64) -> Option<&'a [i64]>,
+    ordered_ways: impl Iterator<Item = (i64, &'a [i64], &'a Tags)>,
+    relations: impl IntoIterator<Item = Relation>,
+) -> Result<Value, String> {
+    let source = mode == Mode::Source;
+    let point = nodes(&node_id).ok_or("missing terminal node")?;
     let mut seen = HashSet::new();
     let mut suppressed = HashSet::new();
     let mut candidates = Vec::new();
-    for relation in &r.relations {
+    for relation in relations {
         if !seen.insert(relation.id) {
             return Err("duplicate terminal relation".into());
         }
@@ -262,8 +287,8 @@ fn build(r: Request) -> Result<Value, String> {
             let ids: HashSet<_> = relation.members.iter().filter_map(Member::way_id).collect();
             if !ids
                 .iter()
-                .any(|id| ways.get(id).is_some_and(|w| w.nodes.contains(&r.node_id)))
-                && !relation_contains(relation, point, &ways, &nodes)
+                .any(|id| ways(id).is_some_and(|w| w.contains(&node_id)))
+                && !relation_contains(&relation, point, &ways, &nodes)
             {
                 continue;
             }
@@ -282,48 +307,45 @@ fn build(r: Request) -> Result<Value, String> {
             if ids.is_empty()
                 || ids.len() != members.len()
                 || ids.iter().any(|id| {
-                    ways.get(id).is_none_or(|w| {
-                        w.nodes.len() < 2 || w.nodes.iter().any(|n| !nodes.contains_key(n))
-                    })
+                    ways(id).is_none_or(|w| w.len() < 2 || w.iter().any(|n| nodes(n).is_none()))
                 })
             {
                 continue;
             }
             let complete = ["outer", "inner"].iter().all(|role| {
-                let ids = role_ids(relation, role);
+                let ids = role_ids(&relation, role);
                 closed_rings(&ids, &ways, &nodes)
                     .iter()
                     .map(|ring| ring.len() - 1)
                     .sum::<usize>()
-                    == ids.iter().map(|id| ways[id].nodes.len() - 1).sum::<usize>()
+                    == ids
+                        .iter()
+                        .map(|id| ways(id).unwrap().len() - 1)
+                        .sum::<usize>()
             });
-            if !complete || !relation_contains(relation, point, &ways, &nodes) {
+            if !complete || !relation_contains(&relation, point, &ways, &nodes) {
                 continue;
             }
         }
         candidates.push(candidate("relation", relation.id, &relation.tags, source));
     }
-    for way in &r.ways {
-        if suppressed.contains(&way.id)
-            || (source && main.contains(&way.id))
-            || !area(&way.tags, source)
-            || way.nodes.len() < 4
-            || way.nodes.first() != way.nodes.last()
+    for (id, ids, tags) in ordered_ways {
+        if suppressed.contains(&id)
+            || (source && main(&id))
+            || !area(tags, source)
+            || ids.len() < 4
+            || ids.first() != ids.last()
         {
             continue;
         }
-        if !source && way.nodes.iter().any(|n| !nodes.contains_key(n)) {
+        if !source && ids.iter().any(|n| nodes(n).is_none()) {
             continue;
         }
-        let ring: Vec<_> = way
-            .nodes
-            .iter()
-            .filter_map(|id| nodes.get(id).copied())
-            .collect();
-        if !(source && way.nodes.contains(&r.node_id)) && !point_in_ring(point, &ring) {
+        let ring: Vec<_> = ids.iter().filter_map(|id| nodes(id)).collect();
+        if !(source && ids.contains(&node_id)) && !point_in_ring(point, &ring) {
             continue;
         }
-        candidates.push(candidate("way", way.id, &way.tags, source));
+        candidates.push(candidate("way", id, tags, source));
     }
     if source {
         candidates.sort_by_key(|c| {
@@ -365,57 +387,40 @@ pub(crate) fn retained(
         _ => return Err("invalid terminal waterbodies mode".into()),
     };
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    let tags = |tags: &crate::raw::Tags| tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    build(Request {
-        schema_version: 19,
+    let source = mode == Mode::Source;
+    // Keep relation order and all roles, including incomplete members. Only
+    // materialize one potential area at a time, borrowing even untagged ways.
+    let relations = order.relations.iter().filter_map(|id| {
+        let r = &data.relations[id];
+        if tag(&r.tags, "type") != Some("multipolygon") || !area(&r.tags, source) {
+            return None;
+        }
+        Some(Relation {
+            id: *id,
+            tags: r.tags.clone(),
+            members: r
+                .members
+                .iter()
+                .map(|m| Member {
+                    object_type: Some(m.kind.clone()),
+                    reference: m.r#ref,
+                    role: m.role.clone(),
+                })
+                .collect(),
+        })
+    });
+    select(
         mode,
         node_id,
-        main_way_ids: main_way_ids.iter().copied().collect(),
-        nodes: order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                Node {
-                    id: *id,
-                    lon: n.lon,
-                    lat: n.lat,
-                }
-            })
-            .collect(),
-        ways: order
-            .ways
-            .iter()
-            .map(|id| {
-                let w = &data.ways[id];
-                Way {
-                    id: *id,
-                    nodes: w.nodes.clone(),
-                    tags: tags(&w.tags),
-                }
-            })
-            .collect(),
-        relations: order
-            .relations
-            .iter()
-            .map(|id| {
-                let r = &data.relations[id];
-                Relation {
-                    id: *id,
-                    tags: tags(&r.tags),
-                    members: r
-                        .members
-                        .iter()
-                        .map(|m| Member {
-                            object_type: Some(m.kind.clone()),
-                            reference: m.r#ref,
-                            role: m.role.clone(),
-                        })
-                        .collect(),
-                }
-            })
-            .collect(),
-    })
+        &|id| main_way_ids.contains(id),
+        |id| data.nodes.get(id).map(|n| [n.lon, n.lat]),
+        |id| data.ways.get(id).map(|w| w.nodes.as_slice()),
+        order.ways.iter().map(|id| {
+            let w = &data.ways[id];
+            (*id, w.nodes.as_slice(), w.tags.as_ref())
+        }),
+        relations,
+    )
 }
 
 #[cfg(test)]
@@ -428,11 +433,12 @@ mod tests {
                 .into_iter()
                 .map(|(id, (lon, lat))| (id, crate::Node { id, lon, lat }))
                 .collect(),
-            ways: HashMap::new(),
+            ways: Default::default(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),
             tag_orders: None,
             order: Some(crate::pbf::DatasetOrder {
+                all_nodes_unordered: false,
                 nodes: vec![4, 2, 1, 3],
                 ways: vec![10],
                 relations: vec![20],
@@ -442,11 +448,11 @@ mod tests {
             10,
             crate::raw::RawWay {
                 id: 10,
-                nodes: vec![1, 2, 3, 4, 1],
-                tags: [
+                nodes: vec![1, 2, 3, 4, 1].into(),
+                tags: crate::raw::Tags::from([
                     ("natural".into(), "water".into()),
                     ("name".into(), "See".into()),
-                ]
+                ])
                 .into(),
                 name_key: "see".into(),
             },
@@ -478,7 +484,7 @@ mod tests {
                 for mode in ["source", "mouth"] {
                     let order = data.order.as_ref().unwrap();
                     let request = json!({"schema_version":19,"mode":mode,"node_id":1,"main_way_ids":[10],
-                        "nodes":order.nodes.iter().map(|id| { let n = &data.nodes[id]; json!({"id":id,"lon":n.lon,"lat":n.lat}) }).collect::<Vec<_>>(),
+                        "nodes":order.nodes.iter().map(|id| { let n = &data.nodes.at(id); json!({"id":id,"lon":n.lon,"lat":n.lat}) }).collect::<Vec<_>>(),
                         "ways":order.ways.iter().map(|id| { let w = &data.ways[id]; json!({"id":id,"nodes":w.nodes,"tags":w.tags}) }).collect::<Vec<_>>(),
                         "relations":order.relations.iter().map(|id| { let r = &data.relations[id]; json!({"id":id,"tags":r.tags,"members":r.members.iter().map(|m|json!({"object_type":m.kind,"reference":m.r#ref,"role":m.role})).collect::<Vec<_>>()}) }).collect::<Vec<_>>()});
                     assert_eq!(
@@ -512,10 +518,12 @@ mod tests {
                 tags: Tags::new(),
             },
         ];
-        let index = ways.iter().map(|w| (w.id, w)).collect();
+        let index: HashMap<_, _> = ways.iter().map(|w| (w.id, w.nodes.as_slice())).collect();
         let nodes = HashMap::from([(1, [0., 0.]), (2, [1., 0.]), (3, [1., 1.]), (4, [0., 1.])]);
         assert_eq!(
-            closed_rings(&[10, 11], &index, &nodes),
+            closed_rings(&[10, 11], &|id| index.get(id).copied(), &|id| nodes
+                .get(id)
+                .copied()),
             vec![vec![[0., 0.], [1., 0.], [1., 1.], [0., 1.], [0., 0.]]]
         );
     }

@@ -64,8 +64,12 @@ fn receiver_nodes(data: &pbf::Imported, receiver: &Value) -> HashSet<i64> {
             ways.insert(id);
             if let Some(identity) = receiver["river_id"].as_str() {
                 let mut relations = data.relations.values().filter(|rel| {
-                    raw::waterway(rel) && crate::graph::matches_relation(rel, identity)
-                        && rel.members.iter().any(|m| m.kind == "way" && m.r#ref == Some(id))
+                    raw::waterway(rel)
+                        && crate::graph::matches_relation(rel, identity)
+                        && rel
+                            .members
+                            .iter()
+                            .any(|m| m.kind == "way" && m.r#ref == Some(id))
                 });
                 if let Some(relation) = relations.next() {
                     if relations.next().is_none() {
@@ -81,7 +85,9 @@ fn receiver_nodes(data: &pbf::Imported, receiver: &Value) -> HashSet<i64> {
         if !seen.insert(id) {
             continue;
         }
-        let Some(rel) = data.relations.get(&id) else { continue };
+        let Some(rel) = data.relations.get(&id) else {
+            continue;
+        };
         for member in &rel.members {
             let role = member.role.as_deref().unwrap_or("");
             if !matches!(role, "" | "main_stream" | "outer" | "inner") {
@@ -90,14 +96,33 @@ fn receiver_nodes(data: &pbf::Imported, receiver: &Value) -> HashSet<i64> {
             if let Some(id) = member.r#ref {
                 match member.kind.as_str() {
                     "relation" => pending.push(id),
-                    "way" => { ways.insert(id); }
+                    "way" => {
+                        ways.insert(id);
+                    }
                     _ => {}
                 }
             }
         }
     }
-    ways.into_iter().filter_map(|id| data.ways.get(&id))
-        .flat_map(|way| way.nodes.iter().copied()).collect()
+    ways.into_iter()
+        .filter_map(|id| data.ways.get(&id))
+        .flat_map(|way| way.nodes.iter().copied())
+        .collect()
+}
+
+// After path selection, metadata and distance queries only traverse the
+// directed steps of candidates and their alternatives.
+fn route_steps(candidates: &[Value]) -> Result<HashSet<(i64, i64)>, String> {
+    let mut steps = HashSet::new();
+    for candidate in candidates {
+        let alternatives = candidate.get("alternatives").and_then(Value::as_array);
+        for route in std::iter::once(candidate).chain(alternatives.into_iter().flatten()) {
+            for pair in array(&route["nodes"])?.windows(2) {
+                steps.insert((id(&pair[0])?, id(&pair[1])?));
+            }
+        }
+    }
+    Ok(steps)
 }
 
 pub(super) fn build(
@@ -105,6 +130,7 @@ pub(super) fn build(
     state: &Value,
     config: Configuration,
     input: ModelInput,
+    native: Option<&crate::graph::GraphResponse>,
 ) -> Result<Value, String> {
     if config.schema_version != 79
         || config.ordering != "cpython_64_networkx_filtered_v1"
@@ -142,42 +168,70 @@ pub(super) fn build(
         let way = &data.ways[id];
         (*id, way.nodes.as_slice(), raw::tag(&way.tags, "waterway"))
     });
-    let original_edges = array(&state["graph"]["edges"])?
-        .iter()
-        .map(|edge| {
-            Ok(Edge {
-                a: id(&edge["nodes"][0])?,
-                b: id(&edge["nodes"][1])?,
-                length_m: edge["length_m"].as_f64().ok_or("invalid side edge")?,
-                way_ids: ids(&edge["way_ids"])?,
+    let mut supplied = Vec::new();
+    let original_edges = if let Some(g) = native {
+        side_paths::OriginalEdges::Native(&g.edges)
+    } else {
+        supplied = array(&state["graph"]["edges"])?
+            .iter()
+            .map(|edge| {
+                Ok(Edge {
+                    a: id(&edge["nodes"][0])?,
+                    b: id(&edge["nodes"][1])?,
+                    length_m: edge["length_m"].as_f64().ok_or("invalid side edge")?,
+                    way_ids: ids(&edge["way_ids"])?,
+                })
             })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    side_paths::validate_edges(&original_edges)?;
-    let mut graph = side_paths::graph_from_ways(ways, &original_edges, &excluded)?;
+            .collect::<Result<Vec<_>, String>>()?;
+        side_paths::OriginalEdges::Supplied(&supplied)
+    };
+    crate::worker_protocol::graph_checkpoint("side_edges_ready", state);
+    side_paths::validate_edges(original_edges)?;
+    let segments = side_paths::Segments::collect(ways, original_edges, &excluded)?;
+    crate::worker_protocol::graph_checkpoint("side_segments_ready", state);
     let caller_supplied = matches!(input, ModelInput::CallerSupplied);
     // The standalone operation still validates its caller-supplied model state.
     let orient_canals = caller_supplied
-        || crate::model_canals::has_adjacent_canal(data, &path, &main_way_ids, &original_edges);
-    drop(original_edges);
-    graph.sum_mode = if config.sum_mode == "compensated" {
+        || crate::model_canals::has_adjacent_canal(data, &path, &main_way_ids, original_edges);
+    let mode = if config.sum_mode == "compensated" {
         SumMode::Compensated
     } else {
         SumMode::Plain
     };
-    let direction_diagnostics = if orient_canals {
-        crate::model_canals::orient(data, state, &path, &mut graph, &config.sum_mode)?
+    let (direction_diagnostics, edits) = if orient_canals {
+        crate::model_canals::plan(
+            data,
+            state,
+            &path,
+            segments.available(),
+            mode,
+            &config.sum_mode,
+            original_edges,
+            native,
+        )?
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
+    drop(supplied);
+    let mut graph = segments.graph((!caller_supplied).then_some(path.as_slice()), &edits);
+    graph.sum_mode = mode;
+    crate::worker_protocol::graph_checkpoint("side_graph_ready", state);
+    crate::model_canals::apply(&mut graph, edits);
+    crate::worker_protocol::graph_checkpoint("side_orientation_done", state);
     let receiving = receiver_nodes(data, &state["mouth_receiver"]);
     let plans = side_paths::retained_paths(&graph, &path, &receiving)?;
+    crate::worker_protocol::graph_checkpoint("side_paths_ready", state);
     let candidates = array(&plans["candidates"])?;
-    let edges = if caller_supplied || !candidates.is_empty() {
-        graph.ordered_edges()
+    // Only the standalone response exposes the entire oriented graph.
+    // Batch metadata and route queries use directed steps from candidate
+    // paths and their alternatives, so filter before cloning edge provenance.
+    let steps = route_steps(candidates)?;
+    let edges = if caller_supplied || !steps.is_empty() {
+        graph.ordered_edges(|a, b| caller_supplied || steps.contains(&(a, b)))
     } else {
         Vec::new()
     };
+    let caller_graph = caller_supplied.then_some(graph);
     let finish = |branches, consumed: BTreeSet<i64>| {
         let mut diagnostics = array(&plans["diagnostics"])?.clone();
         diagnostics.extend(direction_diagnostics);
@@ -189,12 +243,12 @@ pub(super) fn build(
                 Value::Array(diagnostics),
             ),
         ]);
-        if caller_supplied {
+        if let Some(graph) = &caller_graph {
             let adjacency: Vec<_> = graph
                 .order
                 .iter()
                 .map(|node| {
-                    json!({"node":node,"successors":graph.succ[node],"predecessors":graph.pred[node]})
+                    json!({"node":node,"successors":graph.successors(node),"predecessors":graph.predecessors(node)})
                 })
                 .collect();
             updates["side_network_graph"] =
@@ -209,6 +263,17 @@ pub(super) fn build(
         "--side-groups",
         json!({"schema_version":27,"candidate_nodes":candidates.iter().map(|c|&c["nodes"]).collect::<Vec<_>>()}),
     )?;
+    crate::worker_protocol::graph_checkpoint("side_groups_ready", state);
+    let mut needed_ways = HashSet::new();
+    let mut metadata_edges: Vec<_> = edges
+        .iter()
+        .filter(|e| !caller_supplied || steps.contains(&(e.a, e.b)))
+        .map(|e| {
+            needed_ways.extend(e.way_ids.iter().copied());
+            json!({"a":e.a,"b":e.b,"way_ids":e.way_ids})
+        })
+        .collect();
+    drop(steps);
     let mut relation_index: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
     for rid in &order.relations {
         let r = &data.relations[rid];
@@ -222,35 +287,35 @@ pub(super) fn build(
             .filter(|m| m.kind == "way")
             .filter_map(|m| m.r#ref)
         {
-            if seen.insert(wid) {
+            if needed_ways.contains(&wid) && seen.insert(wid) {
                 relation_index.entry(wid).or_default().push(*rid);
             }
         }
     }
-    let mut relations:Vec<_>=order.relations.iter().map(|rid|{let r=&data.relations[rid];json!({"id":rid,"tags":r.tags,
-        "members":r.members.iter().map(|m|json!({"object_type":m.kind,"index_reference":null,"direct_reference":m.r#ref})).collect::<Vec<_>>()})}).collect();
+    // Keep complete membership for ranking and checking the entire selected route.
+    let needed_relations: HashSet<_> = relation_index.values().flatten().copied().collect();
+    let mut relations: Vec<_> = order
+        .relations
+        .iter()
+        .filter(|rid| needed_relations.contains(*rid))
+        .map(|rid| {
+            let r = &data.relations[rid];
+            json!({"id":rid,"tags":r.tags,
+                "members":r.members.iter().map(|m|json!({"object_type":m.kind,
+                    "index_reference":null,"direct_reference":m.r#ref})).collect::<Vec<_>>()})
+        })
+        .collect();
     let mut tagged_ways: Vec<_> = order
         .ways
         .iter()
+        .filter(|wid| needed_ways.contains(*wid))
         .map(|wid| json!({"id":wid,"tags":data.ways[wid].tags}))
         .collect();
-    let mut metadata_edges: Vec<_> = edges
-        .iter()
-        .map(|e| json!({"a":e.a,"b":e.b,"way_ids":e.way_ids}))
-        .collect();
-    let node_records: Vec<_> = order
-        .nodes
-        .iter()
-        .map(|nid| {
-            let n = &data.nodes[nid];
-            crate::branch_geometry::Node {
-                id: *nid,
-                lon: n.lon,
-                lat: n.lat,
-            }
-        })
-        .collect();
-    let nodes = crate::branch_geometry::node_map(node_records)?;
+    drop(needed_relations);
+    drop(needed_ways);
+    crate::worker_protocol::graph_checkpoint("side_metadata_ready", state);
+    let nodes = crate::branch_geometry::coordinates(Vec::new(), Some(data))?;
+    crate::worker_protocol::graph_checkpoint("side_nodes_ready", state);
     let main: HashSet<_> = path.iter().copied().collect();
     let mut consumed = BTreeSet::new();
     let mut branches = Vec::new();
@@ -404,7 +469,7 @@ pub(super) fn build(
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .or_else(|| relation_id.as_i64().map(|id| format!("R{id}")));
-        let point = &data.nodes[&junction];
+        let point = &data.nodes.at(&junction);
         branches.push(json!({"way_id":way_id,"way_ids":selected_ids,"relation_id":relation_id,"wikidata_id":metadata["wikidata_id"],"river_id":river_id,
             "kind":"side_stream","label":metadata["label"],"junction_node_id":junction,"junction_km":distances[ji].as_f64().unwrap()/1000.,
             "junction_lon":point.lon,"junction_lat":point.lat,"side":side,"rejoin_node_id":rejoin,"rejoin_km":distances[ri].as_f64().unwrap()/1000.,
@@ -421,11 +486,33 @@ mod tests {
     use std::collections::HashMap;
 
     #[test]
+    fn route_steps_include_alternatives_and_preserve_direction() {
+        let candidates = [
+            json!({"nodes":[1,2,3],"alternatives":[{"nodes":[1,4,3]}]}),
+            json!({"nodes":[2,3,5]}),
+        ];
+        assert_eq!(
+            route_steps(&candidates).unwrap(),
+            HashSet::from([(1, 2), (2, 3), (1, 4), (4, 3), (3, 5)])
+        );
+    }
+
+    #[test]
     fn receiving_relation_uses_its_main_ways_but_not_its_tributaries() {
         let ways = [(10, [2, 3]), (11, [3, 4]), (12, [3, 5])]
-            .into_iter().map(|(id, nodes)| (id, raw::RawWay {
-                id, nodes: nodes.to_vec(), tags: Default::default(), name_key: String::new(),
-            })).collect();
+            .into_iter()
+            .map(|(id, nodes)| {
+                (
+                    id,
+                    raw::RawWay {
+                        id,
+                        nodes: nodes.to_vec().into(),
+                        tags: Default::default(),
+                        name_key: Default::default(),
+                    },
+                )
+            })
+            .collect();
         let receiver = serde_json::from_value(json!({
             "id": 20,
             "tags": {"type":"waterway", "waterway":"river"},
@@ -434,10 +521,15 @@ mod tests {
                 {"type":"way", "ref":11},
                 {"type":"way", "ref":12, "role":"tributary"}
             ]
-        })).unwrap();
+        }))
+        .unwrap();
         let data = pbf::Imported {
-            nodes: HashMap::new(), node_tags: HashMap::new(), ways,
-            relations: HashMap::from([(20, receiver)]), tag_orders: None, order: None,
+            nodes: Default::default(),
+            node_tags: HashMap::new(),
+            ways,
+            relations: HashMap::from([(20, receiver)]),
+            tag_orders: None,
+            order: None,
         };
         let mouth = json!({"object_type":"way","osm_id":10,"river_id":"R20"});
         assert_eq!(receiver_nodes(&data, &mouth), HashSet::from([2, 3, 4]));

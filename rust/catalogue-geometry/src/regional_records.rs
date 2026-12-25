@@ -190,6 +190,23 @@ pub(super) fn publication_selection(
     bounds: Vec<[f64; 4]>,
     extra_nodes: Vec<i64>,
 ) -> Result<PublicationSelection, String> {
+    select_objects(data, river_ways, &bounds, Some(extra_nodes))
+}
+
+pub(super) fn waterbody_selection(
+    data: &pbf::Imported,
+    river_ways: Vec<i64>,
+    bounds: &[[f64; 4]],
+) -> Result<PublicationSelection, String> {
+    select_objects(data, river_ways, bounds, None)
+}
+
+fn select_objects(
+    data: &pbf::Imported,
+    river_ways: Vec<i64>,
+    bounds: &[[f64; 4]],
+    extra_nodes: Option<Vec<i64>>,
+) -> Result<PublicationSelection, String> {
     if bounds
         .iter()
         .any(|b| b.iter().any(|n| !n.is_finite()) || b[0] > b[2] || b[1] > b[3])
@@ -221,7 +238,7 @@ pub(super) fn publication_selection(
             .filter_map(|m| m.r#ref)
             .collect();
         members.extend(ids.iter().copied());
-        if nearby(data, &ids, &bounds) {
+        if nearby(data, &ids, bounds) {
             ways.extend(ids);
         }
     }
@@ -231,23 +248,28 @@ pub(super) fn publication_selection(
             && !members.contains(id)
             && w.nodes.len() >= 4
             && w.nodes.first() == w.nodes.last()
-            && nearby(data, &[*id], &bounds)
+            && nearby(data, &[*id], bounds)
         {
             ways.insert(*id);
         }
     }
-    let mut nodes: HashSet<_> = ways
-        .iter()
-        .flat_map(|id| data.ways[id].nodes.iter().copied())
-        .collect();
-    nodes.extend(extra_nodes);
-    Ok(PublicationSelection {
-        node_ids: order
+    let node_ids = if let Some(extra_nodes) = extra_nodes {
+        let nodes: HashSet<_> = ways
+            .iter()
+            .flat_map(|id| data.ways[id].nodes.iter().copied())
+            .chain(extra_nodes)
+            .collect();
+        order
             .nodes
             .iter()
             .filter(|id| nodes.contains(id))
             .copied()
-            .collect(),
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(PublicationSelection {
+        node_ids,
         way_ids: order
             .ways
             .iter()
@@ -278,23 +300,46 @@ pub(super) fn publication(
     .map_err(|e| e.to_string())
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn retained_waterbodies_skip_the_regional_node_list() {
+        let data = serde_json::from_value::<crate::dataset_input::Input>(serde_json::json!({
+            "schema_version":82,"casefold":{},"whitespace":" ","relations":[],
+            "nodes":[{"id":2,"lon":1,"lat":0,"tags":{}},{"id":1,"lon":0,"lat":0,"tags":{}},
+                     {"id":3,"lon":0,"lat":1,"tags":{}}],
+            "ways":[{"id":7,"nodes":[1,2],"tags":{"waterway":"river"}},
+                    {"id":8,"nodes":[1,2,3,1],"tags":{"natural":"water","water":"lake"}}]
+        }))
+        .unwrap()
+        .read()
+        .unwrap();
+        let bounds = vec![[0., 0., 1., 1.]];
+        let full = publication_selection(&data, vec![7], bounds.clone(), vec![]).unwrap();
+        let retained = waterbody_selection(&data, vec![7], &bounds).unwrap();
+        assert_eq!(full.node_ids, [2, 1, 3]);
+        assert!(retained.node_ids.is_empty());
+        assert_eq!(retained.way_ids, [7, 8]);
+        assert_eq!(retained.way_ids, full.way_ids);
+    }
+
+    #[test]
     fn marine_areas_and_fairways_are_not_standing_water_catalogue_entries() {
         for water in ["sea", "ocean"] {
             assert!(!standing(&raw::Tags::from([
-                ("natural".into(), "water".into()), ("water".into(), water.into())
+                ("natural".into(), "water".into()),
+                ("water".into(), water.into())
             ])));
         }
         assert!(!standing(&raw::Tags::from([
-            ("natural".into(), "water".into()), ("waterway".into(), "fairway".into())
+            ("natural".into(), "water".into()),
+            ("waterway".into(), "fairway".into())
         ])));
         assert!(standing(&raw::Tags::from([
-            ("natural".into(), "water".into()), ("water".into(), "lake".into())
+            ("natural".into(), "water".into()),
+            ("water".into(), "lake".into())
         ])));
     }
 }

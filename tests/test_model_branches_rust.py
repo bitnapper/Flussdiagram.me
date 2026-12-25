@@ -44,3 +44,21 @@ def test_errors_preserve_existing_handles(failure,worker,osmium,tmp_path):
         if failure=='minimum':configuration['minimum_km']=-1.
         with pytest.raises(ValueError):s.operation(operation)
         assert s.get('branches',pointer='/branches')==before
+
+
+def test_direct_branch_keeps_relation_and_ignores_disconnected_way(worker):
+    data = direct_data("relation_name")
+    data.ways[300] = OsmWay(300, [12, 13], {"waterway": "stream"})
+    data.relations[902] = OsmRelation(
+        902, {"type": "waterway", "waterway": "stream", "name": "Unrelated"},
+        [{"type": "way", "ref": 300}],
+    )
+    with RustWorkerSession(worker) as session:
+        session.import_dataset("data", data)
+        session.dataset_model_start("data", "Q1", save_as="model")
+        for stage in ("features", "connections", "transfers", "side_networks", "branches"):
+            getattr(session, "dataset_model_" + stage)("data", "model", save_as="model")
+        branches = session.get("model", pointer="/branches")
+        assert [(b["way_id"], b["relation_id"], b["label"]) for b in branches] == [
+            (200, 901, "Named relation")
+        ]

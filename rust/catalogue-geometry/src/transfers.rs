@@ -1,12 +1,19 @@
 //! Directed relation transfers, including exact graph metric and external identity.
-use crate::branch_geometry::{node_map, side, Node};
+use crate::branch_geometry::{side, Node};
 use crate::main_path::{sum, SumMode};
 use crate::proj_geod::Runtime;
 use crate::side_paths::{shortest, Edge, Graph};
+use crate::{id_order::IdSet, node_store::Nodes, raw::Tags};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-type Tags = HashMap<String, String>;
+
+struct WayRef<'a> {
+    id: i64,
+    nodes: &'a [i64],
+    tags: &'a Tags,
+}
+type Ways<'a> = HashMap<i64, WayRef<'a>>;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Way {
@@ -30,15 +37,15 @@ struct Relation {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Iteration {
-    relation_id: i64,
-    way_ids: Vec<i64>,
+pub(crate) struct Iteration {
+    pub(crate) relation_id: i64,
+    pub(crate) way_ids: Vec<i64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Distance {
-    node: i64,
-    distance_m: f64,
+pub(crate) struct Distance {
+    pub(crate) node: i64,
+    pub(crate) distance_m: f64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -82,23 +89,23 @@ struct External {
     waterway_type: Option<String>,
     role: &'static str,
 }
-fn truth(v: Option<&String>) -> bool {
-    v.is_some_and(|s| !s.is_empty())
+fn truth(v: Option<&impl AsRef<str>>) -> bool {
+    v.is_some_and(|s| !s.as_ref().is_empty())
 }
-fn or(a: Option<&String>, b: Option<&String>) -> Option<String> {
+fn or(a: Option<&crate::raw::TagText>, b: Option<&crate::raw::TagText>) -> Option<String> {
     if truth(a) {
-        a.cloned()
+        a.map(ToString::to_string)
     } else {
-        b.cloned()
+        b.map(ToString::to_string)
     }
 }
 fn flowing(t: &Tags, main: bool) -> bool {
-    crate::shared_data::flowing_kind(t.get("waterway").map(String::as_str).unwrap_or(""),main)
+    crate::shared_data::flowing_kind(t.get("waterway").map(|v| v.as_str()).unwrap_or(""), main)
 }
 fn relation_type(t: &Tags) -> bool {
-    t.get("type").map(String::as_str) == Some("waterway") || t.contains_key("waterway")
+    t.get("type").map(|v| v.as_str()) == Some("waterway") || t.contains_key("waterway")
 }
-fn member_ids(rel: &Relation, ways: &HashMap<i64, Way>) -> Result<HashSet<i64>, String> {
+fn member_ids(rel: &Relation, ways: &Ways<'_>) -> Result<HashSet<i64>, String> {
     let mut ids = HashSet::new();
     for m in &rel.members {
         if m.object_type.as_deref() != Some("way") {
@@ -125,7 +132,7 @@ fn components(g: &Graph) -> Vec<Vec<i64>> {
         let mut members = vec![start];
         let mut queue = VecDeque::from([start]);
         while let Some(n) = queue.pop_front() {
-            for &next in g.succ[&n].iter().chain(&g.pred[&n]) {
+            for &next in g.successors(&n).iter().chain(g.predecessors(&n)) {
                 if seen.insert(next) {
                     members.push(next);
                     queue.push_back(next);
@@ -136,26 +143,19 @@ fn components(g: &Graph) -> Vec<Vec<i64>> {
     }
     output
 }
-fn prepare(r: Request) -> Result<Value, String> {
+fn prepare(r: &mut Request, nodes: &Nodes, ways: &Ways) -> Result<Vec<Frame>, String> {
     if !r.graphs.is_empty() || !r.views.is_empty() {
         return Err("unexpected transfer prepare frames".into());
     }
     let geod = r.geodesic_runtime.open()?;
-    let nodes = node_map(r.nodes)?;
-    let mut ways = HashMap::new();
-    for w in r.ways {
-        if ways.insert(w.id, w).is_some() {
-            return Err("duplicate Way".into());
-        }
-    }
     let mut iteration = HashMap::new();
-    for entry in r.way_iteration {
+    for entry in std::mem::take(&mut r.way_iteration) {
         if iteration.insert(entry.relation_id, entry.way_ids).is_some() {
             return Err("duplicate relation iteration".into());
         }
     }
-    let main: HashSet<_> = r.main_way_ids.into_iter().collect();
-    let mut relations = r.relations;
+    let main: HashSet<_> = r.main_way_ids.iter().copied().collect();
+    let relations = &mut r.relations;
     relations.sort_by_key(|rel| rel.id);
     let mut ids = HashSet::new();
     let mut frames = vec![];
@@ -166,7 +166,7 @@ fn prepare(r: Request) -> Result<Value, String> {
         if !relation_type(&rel.tags) {
             continue;
         }
-        let all = member_ids(&rel, &ways)?;
+        let all = member_ids(rel, ways)?;
         let expected: HashSet<_> = all.difference(&main).copied().collect();
         let order = iteration
             .remove(&rel.id)
@@ -182,7 +182,7 @@ fn prepare(r: Request) -> Result<Value, String> {
         let mut graph = Graph::default();
         for id in order {
             let way = &ways[&id];
-            if !flowing(&way.tags, false) {
+            if !flowing(way.tags, false) {
                 continue;
             }
             for p in way.nodes.windows(2) {
@@ -216,10 +216,10 @@ fn prepare(r: Request) -> Result<Value, String> {
     if !iteration.is_empty() {
         return Err("unknown transfer iteration relation".into());
     }
-    Ok(json!({"schema_version":1,"graphs":frames}))
+    Ok(frames)
 }
 fn relation_for<'a>(
-    way: &Way,
+    way: &WayRef<'_>,
     relations: &'a HashMap<i64, Relation>,
     index: &HashMap<i64, Vec<i64>>,
 ) -> Option<&'a Relation> {
@@ -246,7 +246,7 @@ fn external(
     node: i64,
     all: &HashSet<i64>,
     main: &HashSet<i64>,
-    ways: &HashMap<i64, Way>,
+    ways: &Ways<'_>,
     relations: &HashMap<i64, Relation>,
     index: &HashMap<i64, Vec<i64>>,
 ) -> Option<External> {
@@ -255,12 +255,12 @@ fn external(
         if all.contains(&w.id)
             || main.contains(&w.id)
             || !w.nodes.contains(&node)
-            || !flowing(&w.tags, true)
+            || !flowing(w.tags, true)
         {
             continue;
         }
         let rel = relation_for(w, relations, index);
-        let tags = rel.map(|r| &r.tags).unwrap_or(&w.tags);
+        let tags = rel.map(|r| &r.tags).unwrap_or(w.tags);
         let name = or(tags.get("name"), w.tags.get("name"));
         let q = or(tags.get("wikidata"), w.tags.get("wikidata"));
         choices.push((
@@ -283,20 +283,13 @@ fn external(
         .min_by_key(|c| (c.0, c.1, c.2))
         .map(|c| c.3)
 }
-fn finish(r: Request) -> Result<Value, String> {
-    let nodes = node_map(r.nodes)?;
+fn finish(r: Request, nodes: &Nodes, ways: &Ways) -> Result<Value, String> {
     let main: HashSet<_> = r.main_way_ids.into_iter().collect();
     let main_nodes: HashSet<_> = r.path.iter().copied().collect();
     let mut distances = HashMap::new();
     for d in r.distances {
         if !d.distance_m.is_finite() || distances.insert(d.node, d.distance_m).is_some() {
             return Err("invalid transfer distance".into());
-        }
-    }
-    let mut ways = HashMap::new();
-    for w in r.ways {
-        if ways.insert(w.id, w).is_some() {
-            return Err("duplicate Way".into());
         }
     }
     let mut relations = HashMap::new();
@@ -341,10 +334,10 @@ fn finish(r: Request) -> Result<Value, String> {
         let rel = relations
             .get(&frame.relation_id)
             .ok_or("unknown transfer frame relation")?;
-        let all = member_ids(rel, &ways)?;
+        let all = member_ids(rel, ways)?;
         let mut graph = Graph::default();
         for n in &frame.node_order {
-            if !nodes.contains_key(n) || graph.succ.contains_key(n) {
+            if !nodes.contains_key(n) || graph.contains(n) {
                 return Err("invalid transfer node order".into());
             }
             graph.node(*n);
@@ -354,13 +347,13 @@ fn finish(r: Request) -> Result<Value, String> {
                 || e.length_m < 0.0
                 || e.way_ids.is_empty()
                 || graph.lookup.contains_key(&(e.a, e.b))
-                || !graph.succ.contains_key(&e.a)
-                || !graph.succ.contains_key(&e.b)
+                || !graph.contains(&e.a)
+                || !graph.contains(&e.b)
                 || e.way_ids.iter().any(|id| {
                     !all.contains(id)
                         || main.contains(id)
                         || !ways.contains_key(id)
-                        || !flowing(&ways[id].tags, false)
+                        || !flowing(ways[id].tags, false)
                         || !ways[id]
                             .nodes
                             .windows(2)
@@ -383,7 +376,7 @@ fn finish(r: Request) -> Result<Value, String> {
                 || order.iter().copied().collect::<HashSet<_>>() != allowed
                 || members
                     .iter()
-                    .any(|n| !graph.succ.contains_key(n) || !partition.insert(*n))
+                    .any(|n| !graph.contains(n) || !partition.insert(*n))
             {
                 return Err("invalid transfer component partition".into());
             }
@@ -392,7 +385,7 @@ fn finish(r: Request) -> Result<Value, String> {
                 comp.node(n);
             }
             for &a in &order {
-                for &b in &graph.succ[&a] {
+                for &b in graph.successors(&a) {
                     if !allowed.contains(&b) {
                         return Err("cross-component transfer edge".into());
                     }
@@ -401,10 +394,14 @@ fn finish(r: Request) -> Result<Value, String> {
             }
             let mut contacts = vec![];
             for &n in allowed.intersection(&main_nodes) {
-                if comp.pred[&n].iter().any(|p| !main_nodes.contains(p)) {
+                if comp
+                    .predecessors(&n)
+                    .iter()
+                    .any(|p| !main_nodes.contains(p))
+                {
                     contacts.push((n, "destination"));
                 }
-                if comp.succ[&n].iter().any(|p| !main_nodes.contains(p)) {
+                if comp.successors(&n).iter().any(|p| !main_nodes.contains(p)) {
                     contacts.push((n, "source"));
                 }
             }
@@ -421,10 +418,10 @@ fn finish(r: Request) -> Result<Value, String> {
             let sorted: BTreeSet<_> = allowed.iter().copied().collect();
             for n in sorted {
                 let mut roles = vec![];
-                if comp.pred[&n].is_empty() {
+                if comp.predecessors(&n).is_empty() {
                     roles.push("source");
                 }
-                if comp.succ[&n].is_empty() {
+                if comp.successors(&n).is_empty() {
                     roles.push("destination");
                 }
                 if n == target {
@@ -433,7 +430,7 @@ fn finish(r: Request) -> Result<Value, String> {
                 if roles.is_empty() {
                     continue;
                 }
-                if let Some(info) = external(n, &all, &main, &ways, &relations, &index) {
+                if let Some(info) = external(n, &all, &main, ways, &relations, &index) {
                     for r in roles {
                         if r == opposite_role {
                             let mut info = info.clone();
@@ -450,10 +447,10 @@ fn finish(r: Request) -> Result<Value, String> {
                 if role == "source"
                     && !opposite
                         .iter()
-                        .any(|c| c.name.as_ref() == Some(destination))
+                        .any(|c| c.name.as_deref() == Some(destination.as_str()))
                     && !truth(opposite[0].name.as_ref())
                 {
-                    opposite[0].name = Some(destination.clone());
+                    opposite[0].name = Some(destination.to_string());
                 }
             }
             let mut representative = vec![];
@@ -504,7 +501,7 @@ fn finish(r: Request) -> Result<Value, String> {
                 .ok_or("missing transfer junction distance")?
                 / 1000.;
             let point = nodes.get(&target).ok_or("missing transfer junction")?;
-            branches.push(json!({"way_id":id,"way_ids":ids,"relation_id":rel.id,"wikidata_id":q,"river_id":river_id,"kind":"transfer","label":label,"junction_node_id":target,"junction_km":km,"junction_lon":point.lon,"junction_lat":point.lat,"side":side(&nodes,&r.path,target,&representative,&main_nodes)?,"waterway_type":or(rel.tags.get("waterway"),way.tags.get("waterway")),"ref":or(rel.tags.get("ref"),way.tags.get("ref")),"path_node_ids":representative,"path_length_km":max_length.unwrap()/1000.,"connections":[{"node_id":target,"km":km,"role":if role=="source"{"outlet"}else{"inlet"}}],"name_source":if truth(rel.tags.get("name")){"relation"}else{"way"},"transfer_role":role,"transfer_connections":opposite}));
+            branches.push(json!({"way_id":id,"way_ids":ids,"relation_id":rel.id,"wikidata_id":q,"river_id":river_id,"kind":"transfer","label":label,"junction_node_id":target,"junction_km":km,"junction_lon":point.lon,"junction_lat":point.lat,"side":side(nodes,&r.path,target,&representative,&main_nodes)?,"waterway_type":or(rel.tags.get("waterway"),way.tags.get("waterway")),"ref":or(rel.tags.get("ref"),way.tags.get("ref")),"path_node_ids":representative,"path_length_km":max_length.unwrap()/1000.,"connections":[{"node_id":target,"km":km,"role":if role=="source"{"outlet"}else{"inlet"}}],"name_source":if truth(rel.tags.get("name")){"relation"}else{"way"},"transfer_role":role,"transfer_connections":opposite}));
         }
         if partition.len() != graph.order.len() {
             return Err("incomplete transfer partition".into());
@@ -515,28 +512,70 @@ fn finish(r: Request) -> Result<Value, String> {
     }
     Ok(json!({"schema_version":1,"branches":branches,"consumed_way_ids":consumed}))
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RetainedOptions {
-    mode: String,
-    path: Vec<i64>,
-    main_way_ids: Vec<i64>,
-    distances: Vec<Distance>,
-    river_name: String,
-    way_iteration: Vec<Iteration>,
-    geodesic_runtime: Runtime,
-    sum_mode: SumMode,
-    graphs: Vec<Frame>,
-    views: Vec<View>,
+pub(crate) struct RetainedOptions {
+    pub path: Vec<i64>,
+    pub main_way_ids: Vec<i64>,
+    pub distances: Vec<Distance>,
+    pub river_name: String,
+    pub way_iteration: Vec<Iteration>,
+    pub geodesic_runtime: Runtime,
+    pub sum_mode: SumMode,
 }
-/// Each phase consumes a typed dataset copy; no full JSON request is retained
-/// or cloned between prepare and finish. Both paths use the existing algorithms.
-pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
-    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+
+// Reproduce the filtered NetworkX iteration order directly on typed frames.
+fn view(frame: &Frame) -> View {
+    let components = frame
+        .components
+        .iter()
+        .map(|ids| {
+            let members = IdSet::from_iter(ids.iter().copied());
+            if members.iter().count() * 2 < frame.node_order.len() {
+                IdSet::from_iter(members.iter()).iter().collect()
+            } else {
+                let allowed: HashSet<_> = members.iter().collect();
+                frame
+                    .node_order
+                    .iter()
+                    .filter(|n| allowed.contains(n))
+                    .copied()
+                    .collect()
+            }
+        })
+        .collect();
+    View {
+        relation_id: frame.relation_id,
+        components,
+    }
+}
+
+/// Keep explicit subset boundaries and share the way index and coordinates
+/// across both phases. Only standalone calls serialize intermediate frames.
+pub(crate) fn retained(
+    data: &crate::pbf::Imported,
+    options: RetainedOptions,
+) -> Result<Value, String> {
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    let r = Request {
+    let nodes = crate::branch_geometry::coordinates(Vec::new(), Some(data))?;
+    let mut ways = Ways::with_capacity(order.ways.len());
+    for &id in &order.ways {
+        let w = &data.ways[&id];
+        if ways
+            .insert(
+                id,
+                WayRef {
+                    id,
+                    nodes: &w.nodes,
+                    tags: &w.tags,
+                },
+            )
+            .is_some()
+        {
+            return Err("duplicate Way".into());
+        }
+    }
+    let mut r = Request {
         schema_version: 34,
-        mode: options.mode,
+        mode: String::new(),
         path: options.path,
         main_way_ids: options.main_way_ids,
         distances: options.distances,
@@ -544,32 +583,10 @@ pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Va
         way_iteration: options.way_iteration,
         geodesic_runtime: options.geodesic_runtime,
         sum_mode: options.sum_mode,
-        graphs: options.graphs,
-        views: options.views,
-        nodes: order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                Node {
-                    id: *id,
-                    lon: n.lon,
-                    lat: n.lat,
-                }
-            })
-            .collect(),
-        ways: order
-            .ways
-            .iter()
-            .map(|id| {
-                let w = &data.ways[id];
-                Way {
-                    id: *id,
-                    nodes: w.nodes.clone(),
-                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                }
-            })
-            .collect(),
+        graphs: Vec::new(),
+        views: Vec::new(),
+        nodes: Vec::new(),
+        ways: Vec::new(),
         relations: order
             .relations
             .iter()
@@ -577,7 +594,7 @@ pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Va
                 let r = &data.relations[id];
                 Relation {
                     id: *id,
-                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    tags: r.tags.clone(),
                     members: r
                         .members
                         .iter()
@@ -591,20 +608,41 @@ pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Va
             })
             .collect(),
     };
-    dispatch(r)
-}
-fn dispatch(r: Request) -> Result<Value, String> {
-    if r.schema_version != 34 {
-        return Err("invalid transfer schema".into());
-    }
-    match r.mode.as_str() {
-        "prepare" => prepare(r),
-        "finish" => finish(r),
-        _ => Err("invalid transfer mode".into()),
-    }
+    r.graphs = prepare(&mut r, &nodes, &ways)?;
+    r.views = r.graphs.iter().map(view).collect();
+    finish(r, &nodes, &ways)
 }
 
 pub fn run() -> Result<Value, String> {
-    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    dispatch(r)
+    let mut r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if r.schema_version != 34 {
+        return Err("invalid transfer schema".into());
+    }
+    if !matches!(r.mode.as_str(), "prepare" | "finish") {
+        return Err("invalid transfer mode".into());
+    }
+    let nodes = crate::branch_geometry::coordinates(std::mem::take(&mut r.nodes), None)?;
+    let input = std::mem::take(&mut r.ways);
+    let mut ways = Ways::with_capacity(input.len());
+    for w in &input {
+        if ways
+            .insert(
+                w.id,
+                WayRef {
+                    id: w.id,
+                    nodes: &w.nodes,
+                    tags: &w.tags,
+                },
+            )
+            .is_some()
+        {
+            return Err("duplicate Way".into());
+        }
+    }
+    if r.mode == "prepare" {
+        let frames = prepare(&mut r, &nodes, &ways)?;
+        Ok(json!({"schema_version":1,"graphs":frames}))
+    } else {
+        finish(r, &nodes, &ways)
+    }
 }

@@ -6,15 +6,22 @@ pub(super) mod trace;
 use super::*;
 use std::time::Instant;
 
-#[derive(Clone, Deserialize)]
+// Private spool metadata is available before opening any river dataset.
+#[derive(Deserialize, serde::Serialize)]
+pub(super) struct InputFile {
+    pub(super) path: std::path::PathBuf,
+    pub(super) nodes: usize,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Job {
-    river_id: String,
+    pub(super) river_id: String,
     save_as: String,
     #[serde(default)]
     publication: Option<PublicationFile>,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct PublicationFile {
     output_path: std::path::PathBuf,
@@ -37,6 +44,7 @@ pub(super) struct Configuration {
 }
 #[derive(Clone, Copy)]
 pub(super) struct Options {
+    pub(super) native: bool,
     pub(super) include_graph: bool,
     pub(super) prepare_qa: bool,
     pub(super) prepare_publication: bool,
@@ -79,7 +87,7 @@ impl Store {
                 } else {
                     86
                 }
-            || options.prepare_qa && !options.include_graph
+            || options.prepare_qa && !options.include_graph && !options.native
             || options.prepare_publication && !options.prepare_qa
             || options.prepare_geojson && !options.prepare_publication
             || options.prepare_metadata && !options.prepare_publication
@@ -89,7 +97,11 @@ impl Store {
                 "regional model batch requires schema 85/86, schema 118 with QA and graph, or schemas 119/120 with publication files, workers=1..32 and at most 1024 jobs".into(),
             );
         }
-        if !self.datasets.contains_key(key) || !self.regional_indices.contains_key(key) {
+        if self.batch_inputs.is_empty()
+            && (!self.datasets.contains_key(key)
+                || (!self.regional_indices.contains_key(key)
+                    && !(key == "region" && self.archive.is_some())))
+        {
             return Err("regional model batch requires a prepared retained region".into());
         }
         // Parse before doing work. Never overwrite caller-owned objects, including
@@ -181,55 +193,76 @@ impl Store {
         let mut timings = serde_json::Map::new();
         timings.insert("selection".into(), json!(selection_seconds));
         let mut started = Instant::now();
+        let original_limit = self.limit;
         let mut prepared_qa = None;
         let mut publication = None;
         let mut geojson = None;
         let mut metadata = None;
         let result = (|| -> Result<Value, String> {
             let (data, _, revision) = &self.datasets[&dataset_key];
-            let mut state = crate::model_start::build(
+            let (mut state, graph) = crate::model_start::build(
                 data,
                 config.start,
-                crate::model_start::ModelInput::BuildBatch,
+                if options.native {
+                    crate::model_start::ModelInput::Native
+                } else {
+                    crate::model_start::ModelInput::BuildBatch
+                },
             )?;
             state["dataset_snapshot"] = json!({"key":dataset_key,"revision":revision});
+            // Charge the same serialized size as the full worker graph without
+            // allocating its JSON tree. Restore the limit on every exit.
+            if let Some(g) = &graph {
+                let mut full = SerializedBytes::default();
+                let mut metadata = SerializedBytes::default();
+                serde_json::to_writer(&mut full, g).map_err(|e| e.to_string())?;
+                serde_json::to_writer(&mut metadata, &state["graph"]).map_err(|e| e.to_string())?;
+                self.limit = original_limit
+                    .checked_sub(full.0.saturating_sub(metadata.0))
+                    .ok_or("retained graph exceeds byte limit")?;
+            }
             self.put(job.save_as.clone(), state)?;
             timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
             trace::snapshot(phase, Some(&job.river_id), self);
             macro_rules! stage {
-                ($name:literal, $module:ident, $config:expr $(, $argument:expr)?) => {{
+                ($name:literal, $module:ident, $config:expr $(, $argument:expr)*) => {{
                     phase = $name;
                     started = Instant::now();
                     self.with_model(
                         &dataset_key,
                         &job.save_as,
                         job.save_as.clone(),
-                        |data, state| crate::$module::build(data, state, $config $(, $argument)?),
+                        |data, state| crate::$module::build(data, state, $config $(, $argument)*),
                     )?;
                     timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
                     trace::snapshot(phase, Some(&job.river_id), self);
                 }};
             }
-            let qa_geos = options.prepare_qa.then(|| (
-                config.features.geos_library.clone(),
-                config.features.geos_version.clone(),
-            ));
-            stage!("features", model_features, config.features);
+            let qa_geos = options.prepare_qa.then(|| {
+                (
+                    config.features.geos_library.clone(),
+                    config.features.geos_version.clone(),
+                )
+            });
+            stage!("features", model_features, config.features, graph.as_ref());
             stage!("connections", model_connections, config.connections);
             stage!("transfers", model_transfers, config.transfers);
             stage!(
                 "side_networks",
                 model_side_networks,
                 config.side_networks,
-                crate::model_side_networks::ModelInput::BuildBatch
+                crate::model_side_networks::ModelInput::BuildBatch,
+                graph.as_ref()
             );
             stage!(
                 "branches",
                 model_branches,
                 config.branches,
-                crate::model_branches::ModelInput::BuildBatch
+                crate::model_branches::ModelInput::BuildBatch,
+                graph.as_ref()
             );
-            stage!("finalize", model_complete, config.finalize);
+            stage!("finalize", model_complete, config.finalize, graph);
+            self.limit = original_limit;
             if options.prepare_qa {
                 phase = "qa";
                 started = Instant::now();
@@ -244,7 +277,9 @@ impl Store {
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
                 trace::snapshot(phase, Some(&job.river_id), self);
             }
-            if let Some(file) = &job.publication {
+            // Only external batch clients consume the raw publication JSONL.
+            // Native builds generate GeoJSON and metadata from this live subset.
+            if let Some(file) = job.publication.as_ref().filter(|_| !options.native) {
                 phase = "publication_records";
                 started = Instant::now();
                 let state = &self.values[&job.save_as].0;
@@ -324,6 +359,7 @@ impl Store {
             trace::snapshot(phase, Some(&job.river_id), self);
             Ok(retained)
         })();
+        self.limit = original_limit;
         trace::snapshot("before_dataset_release", Some(&job.river_id), self);
         self.discard_batch_key(&dataset_key);
         trace::snapshot("after_dataset_release", Some(&job.river_id), self);

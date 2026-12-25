@@ -46,6 +46,17 @@ pub(crate) fn build(model: &Value, graph: &Value, river_id: &str) -> Result<Valu
         let source = &model["source_waterbody"];
         json!({"name":source["name"],"object_type":source["object_type"],"osm_id":source["osm_id"]})
     };
+    let facts = facts(model)?;
+    Ok(
+        json!({"schema_version":124,"river_id":river_id,"facts":facts,
+        "counts":{"nodes":graph["node_order"].as_array().ok_or("invalid publication nodes")?.len(),
+            "edges":graph["edges"].as_array().ok_or("invalid publication edges")?.len(),
+            "events":events.len(),"branches":branches.len(),"passages":passages.len()},
+        "diagnostic_branches":diagnostics,"source_waterbody":waterbody}),
+    )
+}
+
+pub(crate) fn facts(model: &Value) -> Result<Value, String> {
     let mut facts = serde_json::Map::new();
     for field in [
         "name",
@@ -62,13 +73,7 @@ pub(crate) fn build(model: &Value, graph: &Value, river_id: &str) -> Result<Valu
                 .ok_or("missing publication model fact")?,
         );
     }
-    Ok(
-        json!({"schema_version":124,"river_id":river_id,"facts":facts,
-        "counts":{"nodes":graph["node_order"].as_array().ok_or("invalid publication nodes")?.len(),
-            "edges":graph["edges"].as_array().ok_or("invalid publication edges")?.len(),
-            "events":events.len(),"branches":branches.len(),"passages":passages.len()},
-        "diagnostic_branches":diagnostics,"source_waterbody":waterbody}),
-    )
+    Ok(Value::Object(facts))
 }
 
 #[cfg(test)]

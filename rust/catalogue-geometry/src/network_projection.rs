@@ -2,7 +2,7 @@
 use crate::path_events::{validate_specs, Spec};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -10,7 +10,7 @@ struct Node {
     id: i64,
     lon: f64,
     lat: f64,
-    tags: HashMap<String, String>,
+    tags: crate::raw::Tags,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,10 +27,10 @@ struct Relation {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Segment {
-    nodes: [i64; 2],
-    length_m: f64,
-    start_distance_m: f64,
+pub(crate) struct Segment {
+    pub(crate) nodes: [i64; 2],
+    pub(crate) length_m: f64,
+    pub(crate) start_distance_m: f64,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,12 +50,16 @@ struct Request {
 pub(crate) fn square(value: f64) -> f64 {
     value.powf(std::hint::black_box(2.0))
 }
-fn projection(node: &Node, a: &Node, b: &Node) -> Result<(f64, f64), String> {
-    let latitude = ((a.lat + b.lat + node.lat) / 3.).to_radians();
+fn projection(
+    [lon, lat]: [f64; 2],
+    [a_lon, a_lat]: [f64; 2],
+    [b_lon, b_lat]: [f64; 2],
+) -> Result<(f64, f64), String> {
+    let latitude = ((a_lat + b_lat + lat) / 3.).to_radians();
     let scale = latitude.cos();
-    let (ax, ay) = (a.lon * scale, a.lat);
-    let (bx, by) = (b.lon * scale, b.lat);
-    let (px, py) = (node.lon * scale, node.lat);
+    let (ax, ay) = (a_lon * scale, a_lat);
+    let (bx, by) = (b_lon * scale, b_lat);
+    let (px, py) = (lon * scale, lat);
     let (dx, dy) = (bx - ax, by - ay);
     let length_squared = dx * dx + dy * dy;
     let fraction = if length_squared == 0. {
@@ -85,7 +89,7 @@ fn build(request: Request) -> Result<Value, String> {
     validate_specs(&request.feature_specs)?;
     validate_specs(&request.network_feature_specs)?;
     let main = unique(&request.main_way_ids)?;
-    let mut seen = unique(&request.assigned_node_ids)?;
+    let seen = unique(&request.assigned_node_ids)?;
     let mut nodes = HashMap::new();
     for node in request.nodes {
         if !node.lon.is_finite() || !node.lat.is_finite() || nodes.insert(node.id, node).is_some() {
@@ -104,12 +108,39 @@ fn build(request: Request) -> Result<Value, String> {
             return Err("duplicate projection relation".into());
         }
     }
+    project(
+        main,
+        seen,
+        &request.segments,
+        &request.feature_specs,
+        &request.network_feature_specs,
+        request.relations.into_iter(),
+        |id| nodes.get(&id).map(|n| [n.lon, n.lat]),
+        |id| nodes.get(&id).map(|n| &n.tags),
+        |id| ways.get(&id).map(Vec::as_slice),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn project<'a>(
+    main: HashSet<i64>,
+    mut seen: HashSet<i64>,
+    segments: &[Segment],
+    specs: &[Spec],
+    network_specs: &[Spec],
+    relations: impl Iterator<Item = Relation>,
+    point: impl Fn(i64) -> Option<[f64; 2]>,
+    tags: impl Fn(i64) -> Option<&'a crate::raw::Tags>,
+    way: impl Fn(i64) -> Option<&'a [i64]>,
+) -> Result<Value, String> {
     let mut segment_ids = HashSet::new();
-    for segment in &request.segments {
+    let mut endpoints = Vec::with_capacity(segments.len());
+    for segment in segments {
         let [a, b] = segment.nodes;
+        let (Some(start), Some(end)) = (point(a), point(b)) else {
+            return Err("invalid projection segment".into());
+        };
         if a == b
-            || !nodes.contains_key(&a)
-            || !nodes.contains_key(&b)
             || !segment_ids.insert((a, b))
             || !segment.length_m.is_finite()
             || segment.length_m < 0.
@@ -118,44 +149,53 @@ fn build(request: Request) -> Result<Value, String> {
         {
             return Err("invalid projection segment".into());
         }
+        endpoints.push((start, end));
     }
+    drop(segment_ids);
     let mut events = Vec::new();
-    if request.segments.is_empty() {
+    if segments.is_empty() {
         return Ok(json!({"schema_version":1,"events":events}));
     }
-    for relation in request.relations {
+    // Empty rules can match untagged nodes. Otherwise retain only tagged
+    // candidates, in ascending ID order with way membership taking precedence.
+    let empty = crate::raw::Tags::new();
+    let accept_empty = network_specs
+        .iter()
+        .any(|s| s.classify_by(|_| None).is_some());
+    for relation in relations {
         if !relation.way_ids.iter().any(|id| main.contains(id)) {
             continue;
         }
-        let way_nodes: HashSet<_> = relation
-            .way_ids
-            .iter()
-            .filter_map(|id| ways.get(id))
-            .flatten()
-            .copied()
-            .collect();
-        let candidates: BTreeSet<_> = way_nodes.iter().copied().chain(relation.node_ids).collect();
-        for id in candidates {
-            if seen.contains(&id) {
+        let mut candidates = BTreeMap::new();
+        for (id, on_way) in relation.node_ids.into_iter().map(|id| (id, false)).chain(
+            relation
+                .way_ids
+                .into_iter()
+                .filter_map(&way)
+                .flatten()
+                .map(|&id| (id, true)),
+        ) {
+            if !seen.contains(&id) && (accept_empty || tags(id).is_some_and(|t| !t.is_empty())) {
+                candidates.insert(id, on_way);
+            }
+        }
+        for (id, on_way) in candidates {
+            let Some(node) = point(id) else { continue };
+            let node_tags = tags(id).unwrap_or(&empty);
+            if !network_specs.iter().any(|spec| {
+                spec.classify_by(|k| node_tags.get(k).map(|v| v.as_str()))
+                    .is_some()
+            }) {
                 continue;
             }
-            let Some(node) = nodes.get(&id) else { continue };
-            if !request
-                .network_feature_specs
+            let kind = specs
                 .iter()
-                .any(|spec| spec.classify(&node.tags).is_some())
-            {
-                continue;
-            }
-            let kind = request
-                .feature_specs
-                .iter()
-                .find_map(|spec| spec.classify(&node.tags))
+                .find_map(|spec| spec.classify_by(|k| node_tags.get(k).map(|v| v.as_str())))
                 .ok_or("network feature without general classification")?;
             let mut best: Option<(f64, i64, i64, f64, usize)> = None;
-            for (index, segment) in request.segments.iter().enumerate() {
+            for (index, segment) in segments.iter().enumerate() {
                 let [a, b] = segment.nodes;
-                let (offset, fraction) = projection(node, &nodes[&a], &nodes[&b])?;
+                let (offset, fraction) = projection(node, endpoints[index].0, endpoints[index].1)?;
                 let candidate = (offset, a, b, fraction, index);
                 // The final index is only a lookup; the first four fields are
                 // the exact reference tie key. Duplicate segments are rejected.
@@ -166,14 +206,14 @@ fn build(request: Request) -> Result<Value, String> {
                 }
             }
             let (offset, a, b, fraction, index) = best.unwrap();
-            let segment = &request.segments[index];
+            let segment = &segments[index];
             let km = (segment.start_distance_m + fraction * segment.length_m) / 1000.;
             if !km.is_finite() {
                 return Err("non-finite projected kilometre".into());
             }
             events.push(json!({"node_id":id,"km":km,"kind":kind,
-                "label":node.tags.get("name").map_or("",String::as_str),
-                "match_method":if way_nodes.contains(&id) { "network_node_projection" } else { "relation_node_projection" },
+                "label":node_tags.get("name").map_or("",|v| v.as_str()),
+                "match_method":if on_way { "network_node_projection" } else { "relation_node_projection" },
                 "segment_node_ids":[a,b],"fraction":fraction,"offset_squared":offset}));
             seen.insert(id);
         }
@@ -186,83 +226,94 @@ pub fn run() -> Result<Value, String> {
     build(request)
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RetainedOptions {
-    main_way_ids: Vec<i64>,
-    assigned_node_ids: Vec<i64>,
-    segments: Vec<Segment>,
-    feature_specs: Vec<Spec>,
-    network_feature_specs: Vec<Spec>,
+fn distinct(ids: &[i64]) -> bool {
+    if ids.windows(2).all(|pair| pair[0] < pair[1]) {
+        return true;
+    }
+    let mut sorted = ids.to_vec();
+    sorted.sort_unstable();
+    sorted.windows(2).all(|pair| pair[0] != pair[1])
 }
 
-/// Keep the schema-13 algorithm and validation, but avoid whole-dataset JSON
-/// trees when the model already holds an imported native dataset.
-pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
-    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+pub(crate) fn retained(
+    data: &crate::pbf::Imported,
+    main_ids: &[i64],
+    assigned: &[i64],
+    segments: &[Segment],
+    specs: &[Spec],
+    network_specs: &[Spec],
+) -> Result<Value, String> {
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    build(Request {
-        schema_version: 13,
-        nodes: order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                Node {
-                    id: *id,
-                    lon: n.lon,
-                    lat: n.lat,
-                    tags: data
-                        .node_tags
-                        .get(id)
-                        .into_iter()
-                        .flatten()
-                        .map(|(k, v)| (k.clone(), v.clone()))
-                        .collect(),
-                }
-            })
-            .collect(),
-        ways: order
-            .ways
-            .iter()
-            .map(|id| Way {
-                id: *id,
-                nodes: data.ways[id].nodes.clone(),
-            })
-            .collect(),
-        relations: order
-            .relations
-            .iter()
-            .map(|id| {
-                let r = &data.relations[id];
-                Relation {
-                    id: *id,
-                    way_ids: r
-                        .members
-                        .iter()
-                        .filter(|m| m.kind == "way")
-                        .filter_map(|m| m.r#ref)
-                        .collect(),
-                    node_ids: r
-                        .members
-                        .iter()
-                        .filter(|m| m.kind == "node")
-                        .filter_map(|m| m.r#ref)
-                        .collect(),
-                }
-            })
-            .collect(),
-        main_way_ids: options.main_way_ids,
-        assigned_node_ids: options.assigned_node_ids,
-        segments: options.segments,
-        feature_specs: options.feature_specs,
-        network_feature_specs: options.network_feature_specs,
-    })
+    validate_specs(specs)?;
+    validate_specs(network_specs)?;
+    let main = unique(main_ids)?;
+    let seen = unique(assigned)?;
+    // Validate the source traversal without building a second coordinate table.
+    if !distinct(&order.nodes)
+        || order.nodes.iter().any(|id| {
+            data.nodes
+                .get(id)
+                .is_none_or(|n| !n.lon.is_finite() || !n.lat.is_finite())
+        })
+    {
+        return Err("invalid or duplicate projection node".into());
+    }
+    if !distinct(&order.ways) {
+        return Err("duplicate projection way".into());
+    }
+    if !distinct(&order.relations) {
+        return Err("duplicate projection relation".into());
+    }
+    let relations = order.relations.iter().map(|id| {
+        let members = &data.relations[id].members;
+        let ids = |kind: &str| {
+            members
+                .iter()
+                .filter(|m| m.kind == kind)
+                .filter_map(|m| m.r#ref)
+                .collect()
+        };
+        Relation {
+            id: *id,
+            way_ids: ids("way"),
+            node_ids: ids("node"),
+        }
+    });
+    project(
+        main,
+        seen,
+        segments,
+        specs,
+        network_specs,
+        relations,
+        |id| data.nodes.get(&id).map(|n| [n.lon, n.lat]),
+        |id| data.node_tags.get(&id),
+        |id| data.ways.get(&id).map(|w| w.nodes.as_slice()),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+        #[derive(Deserialize)]
+        struct Options {
+            main_way_ids: Vec<i64>,
+            assigned_node_ids: Vec<i64>,
+            segments: Vec<Segment>,
+            feature_specs: Vec<Spec>,
+            network_feature_specs: Vec<Spec>,
+        }
+        let o: Options = serde_json::from_value(options).unwrap();
+        super::retained(
+            data,
+            &o.main_way_ids,
+            &o.assigned_node_ids,
+            &o.segments,
+            &o.feature_specs,
+            &o.network_feature_specs,
+        )
+    }
     #[test]
     fn retained_matches_json_membership_order_and_validation() {
         let spec =
@@ -297,12 +348,7 @@ mod tests {
                 .nodes
                 .iter()
                 .filter(|n| !n.tags.is_empty())
-                .map(|n| {
-                    (
-                        n.id,
-                        n.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                    )
-                })
+                .map(|n| (n.id, n.tags.strings().collect()))
                 .collect(),
             ways: source
                 .ways
@@ -312,9 +358,9 @@ mod tests {
                         w.id,
                         crate::raw::RawWay {
                             id: w.id,
-                            nodes: w.nodes.clone(),
+                            nodes: w.nodes.clone().into(),
                             tags: Default::default(),
-                            name_key: String::new(),
+                            name_key: Default::default(),
                         },
                     )
                 })
@@ -348,6 +394,7 @@ mod tests {
                 .collect(),
             tag_orders: None,
             order: Some(crate::pbf::DatasetOrder {
+                all_nodes_unordered: false,
                 nodes: vec![1, 2, 3],
                 ways: vec![10, 11],
                 relations: vec![20, 21],
@@ -398,25 +445,56 @@ mod tests {
         );
     }
     #[test]
+    fn untagged_candidates_preserve_order_and_way_precedence() {
+        let rule = json!([{"kind":"any","tags":[],"present_tags":[],"variants":[]}]);
+        let request = serde_json::from_value(json!({
+            "schema_version":13,
+            "nodes":[{"id":2,"lon":1.0,"lat":0.0,"tags":{}},
+                     {"id":1,"lon":0.0,"lat":0.0,"tags":{}},
+                     {"id":3,"lon":0.5,"lat":1.0,"tags":{}}],
+            "ways":[{"id":10,"nodes":[2,1,2]}],
+            "relations":[{"id":20,"way_ids":[10],"node_ids":[3,2,3]}],
+            "main_way_ids":[10],"assigned_node_ids":[],
+            "segments":[{"nodes":[1,2],"length_m":100.0,"start_distance_m":0.0}],
+            "feature_specs":rule,"network_feature_specs":rule
+        }))
+        .unwrap();
+        let result = build(request).unwrap();
+        let events = result["events"].as_array().unwrap();
+        assert_eq!(
+            events
+                .iter()
+                .map(|e| e["node_id"].as_i64().unwrap())
+                .collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        assert_eq!(events[1]["match_method"], "network_node_projection");
+        assert_eq!(events[2]["match_method"], "relation_node_projection");
+    }
+
+    #[test]
+    fn uniqueness_check_keeps_unsorted_input_order() {
+        let ids = [3, 1, 2];
+        assert!(distinct(&ids));
+        assert_eq!(ids, [3, 1, 2]);
+        assert!(!distinct(&[2, 1, 2]));
+        assert!(!distinct(&[1, 1]));
+    }
+
+    #[test]
     fn square_uses_reference_runtime_power_rounding() {
-        let x = std::hint::black_box(-0.19560765443721428);
-        assert_eq!(square(x), 0.03826235447442864);
-        assert_ne!(square(x), x * x);
+        let x = std::hint::black_box(-0.19560765443721428_f64);
+        // The system pow used by Python can agree with multiplication
+        // (macOS) or round one ULP higher (glibc). Keep the reference
+        // exponent opaque independently of the implementation under test.
+        let exponent = std::hint::black_box(2.0_f64);
+        let reference = x.powf(exponent);
+        assert_eq!(square(x).to_bits(), reference.to_bits());
+        assert!(reference.to_bits().abs_diff((x * x).to_bits()) <= 1);
     }
     #[test]
     fn collapsed_geometry_projects_to_segment_start() {
-        let a = Node {
-            id: 1,
-            lon: 10.,
-            lat: 51.,
-            tags: HashMap::new(),
-        };
-        let p = Node {
-            id: 3,
-            lon: 10.1,
-            lat: 51.1,
-            tags: HashMap::new(),
-        };
-        assert_eq!(projection(&p, &a, &a).unwrap().1, 0.);
+        let a = [10., 51.];
+        assert_eq!(projection([10.1, 51.1], a, a).unwrap().1, 0.);
     }
 }

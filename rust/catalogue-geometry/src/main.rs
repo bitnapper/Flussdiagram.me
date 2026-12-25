@@ -1,5 +1,4 @@
 //! One versioned catalogue-geometry request per process; diagnostics on stderr.
-mod shared_data;
 mod area_json;
 mod areas;
 mod artifact_json;
@@ -38,6 +37,7 @@ mod model_start;
 mod model_transfers;
 mod model_underground;
 mod network_projection;
+mod node_store;
 mod object_index;
 mod object_publication;
 mod osm_metadata;
@@ -52,6 +52,7 @@ mod radial_svg;
 mod raw;
 mod regional_publication_file;
 mod regional_records;
+mod regional_source;
 mod regional_subset;
 mod retained_model_json;
 mod river_document;
@@ -60,6 +61,7 @@ mod river_render_plan;
 mod river_svg;
 mod runtime_profile;
 mod seo_html;
+mod shared_data;
 mod side_feature_assembly;
 mod side_groups;
 mod side_metadata;
@@ -78,7 +80,9 @@ mod transfers;
 mod underground_flags;
 mod underground_runs;
 mod waterbody_publication;
+mod way_map;
 mod way_metadata;
+mod way_nodes;
 mod worker_protocol;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -88,8 +92,9 @@ use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::time::Instant;
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[repr(C)]
 struct Node {
     id: i64,
     lon: f64,
@@ -101,7 +106,7 @@ struct Way {
     id: i64,
     nodes: Vec<i64>,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Group {
     id: String,
@@ -400,11 +405,7 @@ fn main() {
     let result = (|| -> Result<(), String> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
         if args.first().is_some_and(|s| s == "--native-build") {
-            let report = runtime_profile::run(&args[1..])?;
-            if report.get("help").is_none() {
-                println!("{report}");
-            }
-            if report["summary"]["failed"].as_u64().unwrap_or(0) > 0 {
+            if runtime_profile::run(&args[1..])?.print()? {
                 std::process::exit(2);
             }
             return Ok(());
@@ -415,9 +416,7 @@ fn main() {
             );
         }
         if args.len() == 1 && args[0] == "--build-rivers" {
-            let report = worker_protocol::build_rivers()?;
-            println!("{report}");
-            if report["summary"]["failed"].as_u64().unwrap_or(0) > 0 {
+            if worker_protocol::build_rivers()?.print()? {
                 std::process::exit(2);
             }
             return Ok(());

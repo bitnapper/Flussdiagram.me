@@ -15,8 +15,14 @@ mod noop;
 pub(super) mod processes;
 #[path = "native_build_publication.rs"]
 mod publication;
+#[path = "native_build_region_input.rs"]
+mod region_input;
+#[path = "native_build_region_snapshot.rs"]
+mod region_snapshot;
 #[path = "native_build_replay.rs"]
 mod replay;
+#[path = "native_build_report.rs"]
+mod report;
 #[path = "native_build_review.rs"]
 mod review;
 #[path = "native_build_selection.rs"]
@@ -175,6 +181,7 @@ fn file(path: &Path, relative: &str, limit: u64) -> Result<Value, String> {
 }
 fn publish(
     store: &Store,
+    areas: &BuildAreas,
     key: &str,
     id: &str,
     row: &Value,
@@ -183,10 +190,23 @@ fn publish(
 ) -> Result<Value, String> {
     fs::create_dir(directory).map_err(|e| e.to_string())?;
     let json_started = Instant::now();
-    store.model_json_file(
+    // Native batches finish graph-dependent work before handing off the model.
+    let model = &store
+        .values
+        .get(key)
+        .ok_or("missing native batch result")?
+        .0["model"];
+    let identity = model["wikidata_id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| model["river_id"].as_str());
+    if identity != Some(id) {
+        return Err("native model belongs to a different river".into());
+    }
+    let written = crate::retained_model_json::write_prepared(
+        model,
         key,
         id,
-        126,
         json!({"schema_version":126,
         "metadata_file":row["metadata"],"metadata_limit_bytes":r.file_limit_bytes,
         "output_path":directory.join("river.json")}),
@@ -195,20 +215,57 @@ fn publish(
     let area_started = Instant::now();
     if r.areas {
         let enriched = directory.join("river.areas.json");
-        crate::area_json::enrich_dataset(
-            json!({"schema_version":106,"river_id":id,
-                "input_path":directory.join("river.json"),"output_path":enriched,
-                "input_limit_bytes":r.file_limit_bytes}),
-            &store.area_indices["areas"],
-            &store.datasets["region"].0,
-        )?;
+        let input = directory.join("river.json");
+        let dataset = &store.datasets["region"].0;
+        // Large intersections and JSON trees leave allocator pages behind
+        // in the coordinator long after the area query has completed.
+        if let Some(archive) = areas
+            .archive
+            .as_ref()
+            .filter(|_| written["bytes"].as_u64().unwrap_or(0) >= 256 * 1024)
+        {
+            let ids = crate::area_json::publication_main_nodes(&input, r.file_limit_bytes, id)?;
+            let coordinates = ids
+                .into_iter()
+                .map(|id| dataset.nodes.get(&id).map(|n| [n.lon, n.lat]))
+                .collect::<Option<Vec<_>>>()
+                .unwrap_or_default();
+            let features = &r.model_configuration["features"];
+            processes::child_output(
+                "area-enrich",
+                json!({
+                    "archive":archive.path(), "signature":areas.signature,
+                    "geos_library":features["geos_library"], "geos_version":features["geos_version"],
+                    "request":{"schema_version":105,"river_id":id,"input_path":input,
+                        "output_path":enriched,"input_limit_bytes":r.file_limit_bytes,
+                        "input_sha256":written["sha256"],"main_coordinates":coordinates}
+                }),
+                std::process::Stdio::null(),
+            )?;
+        } else {
+            crate::area_json::enrich_dataset(
+                json!({"schema_version":106,"river_id":id,
+                    "input_path":input,"output_path":enriched,
+                    "input_limit_bytes":r.file_limit_bytes}),
+                &store.area_indices["areas"],
+                dataset,
+            )?;
+        }
         fs::rename(enriched, directory.join("river.json")).map_err(|e| e.to_string())?;
     }
     let area_seconds = area_started.elapsed().as_secs_f64();
     let svg_started = Instant::now();
     let mut svg = r.svg_request.clone();
     svg["output_path"] = json!(directory.join("river.svg"));
-    store.model_svg_file(key, id, 125, svg)?;
+    // Rendering expands the model into a document and a layout plan.
+    // Keep these temporary allocations out of subsequent isolated batches.
+    if written["bytes"].as_u64().unwrap_or(0) >= 256 * 1024
+        && std::env::var("FLUSSDIAGRAMME_BATCH_PROCESS").as_deref() == Ok("1")
+    {
+        processes::child_output("river-svg", (id, model, svg), std::process::Stdio::null())?;
+    } else {
+        crate::river_document::retained_file(model, id, svg)?;
+    }
     let svg_seconds = svg_started.elapsed().as_secs_f64();
     let files_started = Instant::now();
     let geojson = row["geojson"]["file"]["output_path"]
@@ -224,7 +281,7 @@ fn publish(
         )?);
     }
     Ok(
-        json!({"files":files,"facts":store.model_publication(key,id,124)?["facts"],
+        json!({"files":files,"facts":crate::publication_view::facts(model)?,
         "phase_seconds":{"river_json":json_seconds,"svg":svg_seconds,
             "files_and_hashes":files_started.elapsed().as_secs_f64(),
             "area_enrichment":if r.areas {area_seconds} else {0.0}}}),
@@ -278,25 +335,81 @@ fn refresh_cached_areas(
 
 #[derive(Default)]
 struct BuildAreas {
+    archive: Option<tempfile::NamedTempFile>,
     signature: Option<String>,
     pending: Option<(crate::areas::Request, usize, usize)>,
-    index: Value,
     source_seconds: f64,
     index_seconds: f64,
 }
 impl BuildAreas {
-    fn import(store: &mut Store, r: &Request) -> Result<Self, String> {
+    fn source(r: &Request) -> Value {
+        json!({
+            "paths":r.paths,"osmium_command":r.osmium_command,
+            "geos_library":r.model_configuration["features"]["geos_library"],
+            "geos_version":r.model_configuration["features"]["geos_version"]
+        })
+    }
+
+    fn prepare(
+        r: &Request,
+        root: &std::path::Path,
+        shared: Option<&[String]>,
+    ) -> Result<Option<(tempfile::NamedTempFile, f64)>, String> {
+        if !r.areas
+            || (r.selection.is_none() && r.river_ids.is_empty())
+            || std::env::var("FLUSSDIAGRAMME_AREA_ARCHIVE").as_deref() != Ok("1")
+            || std::env::var("FLUSSDIAGRAMME_AREA_PROCESS").as_deref() != Ok("1")
+        {
+            return Ok(None);
+        }
+        let started = Instant::now();
+        let file = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
+        let mut source = Self::source(r);
+        if let Some(paths) = shared {
+            // Exit the PBF scanner before mapping boundary nodes. Both
+            // consumers reuse the same files in the build's staging directory.
+            processes::child_output(
+                "shared-pbf",
+                json!({"paths": r.paths, "filters": r.filters, "targets": paths}),
+                std::process::Stdio::null(),
+            )?;
+            source["paths"] = json!(paths);
+        }
+        processes::child_output(
+            "areas",
+            &source,
+            file.reopen().map_err(|e| e.to_string())?.into(),
+        )?;
+        Ok(Some((file, started.elapsed().as_secs_f64())))
+    }
+
+    fn import(
+        store: &mut Store,
+        r: &Request,
+        prepared: Option<(tempfile::NamedTempFile, f64)>,
+    ) -> Result<Self, String> {
         if !r.areas || r.river_ids.is_empty() {
             return Ok(Self::default());
         }
         let started = Instant::now();
+        if let Some((file, elapsed)) = prepared {
+            let (request, signature, bytes) = crate::areas::Request::prepared(
+                file.reopen().map_err(|e| e.to_string())?,
+                &r.model_configuration["features"],
+            )?;
+            store.check_area_budget(bytes)?;
+            store.area_bytes += bytes;
+            return Ok(Self {
+                archive: Some(file),
+                signature: Some(signature),
+                pending: Some((request, bytes, bytes)),
+                source_seconds: elapsed + started.elapsed().as_secs_f64(),
+                ..Self::default()
+            });
+        }
         eprintln!("Rust: importing boundary data");
         store.check_area_budget(2 * 1024 * 1024)?;
-        let request = crate::areas::Request::from_pbf(json!({
-            "paths":r.paths,"osmium_command":r.osmium_command,
-            "geos_library":r.model_configuration["features"]["geos_library"],
-            "geos_version":r.model_configuration["features"]["geos_version"]
-        }))?;
+        let request = crate::areas::Request::from_pbf(Self::source(r))?;
         let mut areas = Self::reserve(store, request)?;
         areas.source_seconds = started.elapsed().as_secs_f64();
         Ok(areas)
@@ -321,7 +434,9 @@ impl BuildAreas {
         if let Some((request, bytes, reserved)) = self.pending.take() {
             let started = Instant::now();
             store.area_bytes -= reserved;
-            self.index = store.retain_area_index("areas".into(), 103, request, bytes)?;
+            let index = crate::areas::Index::start(request, bytes)?;
+            store.area_indices.insert("areas".into(), index);
+            store.area_bytes += bytes;
             self.index_seconds = started.elapsed().as_secs_f64();
             eprintln!(
                 "Rust: area index ready in {:.1}s; {}",
@@ -332,23 +447,31 @@ impl BuildAreas {
         Ok(())
     }
 
-    fn release(&mut self, store: &mut Store) {
+    fn release(&mut self, store: &mut Store) -> Result<Value, String> {
         if let Some((_, _, reserved)) = self.pending.take() {
             store.area_bytes -= reserved;
         }
         if let Some(index) = store.area_indices.remove("areas") {
             store.area_bytes -= index.bytes;
+            // The full inventory is only needed after the last river batch.
+            return index.report("areas", 103);
         }
+        Ok(Value::Null)
     }
 }
 
 pub(super) fn run(r: Request) -> Result<Value, String> {
-    run_stage(r, false)
+    run_stage(r, None, None)
 }
-pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Value, String> {
+pub(super) fn run_stage(
+    mut r: Request,
+    plan: Option<Value>,
+    snapshot: Option<PathBuf>,
+) -> Result<Value, String> {
+    let defer_finalization = plan.is_some();
     validate(&r)?;
     if r.finalize_from.is_some() {
-        return replay::run(r);
+        return Err("replay requires the native build supervisor".into());
     }
     // The finalizer independently hashes the inputs again when it validates
     // this checkpoint. Both model-stage signatures can share this snapshot.
@@ -389,144 +512,116 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     let work = staging.path().join("work");
     fs::create_dir(&rivers).map_err(|e| e.to_string())?;
     fs::create_dir(&work).map_err(|e| e.to_string())?;
+    let shared = (r.areas
+        && (r.selection.is_some() || !r.river_ids.is_empty())
+        && [
+            "FLUSSDIAGRAMME_AREA_ARCHIVE",
+            "FLUSSDIAGRAMME_AREA_PROCESS",
+            "FLUSSDIAGRAMME_SHARED_PBF",
+        ]
+        .iter()
+        .all(|key| std::env::var(key).as_deref() == Ok("1"))
+        && crate::pbf::shared::supported(&r.paths, &r.filters))
+    .then(|| {
+        (0..r.paths.len())
+            .map(|i| {
+                staging
+                    .path()
+                    .join(format!("shared-{i}.pbf"))
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect::<Vec<_>>()
+    });
+    let prepared_areas = BuildAreas::prepare(&r, staging.path(), shared.as_deref())?;
     let mut store = Store::empty(r.retained_limit_bytes);
     store.model_pool = Some(batch::parallel::Pool::default());
-    let phase = Instant::now();
-    eprintln!("Rust: PBF import started ({} input files)", r.paths.len());
-    let imported = store.import_pbf(
-        "region".into(),
-        r.paths.clone(),
-        r.osmium_command.clone(),
-        r.filters.clone(),
-        PbfImportOptions {
-            casefold: r.casefold.clone(),
-            whitespace: r.whitespace.clone(),
-            preserve_tag_order: true,
-        },
-    )?;
-    let import_seconds = phase.elapsed().as_secs_f64();
-    eprintln!(
-        "Rust: PBF import completed in {:.1}s; dataset counts: {}. Selecting targets...",
-        import_seconds, imported["dataset_counts"]
-    );
-    eprintln!("Rust: {}", memory::status());
-    let phase = Instant::now();
-    let data = &store.datasets["region"].0;
-    let (groups, links) = crate::raw::groups(
-        &data.nodes.keys().copied().collect(),
-        &data.ways,
-        &data.relations,
-        None,
-    );
-    let names: BTreeMap<_, _> = if r.review.is_some() {
-        groups
-            .iter()
-            .map(|g| {
-                (
-                    g.id.clone(),
-                    g.properties
-                        .as_ref()
-                        .and_then(|p| p.get("name"))
-                        .and_then(Value::as_str)
-                        .unwrap_or(&g.id)
-                        .to_owned(),
-                )
-            })
-            .collect()
-    } else {
-        BTreeMap::new()
-    };
-    let selection_report = if let Some(selection) = &r.selection {
-        let (ids, report) = selection::resolve(groups, data, selection)?;
+    let archive_enabled = defer_finalization
+        && std::env::var("FLUSSDIAGRAMME_REGIONAL_ARCHIVE").as_deref() == Ok("1");
+    let region = if archive_enabled
+        && std::env::var("FLUSSDIAGRAMME_REGION_PROCESS").as_deref() == Ok("1")
+    {
+        use std::io::Seek;
+        let mut file = tempfile::tempfile_in(staging.path()).map_err(|e| e.to_string())?;
+        processes::child_output(
+            "region",
+            &json!({"plan":plan,"inputs":initial_inputs,"snapshot":snapshot,"shared":shared}),
+            file.try_clone().map_err(|e| e.to_string())?.into(),
+        )?;
+        file.rewind().map_err(|e| e.to_string())?;
+        let (region, ids, workers): (Region, Vec<String>, usize) = store.restore_region(file)?;
         r.river_ids = ids;
-        Some(report)
-    } else {
-        drop(groups);
-        None
-    };
-    eprintln!("Rust: selected {} river targets", r.river_ids.len());
-    let job_limits = r.jobs.as_ref().map(|mode| {
-        let (workers, limits) = jobs::host(mode, r.river_ids.len());
         r.workers = workers;
-        limits
-    });
-    // Match the regional Python contract: fallback links may only name a
-    // requested target that is not excluded by the active review decisions.
-    let link_targets: HashSet<&str> = r
-        .river_ids
-        .iter()
-        .map(String::as_str)
-        .filter(|id| {
-            !r.review
-                .as_ref()
-                .is_some_and(|review| review.decisions.contains_key(*id))
-        })
-        .collect();
-    r.model_configuration["finalize"]["way_river_ids"] = json!(links
-        .into_iter()
-        .filter(|(_, river_id)| link_targets.contains(river_id.as_str()))
-        .map(|(way_id, river_id)| json!({"way_id":way_id,"river_id":river_id}))
-        .collect::<Vec<_>>());
-    let features = &r.model_configuration["features"];
-    eprintln!(
-        "Rust: preparing regional index ({} workers, batch size {})",
-        r.workers, r.batch_size
-    );
-    store.regional_index(
-        "region".into(),
-        features["geos_library"]
-            .as_str()
-            .ok_or("missing GEOS library")?
-            .into(),
-        features["geos_version"]
-            .as_str()
-            .ok_or("missing GEOS version")?
-            .into(),
-    )?;
-    let index_seconds = phase.elapsed().as_secs_f64();
-    let phase = Instant::now();
-    eprintln!(
-        "Rust: regional index ready; {}; structural QA started",
-        memory::status()
-    );
-    let structural_qa = crate::structural_qa::retained(
-        &store.datasets["region"].0,
-        Some(r.river_ids.iter().cloned().collect()),
-    )?;
-    let structural_qa_seconds = phase.elapsed().as_secs_f64();
-    let inputs = match initial_inputs {
-        Some(inputs) => inputs,
-        None => cache::input_digests(&r)?,
+        r.model_configuration["finalize"]["way_river_ids"] = json!([]);
+        eprintln!("Rust: regional handoff loaded; {}", memory::status());
+        region
+    } else {
+        let (mut region, originals) = prepare_region(
+            &mut store,
+            &mut r,
+            staging.path(),
+            initial_inputs,
+            archive_enabled,
+            false,
+            snapshot.as_deref(),
+            shared.as_deref(),
+        )?;
+        index_region(&mut store, &r, staging.path(), &mut region, originals)?;
+        region
     };
-    let (signature, river_context) = cache::signatures(&r, &inputs)?;
-    // Finalization binds the full mapping. Model batches and per-river cache
-    // checks only need links for their selected Ways.
-    let scoped_links = links::Links::take(&mut r.model_configuration)?;
-    eprintln!("Rust: model configuration prepared; {}", memory::status());
+    for path in shared.into_iter().flatten() {
+        fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    let Region {
+        imported,
+        import_seconds,
+        index_seconds,
+        structural_qa,
+        structural_qa_seconds,
+        names,
+        selection_report,
+        job_limits,
+        signature,
+        river_context,
+        scoped_links,
+    } = region;
     let mut live_timings = timings::Timings::default();
     let mut reused_count = 0;
     let mut areas_rechecked = 0;
     let mut area_models_updated = 0;
+    // Only the in-process finalizer needs random access to completed rows.
     let mut rows = Vec::new();
+    let mut spool = defer_finalization
+        .then(|| cache::RiverRows::new(staging.path()))
+        .transpose()?;
+    let (mut processed, mut failed, mut deferred, mut review_required) =
+        (0usize, 0usize, 0usize, 0usize);
     let mut batches = Vec::new();
-    let mut areas = BuildAreas::import(&mut store, &r)?;
-    let fingerprint_source = Arc::new(fingerprints::Source::new(
-        Arc::clone(&store.datasets["region"].0),
-        scoped_links,
-        river_context,
-    ));
-    let fingerprint_worker = (r.workers > 1 && r.batch_size > 1 && r.river_ids.len() > 1)
-        .then(|| fingerprint_source.start_worker())
+    let mut areas = BuildAreas::import(&mut store, &r, prepared_areas)?;
+    // Archived signatures are already complete. A second Arc here would
+    // prevent the coordinator from replacing the mapped coordinate table.
+    let scoped_links = Arc::new(scoped_links);
+    let fingerprint_source = (!archive_enabled).then(|| {
+        Arc::new(fingerprints::Source::new(
+            Arc::clone(&store.datasets["region"].0),
+            Arc::clone(&scoped_links),
+            river_context,
+        ))
+    });
+    let fingerprint_worker = fingerprint_source
+        .as_ref()
+        .filter(|_| r.workers > 1 && r.batch_size > 1 && r.river_ids.len() > 1)
+        .map(|source| source.start_worker())
         .transpose()?;
     let fingerprint_group_size = if fingerprint_worker.is_some() {
         fingerprints::GROUP_SIZE
     } else {
         1
     };
-    let scoped_links = &fingerprint_source.links;
     eprintln!("Rust: structural QA completed; processing river batches");
     for (number, ids) in r.river_ids.chunks(r.batch_size).enumerate() {
         let preparation_started = Instant::now();
+        store.load_archive_entries(ids, processed + ids.len() == r.river_ids.len())?;
         let mut review_rows = live_timings.cache_check("review", || {
             ids.iter()
                 .map(|id| match (&r.review, &mut review_state) {
@@ -542,7 +637,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         })?;
         let mut checks = Vec::with_capacity(ids.len());
         let mut pending = Vec::new();
-        let mut selected_ways = std::collections::BTreeSet::new();
+        let mut selected_ways = BTreeMap::new();
         for (group_index, group) in ids.chunks(fingerprint_group_size).enumerate() {
             let first = group_index * fingerprint_group_size;
             let mut jobs = std::array::from_fn(|_| None);
@@ -550,7 +645,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
             // GEOS selection stays on this thread. Retain at most one small group
             // of ID lists while both fingerprint workers borrow the source.
             for (offset, id) in group.iter().enumerate() {
-                if review_rows[first + offset].is_none() {
+                if !archive_enabled && review_rows[first + offset].is_none() {
                     let started = Instant::now();
                     let selection = live_timings
                         .cache_check("selection", || store.regional_select("region", id).ok());
@@ -558,9 +653,11 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                     jobs[offset] = selection.map(|selection| fingerprints::Job::new(id, selection));
                 }
             }
-            live_timings.cache_check("fingerprint", || {
-                fingerprint_source.calculate_group(fingerprint_worker.as_ref(), &mut jobs)
-            })?;
+            if let Some(source) = &fingerprint_source {
+                live_timings.cache_check("fingerprint", || {
+                    source.calculate_group(fingerprint_worker.as_ref(), &mut jobs)
+                })?;
+            }
             for (offset, (id, job)) in group.iter().zip(jobs).enumerate() {
                 let started = Instant::now();
                 let i = first + offset;
@@ -570,30 +667,29 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                     seconds += elapsed;
                     (Some(selection), Some(signature))
                 } else {
-                    (None, None)
+                    (None, store.archive.as_ref().and_then(|a| a.signature(id)))
                 };
-                let hit = river_signature
-                    .as_ref()
-                    .filter(|_| r.incremental)
-                    .and_then(|signature| {
-                        cache::reused(
-                            &r.output_path,
-                            signature,
-                            areas.signature.as_deref(),
-                            id,
-                            r.file_limit_bytes,
-                            &mut live_timings,
-                        )
-                    });
+                let hit =
+                    river_signature
+                        .as_ref()
+                        .filter(|_| r.incremental)
+                        .and_then(|signature| {
+                            cache::reused(
+                                &r.output_path,
+                                signature,
+                                areas.signature.as_deref(),
+                                id,
+                                r.file_limit_bytes,
+                                &mut live_timings,
+                            )
+                        });
                 if review_rows[i].is_none() && hit.is_none() {
                     pending.push((i, id));
+                    if let Some(archive) = &store.archive {
+                        archive.links(id, &r.river_ids, &mut selected_ways)?;
+                    }
                     if let Some(selected) = selection {
-                        selected_ways.extend(
-                            selected
-                                .ways
-                                .into_iter()
-                                .filter(|way| scoped_links.target(*way).is_some()),
-                        );
+                        selected_ways.extend(scoped_links.select(selected.ways));
                     }
                 }
                 checks.push((
@@ -618,7 +714,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                     .map_err(|e| e.to_string())
                 })
                 .collect::<Result<_, _>>()?;
-            let configuration = scoped_links.configuration(&r.model_configuration, selected_ways);
+            let configuration = links::configuration(&r.model_configuration, selected_ways);
             live_timings.wall(
                 "batch_preparation",
                 preparation_started.elapsed().as_secs_f64(),
@@ -632,20 +728,18 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                 );
                 batch::trace::snapshot("batch_store_before", None, &store);
             }
-            let batch = store.regional_model_batch(
-                "region",
-                123,
-                jobs,
-                configuration,
-                batch::Options {
-                    include_graph: true,
-                    prepare_qa: true,
-                    prepare_publication: true,
-                    prepare_geojson: true,
-                    prepare_metadata: true,
-                },
-                r.workers,
-            )?;
+            let batch = if std::env::var("FLUSSDIAGRAMME_BATCH_PROCESS").as_deref() == Ok("1") {
+                processes::isolated_batch(&mut store, jobs, configuration, r.workers, &work)?
+            } else {
+                store.regional_model_batch(
+                    "region",
+                    123,
+                    jobs,
+                    configuration,
+                    processes::model_options(),
+                    r.workers,
+                )?
+            };
             batch::trace::snapshot("batch_store_after", None, &store);
             let batch_seconds = phase.elapsed().as_secs_f64();
             live_timings.wall("model_batch", batch_seconds);
@@ -713,7 +807,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
                     let phase = Instant::now();
                     let directory = rivers.join(id);
                     let result = (|| -> Result<(), String> {
-                        let result = publish(&store, &key, id, &original, &directory, &r)?;
+                        let result = publish(&store, &areas, &key, id, &original, &directory, &r)?;
                         row["files"] = result["files"].clone();
                         row["facts"] = result["facts"].clone();
                         for (name, seconds) in result["phase_seconds"].as_object().unwrap() {
@@ -760,14 +854,25 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
             }
             row["cache_check_seconds"] = json!(checks[i].1);
             live_timings.row(&row);
-            rows.push(row);
+            match row["status"].as_str() {
+                Some("error") => failed += 1,
+                Some("deferred") => deferred += 1,
+                Some("review_required") => review_required += 1,
+                _ => {}
+            }
+            if let Some(file) = &mut spool {
+                file.push(&row)?;
+            } else {
+                rows.push(row);
+            }
+            processed += 1;
             let failures = live_timings.failed;
             let rendered = live_timings.rendered;
             let report_started = Instant::now();
             cache::report(
                 &r.output_path,
                 &json!({"schema_version":127,"completed":false,"runtime":runtime,
-                "processed":rows.len(),"last_river":id,
+                "processed":processed,"last_river":id,
                 "summary":{"requested":r.river_ids.len(),"rendered":rendered,"failed":failures},
                 "cache":{"reused":reused_count,"rebuilt":rendered-reused_count,
                     "areas_rechecked":areas_rechecked,"area_models_updated":area_models_updated},
@@ -775,10 +880,10 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
             )?;
             live_timings.wall("progress_report", report_started.elapsed().as_secs_f64());
         }
-        if number == 0 || (number + 1) % 25 == 0 || rows.len() == r.river_ids.len() {
+        if number == 0 || (number + 1) % 25 == 0 || processed == r.river_ids.len() {
             eprintln!(
                 "Rust: processed {}/{} river targets; elapsed {:.1}s; {}",
-                rows.len(),
+                processed,
                 r.river_ids.len(),
                 started.elapsed().as_secs_f64(),
                 memory::status()
@@ -790,16 +895,21 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         }
         fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
         fs::create_dir(&work).map_err(|e| e.to_string())?;
+        store.release_archive_entries();
         batch::trace::snapshot("batch_cleanup_complete", None, &store);
     }
     drop(fingerprint_worker);
     drop(fingerprint_source);
+    drop(scoped_links);
+    if let Some(archive) = store.archive.take() {
+        store.regional_bytes -= archive.bytes;
+    }
     let release = memory::Phase::start("release_river_state");
     if let Some(index) = store.regional_indices.remove("region") {
         store.regional_bytes -= index.bytes;
         drop(index);
     }
-    areas.release(&mut store);
+    let area_index = areas.release(&mut store)?;
     drop(store.model_pool.take());
     batch::trace::snapshot("finalization_river_state_released", None, &store);
     release.complete();
@@ -813,7 +923,17 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     );
     let waterbodies = if r.waterbodies && !defer_finalization {
         let phase = memory::Phase::start("waterbodies");
-        let result = waterbodies::publish(&store, &r, &rows, &signature, staging.path())?;
+        let files = cache::successful_files(&rows);
+        let water_signature = waterbodies::signature(&signature, &files);
+        let result = waterbodies::publish(
+            &mut store,
+            &r,
+            files.into_keys().collect(),
+            water_signature,
+            staging.path(),
+            false,
+            None,
+        )?;
         phase.complete();
         result
     } else {
@@ -821,8 +941,14 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     };
     let publication = if r.publication && !defer_finalization {
         let phase = memory::Phase::start("publication");
-        let result =
-            publication::publish(&store, &r, &rows, &signature, &waterbodies, staging.path())?;
+        let result = publication::publish(
+            &mut store,
+            &r,
+            &rows,
+            &signature,
+            &waterbodies,
+            staging.path(),
+        )?;
         phase.complete();
         result
     } else {
@@ -843,27 +969,18 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
     {
         return Err("native build retained state was not released".into());
     }
-    let failed = rows.iter().filter(|row| row["status"] == "error").count();
-    let deferred = rows
-        .iter()
-        .filter(|row| row["status"] == "deferred")
-        .count();
-    let review_required = rows
-        .iter()
-        .filter(|row| row["status"] == "review_required")
-        .count();
-    let rendered = rows.len() - failed - deferred - review_required;
+    let rendered = processed - failed - deferred - review_required;
     let phase = (!defer_finalization).then(|| memory::Phase::start("build_report"));
-    let requested = rows.len();
+    let requested = processed;
     let mut report = json!({"schema_version":127,"completed":true,"runtime":runtime,
         "scope":"native river, area, standing-water, global data and optional complete website publication",
         "publication_bbox":r.publication_bbox,
         "publication":null,
         "waterbodies":null,
-        "areas":{"enabled":r.areas,"index_prepared":!areas.index.is_null(),"index":areas.index},
+        "areas":{"enabled":r.areas,"index_prepared":!area_index.is_null(),"index":null},
         "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rendered-reused_count,
                     "areas_rechecked":areas_rechecked,"area_models_updated":area_models_updated},
-        "summary":{"requested":rows.len(),"rendered":rendered,"failed":failed},
+        "summary":{"requested":processed,"rendered":rendered,"failed":failed},
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
         "structural_qa":null,
         "live_timings":live_timings.report(),
@@ -877,6 +994,7 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
             "regional_indices":store.regional_indices.len(),"json_bytes":store.bytes,
             "dataset_bytes":store.dataset_bytes,"regional_bytes":store.regional_bytes}});
     // Move the large result trees rather than serializing them into duplicate Values.
+    report["areas"]["index"] = area_index;
     report["publication"] = publication;
     report["waterbodies"] = waterbodies;
     report["structural_qa"] = structural_qa;
@@ -907,7 +1025,11 @@ pub(super) fn run_stage(mut r: Request, defer_finalization: bool) -> Result<Valu
         report["finalization_input_signature"] = json!(finalization_input_signature);
         report["model_process_id"] = json!(std::process::id());
     }
-    cache::report(&r.output_path, &report)?;
+    if let Some(file) = spool {
+        file.checkpoint(&r.output_path, &report)?;
+    } else {
+        cache::report(&r.output_path, &report)?;
+    }
     if let Some(phase) = phase {
         phase.complete();
     }
@@ -933,10 +1055,10 @@ mod area_index_tests {
         let mut store = Store::empty(4 * 1024 * 1024);
         let mut areas = BuildAreas::reserve(&mut store, request()).unwrap();
         assert!(areas.signature.is_some());
-        assert!(areas.index.is_null());
+        assert!(areas.pending.is_some());
         assert!(store.area_indices.is_empty());
         assert_eq!(store.area_bytes, 2 * 1024 * 1024);
-        areas.release(&mut store);
+        assert!(areas.release(&mut store).unwrap().is_null());
         assert_eq!(store.area_bytes, 0);
         assert_eq!(areas.index_seconds, 0.0);
 
@@ -949,4 +1071,352 @@ mod area_index_tests {
         assert_eq!(store.area_bytes, 0);
         assert!(store.area_indices.is_empty());
     }
+}
+
+fn mapped_node_dir(staging: &std::path::Path) -> Option<&std::path::Path> {
+    (std::env::var("FLUSSDIAGRAMME_MAPPED_NODES").as_deref() == Ok("1")).then_some(staging)
+}
+
+#[derive(serde::Serialize, Deserialize)]
+struct Region {
+    imported: Value,
+    import_seconds: f64,
+    index_seconds: f64,
+    structural_qa: Value,
+    structural_qa_seconds: f64,
+    names: BTreeMap<String, String>,
+    selection_report: Option<Value>,
+    job_limits: Option<Value>,
+    signature: String,
+    river_context: String,
+    scoped_links: links::Links,
+}
+
+fn region_stage(value: Value) -> Result<(), String> {
+    let mut r: Request =
+        serde_json::from_value(value["plan"].clone()).map_err(|e| e.to_string())?;
+    validate(&r)?;
+    let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut store = Store::empty(r.retained_limit_bytes);
+    let file = tempfile::tempfile_in(root.path()).map_err(|e| e.to_string())?;
+    processes::child_output(
+        "region-import",
+        value,
+        file.try_clone().map_err(|e| e.to_string())?.into(),
+    )?;
+    let handoff_bytes = file.metadata().map_err(|e| e.to_string())?.len();
+    let started = Instant::now();
+    let (mut region, ids, workers, originals) =
+        region_input::restore(file, root.path(), &mut store)?;
+    r.river_ids = ids;
+    r.workers = workers;
+    let elapsed = started.elapsed().as_secs_f64();
+    region.import_seconds += elapsed;
+    eprintln!(
+        "Rust: regional index input restored ({handoff_bytes} bytes) in {elapsed:.3}s; {}",
+        memory::status()
+    );
+    index_region(&mut store, &r, root.path(), &mut region, Some(originals))?;
+    store
+        .export_region((region, &r.river_ids, r.workers), &r.river_ids)
+        .map_err(|e| e.to_string())?;
+    eprintln!("Rust: regional preparation completed; {}", memory::status());
+    Ok(())
+}
+
+fn region_import_stage(mut value: Value) -> Result<(), String> {
+    let mut r: Request = serde_json::from_value(value["plan"].take()).map_err(|e| e.to_string())?;
+    validate(&r)?;
+    let inputs = serde_json::from_value(value["inputs"].take()).map_err(|e| e.to_string())?;
+    let root = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut store = Store::empty(r.retained_limit_bytes);
+    let snapshot: Option<PathBuf> =
+        serde_json::from_value(value["snapshot"].take()).map_err(|e| e.to_string())?;
+    let shared: Option<Vec<String>> =
+        serde_json::from_value(value["shared"].take()).map_err(|e| e.to_string())?;
+    let (region, originals) = prepare_region(
+        &mut store,
+        &mut r,
+        root.path(),
+        inputs,
+        true,
+        true,
+        snapshot.as_deref(),
+        shared.as_deref(),
+    )?;
+    region_input::write(
+        std::io::stdout().lock(),
+        &store.datasets["region"].0,
+        originals.ok_or("missing regional originals")?,
+        (region, r.river_ids, r.workers),
+    )
+    .map_err(|e| format!("writing regional index input: {e}"))?;
+    eprintln!(
+        "Rust: regional import handoff complete; {}",
+        memory::status()
+    );
+    Ok(())
+}
+
+fn prepare_region(
+    store: &mut Store,
+    r: &mut Request,
+    root: &std::path::Path,
+    initial_inputs: Option<Vec<String>>,
+    archive_enabled: bool,
+    isolated: bool,
+    snapshot: Option<&Path>,
+    shared: Option<&[String]>,
+) -> Result<(Region, Option<crate::regional_source::Source>), String> {
+    let phase = Instant::now();
+    eprintln!("Rust: PBF import started ({} input files)", r.paths.len());
+    batch::trace::snapshot("before_pbf_import", None, store);
+    let imported = store.import_pbf(
+        "region".into(),
+        shared.unwrap_or(&r.paths).to_vec(),
+        r.osmium_command.clone(),
+        r.filters.clone(),
+        PbfImportOptions {
+            casefold: r.casefold.clone(),
+            whitespace: r.whitespace.clone(),
+            preserve_tag_order: true,
+        },
+        if archive_enabled {
+            crate::pbf::ImportMode::Regional
+        } else {
+            crate::pbf::ImportMode::Full
+        },
+        if isolated || snapshot.is_some() {
+            Some(root)
+        } else {
+            mapped_node_dir(root)
+        },
+    )?;
+    let import_seconds = phase.elapsed().as_secs_f64();
+    let snapshot_writer = snapshot
+        .map(|root| region_snapshot::coordinates(root, &store.datasets["region"].0))
+        .transpose()?;
+    // Archived selections supply their own node order. Without a bounding
+    // box the isolated importer only checks IDs. Its successor loads the
+    // coordinates when building the spatial index.
+    if archive_enabled {
+        let (source, previous, _) = store
+            .datasets
+            .get_mut("region")
+            .ok_or("missing regional dataset")?;
+        if let Some(data) = std::sync::Arc::get_mut(source) {
+            if isolated && r.selection.as_ref().and_then(|s| s.region_bbox).is_none() {
+                data.nodes.index_membership()?;
+            } else {
+                data.nodes.compact()?;
+            }
+            let remaining = Store::estimated_dataset_bytes(data);
+            store.dataset_bytes = store.dataset_bytes - *previous + remaining;
+            *previous = remaining;
+        }
+    }
+    batch::trace::snapshot("after_pbf_import", None, &store);
+    eprintln!(
+        "Rust: PBF import completed in {:.1}s; dataset counts: {}. Selecting targets...",
+        import_seconds, imported["dataset_counts"]
+    );
+    eprintln!("Rust: {}", memory::status());
+    let phase = Instant::now();
+    let data = &store.datasets["region"].0;
+    let (groups, links) = crate::raw::groups_with_trace(
+        |id| data.nodes.contains_key(id),
+        &data.ways,
+        &data.relations,
+        None,
+        true,
+        |event| batch::trace::snapshot(event, None, store),
+    );
+    batch::trace::snapshot("regional_components_ready", None, store);
+    let mut snapshot_groups = snapshot_writer.map(region_snapshot::Groups::new);
+    let mut names = BTreeMap::new();
+    let groups = groups.map(|g| {
+        if let Some(writer) = &mut snapshot_groups {
+            writer.push(&g)?;
+        }
+        if r.review.is_some() {
+            let name = g
+                .properties
+                .as_ref()
+                .and_then(|p| p.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or(&g.id);
+            names.insert(g.id.clone(), name.to_owned());
+        }
+        Ok(g)
+    });
+    let selection_report = if let Some(selection) = &r.selection {
+        let (ids, report) = selection::resolve(groups, data, selection)?;
+        r.river_ids = ids;
+        Some(report)
+    } else {
+        if snapshot.is_some() || r.review.is_some() {
+            for group in groups {
+                group?;
+            }
+        } else {
+            drop(groups);
+        }
+        None
+    };
+    if let (Some(root), Some(writer)) = (snapshot, snapshot_groups) {
+        region_snapshot::finish(root, writer, data)?;
+    }
+    batch::trace::snapshot("regional_groups_released", None, store);
+    eprintln!("Rust: selected {} river targets", r.river_ids.len());
+    let job_limits = r.jobs.as_ref().map(|mode| {
+        let (workers, limits) = jobs::host(mode, r.river_ids.len());
+        r.workers = workers;
+        limits
+    });
+    // Match the regional Python contract: fallback links may only name a
+    // requested target that is not excluded by the active review decisions.
+    let link_targets: HashSet<&str> = r
+        .river_ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| {
+            !r.review
+                .as_ref()
+                .is_some_and(|review| review.decisions.contains_key(*id))
+        })
+        .collect();
+    let mut links = links;
+    links.retain(|(_, id)| link_targets.contains(id.as_ref()));
+    drop(link_targets);
+    let scoped_links = links::Links(links);
+    r.model_configuration["finalize"]["way_river_ids"] = json!([]);
+    let selection_seconds = phase.elapsed().as_secs_f64();
+    let phase = Instant::now();
+    eprintln!("Rust: structural QA started; {}", memory::status());
+    let structural_qa = crate::structural_qa::retained(
+        &store.datasets["region"].0,
+        Some(r.river_ids.iter().cloned().collect()),
+    )?;
+    let structural_qa_seconds = phase.elapsed().as_secs_f64();
+    batch::trace::snapshot("structural_qa_released", None, store);
+    let phase = Instant::now();
+    let originals = if archive_enabled {
+        let (source, _, _) = store
+            .datasets
+            .get_mut("region")
+            .ok_or("missing regional dataset")?;
+        let data = std::sync::Arc::get_mut(source).ok_or("regional source already shared")?;
+        data.nodes.release_membership();
+        super::regional_checkpoint("regional_membership_released", || json!({}));
+        let originals = crate::regional_source::Source::partition(root, data)
+            .map_err(|e| format!("partitioning regional source: {e}"))?;
+        memory::release_unused("regional_partition");
+        super::regional_checkpoint("regional_partition_ready", || json!({}));
+        Some(originals)
+    } else {
+        None
+    };
+    let index_seconds = selection_seconds + phase.elapsed().as_secs_f64();
+    let inputs = match initial_inputs {
+        Some(inputs) => inputs,
+        None => cache::input_digests(&r)?,
+    };
+    let (signature, river_context) = cache::signatures(&r, &inputs, &scoped_links)?;
+    eprintln!("Rust: model configuration prepared; {}", memory::status());
+    Ok((
+        Region {
+            imported,
+            import_seconds,
+            index_seconds,
+            structural_qa,
+            structural_qa_seconds,
+            names,
+            selection_report,
+            job_limits,
+            signature,
+            river_context,
+            scoped_links,
+        },
+        originals,
+    ))
+}
+
+fn index_region(
+    store: &mut Store,
+    r: &Request,
+    root: &Path,
+    region: &mut Region,
+    originals: Option<crate::regional_source::Source>,
+) -> Result<(), String> {
+    let phase = Instant::now();
+    let features = &r.model_configuration["features"];
+    eprintln!(
+        "Rust: preparing regional index ({} workers, batch size {})",
+        r.workers, r.batch_size
+    );
+
+    batch::trace::snapshot("before_regional_index", None, store);
+    store.regional_index(
+        "region".into(),
+        features["geos_library"]
+            .as_str()
+            .ok_or("missing GEOS library")?
+            .into(),
+        features["geos_version"]
+            .as_str()
+            .ok_or("missing GEOS version")?
+            .into(),
+        originals.as_ref().map(|_| root),
+    )?;
+    batch::trace::snapshot("after_regional_index", None, store);
+    region.index_seconds += phase.elapsed().as_secs_f64();
+    eprintln!("Rust: regional index ready; {}", memory::status());
+    let scoped_links = &region.scoped_links;
+    let river_context = &region.river_context;
+    if let Some(originals) = originals {
+        let phase = Instant::now();
+        // The archive travels with this exact river order. Resolve targets
+        // once here so the model process needs no regional way-to-river table.
+        let positions: std::collections::HashMap<_, _> = r
+            .river_ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), i as i64))
+            .collect();
+        store.archive_region(
+            root,
+            &r.river_ids,
+            originals,
+            |id, data, selection, source| {
+                crate::dataset_fingerprint::native_river_source(
+                    data,
+                    selection,
+                    id,
+                    river_context,
+                    |way| scoped_links.target(way),
+                    Some(source),
+                )
+            },
+            |way| {
+                scoped_links
+                    .target(way)
+                    .map(|id| {
+                        positions
+                            .get(id)
+                            .copied()
+                            .ok_or_else(|| format!("unknown regional link target {id}"))
+                    })
+                    .transpose()
+            },
+        )?;
+        drop(positions);
+        region.scoped_links = links::Links(Vec::new());
+        eprintln!(
+            "Rust: regional archive prepared in {:.2}s; {}",
+            phase.elapsed().as_secs_f64(),
+            memory::status()
+        );
+        batch::trace::snapshot("regional_archive_ready", None, &store);
+    }
+    Ok(())
 }

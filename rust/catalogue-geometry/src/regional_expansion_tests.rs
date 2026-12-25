@@ -22,8 +22,8 @@ fn previous_expansion(map: &Adjacency, data: &pbf::Imported, main_nodes: &Ids, w
 
 fn source(ways: Vec<(i64, Vec<i64>, bool)>) -> (pbf::Imported, Adjacency) {
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
-        ways: HashMap::new(),
+        nodes: Default::default(),
+        ways: Default::default(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
         tag_orders: None,
@@ -38,13 +38,14 @@ fn source(ways: Vec<(i64, Vec<i64>, bool)>) -> (pbf::Imported, Adjacency) {
             id,
             raw::RawWay {
                 id,
-                nodes,
+                nodes: nodes.into(),
                 tags: if flowing {
                     raw::Tags::from([("waterway".into(), "stream".into())])
                 } else {
                     raw::Tags::from([("highway".into(), "path".into())])
-                },
-                name_key: String::new(),
+                }
+                .into(),
+                name_key: Default::default(),
             },
         );
     }
@@ -226,5 +227,99 @@ fn compare_last_frontier() {
                 new / old
             );
         }
+    }
+}
+
+#[test]
+fn mapped_junctions_match_heap_order_with_repeated_and_missing_nodes() {
+    let dir = tempfile::tempdir().unwrap();
+    let order = [65, 1, 129, 9, 17, -7, 33, 25, 41, 49, 57];
+    let (data, heap) = source(
+        order
+            .iter()
+            .map(|&id| (id, vec![id, 0, id, 0, 1000], true))
+            .collect(),
+    );
+    let disk = Table::build(dir.path(), &data, &order).unwrap();
+    for key in order.into_iter().chain([0, 1000, 999]) {
+        assert!(disk.neighbors(key).eq(heap.neighbors(key)));
+    }
+    let nodes = Ids::from_iter([0, 1, 999, -7, 1000]);
+    assert!(at_nodes(&disk, &nodes)
+        .iter()
+        .eq(at_nodes(&heap, &nodes).iter()));
+    assert_eq!(disk.node_ids().count(), heap.len());
+    assert_eq!(
+        Table::build(dir.path(), &data, &[])
+            .unwrap()
+            .node_ids()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn mapped_index_preserves_extreme_ids_and_wide_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    for order in [vec![i64::MAX], vec![i64::MAX, i64::MIN]] {
+        let (data, heap) = source(
+            order
+                .iter()
+                .map(|&id| (id, vec![i64::MIN, -1, i64::MAX], true))
+                .collect(),
+        );
+        let disk = Table::build(dir.path(), &data, &order).unwrap();
+        assert_eq!(matches!(disk, Table::Packed { .. }), order.len() == 1);
+        assert!(disk.node_ids().eq([i64::MIN, -1, i64::MAX]));
+        for key in [i64::MIN, -1, 0, i64::MAX] {
+            assert!(disk.neighbors(key).eq(heap.neighbors(key)));
+        }
+    }
+}
+
+#[test]
+fn packed_sort_preserves_junction_order_at_bit_boundary() {
+    let dir = tempfile::tempdir().unwrap();
+    // Five entries need three position bits. Exercise the last encodable
+    // delta and the first one requiring the wide representation.
+    let order = [i64::MAX, -1, 257, 1, i64::MIN];
+    let base = -123;
+    let limit = base + (u64::MAX >> 3) as i64;
+    for last in [limit, limit + 1] {
+        let (data, heap) = source(
+            order
+                .iter()
+                .map(|&id| (id, vec![last, base, last, 0, base], true))
+                .collect(),
+        );
+        let index = Table::build(dir.path(), &data, &order).unwrap();
+        if last == limit {
+            assert!(matches!(index, Table::Blocks { .. }));
+        } else {
+            assert!(matches!(index, Table::File(..)));
+        }
+        assert!(index.node_ids().eq([base, 0, last]));
+        for node in [base - 1, base, 0, last, last + 1] {
+            assert!(index.neighbors(node).eq(heap.neighbors(node)));
+        }
+    }
+}
+
+#[test]
+fn compact_blocks_preserve_junctions_across_prefix_gaps() {
+    let dir = tempfile::tempdir().unwrap();
+    let order = [65, 1, 129, 9, 17];
+    let base = -100;
+    // Three position bits leave 37 bits for the node delta in each row.
+    let width = 1i64 << 37;
+    let mut nodes: Vec<_> = (base..base + 24).collect();
+    nodes.extend([base + width - 1, base + width, base + width, base + 3 * width]);
+    let (data, heap) = source(order.iter().map(|&id| (id, nodes.clone(), true)).collect());
+    let disk = Table::build(dir.path(), &data, &order).unwrap();
+    assert!(matches!(disk, Table::Blocks { .. }));
+    nodes.dedup();
+    assert!(disk.node_ids().eq(nodes.iter().copied()));
+    for id in nodes.into_iter().chain([base - 1, base + 24, base + 2 * width, i64::MAX]) {
+        assert!(disk.neighbors(id).eq(heap.neighbors(id)), "node {id}");
     }
 }

@@ -66,7 +66,7 @@ impl<'a> Flagger<'a> {
         r["nodes"] = json!(nodes
             .iter()
             .map(|id| {
-                let n = &self.data.nodes[id];
+                let n = &self.data.nodes.at(id);
                 json!({"id":id,"lon":n.lon,"lat":n.lat})
             })
             .collect::<Vec<_>>());
@@ -179,7 +179,17 @@ pub(crate) fn runs(
     state: &Value,
     c: &Configuration,
     branch: Option<&Value>,
+    native: Option<&crate::graph::GraphResponse>,
 ) -> Result<Value, String> {
+    if native.is_some() {
+        return crate::underground_runs::Prepared::native(
+            data,
+            &state["graph"],
+            &c.whitespace,
+            native,
+        )?
+        .run(run_request(state, c, branch)?);
+    }
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
     let ways: Vec<_> = order
         .ways

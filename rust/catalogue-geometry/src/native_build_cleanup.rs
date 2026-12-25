@@ -28,8 +28,12 @@ fn checkpoint_bytes(path: &Path, id: &str, limit: u64) -> Option<u64> {
     (count == 4).then_some(bytes)
 }
 
-pub(in super::super) fn prune(r: &Request, report: &Value) -> Result<Value, String> {
-    let rows = report["rivers"].as_array().ok_or("missing river results")?;
+pub(in super::super) fn prune(
+    r: &Request,
+    report: &Value,
+    ids: &[String],
+    successful: usize,
+) -> Result<Value, String> {
     if !r.incremental
         || !r.publication
         || r.finalize_from.is_some()
@@ -39,17 +43,14 @@ pub(in super::super) fn prune(r: &Request, report: &Value) -> Result<Value, Stri
             .is_some_and(|s| s.region_bbox.is_none())
         || report["completed"] != true
         || report["selection"]["mode"] != "catalogue"
-        || rows.is_empty()
+        || ids.is_empty()
         || report["publication"]["enabled"] != true
-        || !rows.iter().any(|row| row["status"] == "ok")
+        || successful == 0
     {
         return Ok(Value::Null);
     }
     // Include errors, review-required and deferred rows, even without public files.
-    let mut keep = HashSet::new();
-    for row in rows {
-        keep.insert(row["river_id"].as_str().ok_or("invalid river result")?);
-    }
+    let mut keep: HashSet<_> = ids.iter().map(String::as_str).collect();
     let selected = report["selection"]["river_ids"]
         .as_array()
         .ok_or("missing selected rivers")?;

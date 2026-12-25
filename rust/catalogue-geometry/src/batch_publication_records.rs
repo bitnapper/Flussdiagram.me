@@ -129,7 +129,6 @@ pub(crate) fn geometry_ids(
 mod tests {
     use super::*;
     use crate::{raw, Node};
-    use std::collections::BTreeMap;
 
     #[test]
     fn cycles_missing_refs_metadata_only_ways_and_original_order() {
@@ -159,9 +158,9 @@ mod tests {
                     id,
                     raw::RawWay {
                         id,
-                        nodes,
-                        tags: BTreeMap::new(),
-                        name_key: String::new(),
+                        nodes: nodes.into(),
+                        tags: crate::raw::Tags::new().into(),
+                        name_key: Default::default(),
                     },
                 )
             })
@@ -179,9 +178,9 @@ mod tests {
                     raw::Relation {
                         id,
                         tags: if id == 30 {
-                            BTreeMap::from([("wikidata".into(), "QTEST".into())])
+                            crate::raw::Tags::from([("wikidata".into(), "QTEST".into())])
                         } else {
-                            BTreeMap::new()
+                            crate::raw::Tags::new()
                         },
                         members: members
                             .into_iter()
@@ -198,6 +197,7 @@ mod tests {
             node_tags: Default::default(),
             tag_orders: None,
             order: Some(pbf::DatasetOrder {
+                all_nodes_unordered: false,
                 nodes: vec![99, 4, 1, 3, 2, 5, 6],
                 ways: vec![99, 12, 11, 10],
                 relations: vec![29, 21, 20, 30],

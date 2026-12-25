@@ -32,3 +32,137 @@ def checked(process, output, expected_exit=0):
             assert len(content)==file['bytes']
             assert hashlib.sha256(content).hexdigest()==file['sha256']
     return report
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_mapped_coordinates_match_heap(worker, osmium, tmp_path, overlap):
+    import sys
+    from test_native_regional_driver import artifacts
+
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / "scripts/create-native-runtime-config.py"
+    subprocess.run([sys.executable, script, config], check=True)
+    source = pbf_fixtures.make_pbf(data().to_overpass_json(), tmp_path / "input.pbf", osmium)
+    args = [worker, "--native-build", "--runtime-config", config, "--osmium-command", osmium,
+            "--workers", "2", "--river-id", "QTEST", "--river-id", "QOTHER",
+            "--pbf-input", source]
+    if overlap:
+        args += ["--pbf-input", source]
+    snapshots = []
+    for mode, archive, isolated, region in ("0000", "1000", "1100", "1110", "1101", "1111"):
+        output = tmp_path / (mode + archive + isolated + region)
+        native = mode == "1" and isolated == "1"
+        handoff = archive == "1" and (region == "1" or isolated == "0")
+        staged = mode == "1" and not native and (archive, isolated, region) != ("1", "0", "0")
+        result = subprocess.run(
+            [*args, "--waterbodies", "--publication", "--publication-bbox",
+             "9.99,50.004,10.01,50.006", "--output", output], capture_output=True, text=True, timeout=120,
+            env={**os.environ, "FLUSSDIAGRAMME_MAPPED_NODES": mode,
+                 "FLUSSDIAGRAMME_FINALIZATION_ARCHIVE": "1" if handoff else "0",
+                 "FLUSSDIAGRAMME_STAGE_PBF": "1" if staged else "0",
+                 "FLUSSDIAGRAMME_NATIVE_PBF": "1" if native else "0",
+                 "FLUSSDIAGRAMME_REGIONAL_ARCHIVE": archive,
+                 "FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY": region,
+                 "FLUSSDIAGRAMME_TRACE_ARCHIVE_TARGETS": isolated,
+                 "FLUSSDIAGRAMME_BATCH_PROCESS": isolated,
+                 "FLUSSDIAGRAMME_REGION_PROCESS": region},
+        )
+        assert result.returncode == 0, result.stderr
+        traces = (
+            json.loads(line.removeprefix("Rust: memory trace "))
+            for line in result.stderr.splitlines()
+            if line.startswith("Rust: memory trace ")
+        )
+        checkpoints = [
+            row for row in traces if row["event"].startswith(
+                ("regional_selection_", "regional_signature_", "regional_records_")
+            )
+        ]
+        if region == isolated == "1":
+            assert [row["event"] for row in checkpoints] == [
+                "regional_selection_begin", "regional_selection_ready",
+                "regional_signature_ready", "regional_records_written",
+            ]
+            assert {row["details"]["position"] for row in checkpoints} == {1}
+            assert len({row["river_id"] for row in checkpoints}) == 1
+        else:
+            assert not checkpoints
+        assert ("isolated batch process exited" in result.stderr) == (isolated == "1")
+        assert ("isolated region process exited" in result.stderr) == (region == "1")
+        assert ("isolated region-import process exited" in result.stderr) == (region == "1")
+        if region == "1":
+            assert (result.stderr.index("regional import handoff complete")
+                    < result.stderr.index("isolated region-import process exited")
+                    < result.stderr.index("regional index input restored")
+                    < result.stderr.index("preparing regional index"))
+        if region == isolated == "1":
+            assert result.stderr.index("isolated region process exited") < result.stderr.index("isolated batch process started")
+        assert (result.stderr.index("finalization catalogue completed")
+                < result.stderr.index("isolated catalogue process exited")
+                < result.stderr.index("finalization site_reload started")
+                < result.stderr.index("finalization catalogue_tiles started"))
+        assert not list(output.glob(".flussdiagramme-build-*"))
+        imports = 1 if handoff else 2
+        assert ("regional snapshot restored" in result.stderr) == handoff
+        assert not list(tmp_path.glob(".regional-snapshot-*"))
+        assert result.stderr.count("regional node table:") == (imports if mode == "1" else 0)
+        files = imports * (2 if overlap else 1)
+        assert result.stderr.count("osmium filter exited; decoding staged PBF") == (files if staged else 0)
+        assert result.stderr.count("native PBF selection:") == (files if native else 0)
+        catalogue = json.loads((output / "site/catalogue.geojson").read_text())
+        ids = {f["properties"].get("wikidata_id") for f in catalogue["features"]}
+        assert "QTEST" in ids and "QOTHER" not in ids
+        assert ("regional archive ready:" in result.stderr) == (archive == "1")
+        report = json.loads((output / "build-report.json").read_text())
+        assert report["summary"]["rendered"] == 2
+        assert not any(report["retained_after"].values())
+        snapshots.append(artifacts(output))
+    assert snapshots[0] and all(snapshot == snapshots[0] for snapshot in snapshots)
+
+
+@pytest.mark.parametrize("case", ["relation", "hole", "boundary", "touch", "way", "missing_outer", "overlap"])
+def test_area_archive_matches_resident_polygons(worker, osmium, tmp_path, case):
+    import sys
+    from test_native_regional_driver import artifacts
+    from test_native_river_areas import dataset
+
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / "scripts/create-native-runtime-config.py"
+    subprocess.run([sys.executable, script, config], check=True)
+    source = pbf_fixtures.make_pbf(dataset(case).to_overpass_json(), tmp_path / "input.pbf", osmium)
+    inputs = ["--pbf-input", source]
+    if case == "overlap":
+        inputs *= 2
+    snapshots = []
+    for mode, process, shared in (("0", "0", "0"), ("1", "0", "0"),
+                                  ("1", "1", "0"), ("1", "1", "1")):
+        output = tmp_path / (mode + process + ("-shared" if shared == "1" else ""))
+        result = subprocess.run(
+            [worker, "--native-build", "--runtime-config", config, "--osmium-command", osmium,
+             "--areas", "--river-id", "QTEST", *inputs, "--output", output],
+            capture_output=True, text=True, timeout=120,
+            env={**os.environ, "FLUSSDIAGRAMME_AREA_ARCHIVE": mode,
+                 "FLUSSDIAGRAMME_AREA_PROCESS": process,
+                 "FLUSSDIAGRAMME_SHARED_PBF": shared,
+                 "FLUSSDIAGRAMME_NATIVE_PBF": shared},
+        )
+        assert result.returncode == 0, result.stderr
+        report = json.loads((output / "build-report.json").read_text())
+        assert ("shared PBF prepared" in result.stderr) == (shared == "1")
+        assert ("isolated shared-pbf process exited" in result.stderr) == (shared == "1")
+        if shared == "1":
+            assert result.stderr.index("isolated shared-pbf process exited") < result.stderr.index(
+                "isolated areas process started"
+            )
+        assert ("isolated areas process exited" in result.stderr) == (process == "1")
+        if process == "1":
+            assert result.stderr.index("isolated areas process exited") < result.stderr.index("PBF import started")
+        assert ("boundary archive:" in result.stderr) == (mode == "1")
+        if case != "missing_outer":
+            assert ("mapped boundary nodes:" in result.stderr) == (mode == "1")
+        assert report["summary"]["rendered"] == 1
+        assert not any(report["retained_after"].values())
+        snapshots.append(artifacts(output))
+    assert snapshots[0] and all(item == snapshots[0] for item in snapshots[1:])
+    if case == "relation":
+        assert b"Q20" in (tmp_path / "11/rivers/QTEST/river.json").read_bytes()
