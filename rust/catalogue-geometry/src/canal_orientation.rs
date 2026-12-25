@@ -4,14 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Edge {
-    a: i64,
-    b: i64,
-    way_ids: Vec<i64>,
-    length_m: f64,
-}
+use crate::side_paths::{Edge, OriginalEdges};
 fn key(a: i64, b: i64) -> (i64, i64) {
     if a < b {
         (a, b)
@@ -23,7 +16,7 @@ fn identity(r: &raw::Relation) -> String {
     r.tags
         .get("wikidata")
         .filter(|s| !s.is_empty())
-        .cloned()
+        .map(ToString::to_string)
         .unwrap_or_else(|| format!("R{}", r.id))
 }
 pub(crate) fn is_non_main_canal(
@@ -56,13 +49,14 @@ fn prepare(r: Prepare) -> Result<Value, String> {
         return Err("invalid canal preparation schema".into());
     }
     let order = pbf::DatasetOrder {
+        all_nodes_unordered: false,
         nodes: vec![],
         ways: r.ways.iter().map(|w| w.id).collect(),
         relations: r.relations.iter().map(|r| r.id).collect(),
     };
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
-        ways: HashMap::new(),
+        nodes: Default::default(),
+        ways: Default::default(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
         tag_orders: None,
@@ -85,31 +79,52 @@ fn prepare(r: Prepare) -> Result<Value, String> {
     {
         return Err("unknown indexed canal relation".into());
     }
-    let main: HashSet<_> = r.main_way_ids.iter().copied().collect();
-    let nodes: HashSet<_> = r.main_path.iter().copied().collect();
+    prepare_retained(
+        &data,
+        &order,
+        &r.memberships,
+        &r.main_way_ids,
+        &r.main_path,
+        OriginalEdges::Supplied(&r.result_edges),
+        &r.available_way_ids.into_iter().collect(),
+    )
+}
+
+pub(super) fn prepare_retained(
+    data: &pbf::Imported,
+    order: &pbf::DatasetOrder,
+    memberships: &HashMap<i64, Vec<i64>>,
+    main_way_ids: &[i64],
+    main_path: &[i64],
+    result_edges: OriginalEdges<'_>,
+    available: &HashSet<i64>,
+) -> Result<Value, String> {
+    let main: HashSet<_> = main_way_ids.iter().copied().collect();
+    let nodes: HashSet<_> = main_path.iter().copied().collect();
     let mut adjacent = HashSet::new();
-    let mut existing = HashSet::new();
-    for e in r.result_edges {
-        if e.a == e.b
-            || !e.length_m.is_finite()
-            || e.length_m < 0.
-            || !existing.insert(key(e.a, e.b))
-        {
+    let mut existing = Vec::with_capacity(result_edges.len());
+    for e in result_edges.iter() {
+        if e.a == e.b || !e.length_m.is_finite() || e.length_m < 0. {
             return Err("invalid result edge".into());
         }
+        existing.push(key(e.a, e.b));
         if nodes.contains(&e.a) || nodes.contains(&e.b) {
             adjacent.extend(
                 e.way_ids
-                    .into_iter()
-                    .filter(|id| is_non_main_canal(&data, &main, *id)),
+                    .iter()
+                    .copied()
+                    .filter(|id| is_non_main_canal(data, &main, *id)),
             );
         }
+    }
+    existing.sort_unstable();
+    if existing.windows(2).any(|p| p[0] == p[1]) {
+        return Err("invalid result edge".into());
     }
     let mut targets = BTreeSet::new();
     let mut uncovered = HashSet::new();
     for wid in &adjacent {
-        let rels: Vec<_> = r
-            .memberships
+        let rels: Vec<_> = memberships
             .get(wid)
             .into_iter()
             .flatten()
@@ -123,7 +138,7 @@ fn prepare(r: Prepare) -> Result<Value, String> {
             .get("wikidata")
             .filter(|s| !s.is_empty())
         {
-            targets.insert(q.clone());
+            targets.insert(q.to_string());
         } else {
             uncovered.insert(*wid);
         }
@@ -135,51 +150,32 @@ fn prepare(r: Prepare) -> Result<Value, String> {
             .filter(|r| raw::waterway(r))
             .flat_map(|r| raw::walk(r.id, &data.relations, false).0)
             .collect();
-        let candidates: HashSet<_> = data
+        let names: HashSet<_> = uncovered
+            .iter()
+            .map(|id| data.ways[id].name_key.as_str())
+            .filter(|name| !name.is_empty())
+            .collect();
+        let named = data
             .ways
             .iter()
             .filter(|(id, w)| {
-                !related.contains(id)
+                names.contains(w.name_key.as_str())
+                    && !related.contains(id)
                     && raw::tag(&w.tags, "wikidata").is_empty()
                     && raw::tag(&w.tags, "waterway") == "canal"
-                    && !w.name_key.is_empty()
                     && w.nodes.len() >= 2
             })
-            .map(|(id, _)| *id)
+            .map(|(id, w)| (w.name_key.as_str(), *id))
             .collect();
-        let mut ports: HashMap<(&str, i64), Vec<i64>> = HashMap::new();
-        for id in &candidates {
-            let w = &data.ways[id];
-            for n in &w.nodes {
-                ports.entry((&w.name_key, *n)).or_default().push(*id);
-            }
-        }
-        let mut visited = HashSet::new();
-        for id in &candidates {
-            if visited.contains(id) {
-                continue;
-            }
-            let mut group = BTreeSet::new();
-            let mut pending = vec![*id];
-            while let Some(id) = pending.pop() {
-                if !visited.insert(id) {
-                    continue;
-                }
-                group.insert(id);
-                let w = &data.ways[&id];
-                for n in &w.nodes {
-                    pending.extend(&ports[&(w.name_key.as_str(), *n)]);
-                }
-            }
+        for group in raw::named_components(&data.ways, named).into_values() {
             if group.iter().any(|id| uncovered.contains(id)) {
                 targets.insert(format!("W{}", group.first().unwrap()));
             }
         }
     }
-    let available: HashSet<_> = r.available_way_ids.into_iter().collect();
     let mut candidates = vec![];
     for rid in targets {
-        let (ids, parts) = graph::main_ids(&data, &rid, &order);
+        let (ids, parts) = graph::main_ids(data, &rid, order);
         if ids
             .iter()
             .any(|id| !data.ways.contains_key(id) && available.contains(id))
@@ -196,7 +192,7 @@ fn prepare(r: Prepare) -> Result<Value, String> {
         if ids.iter().any(|id| {
             let w = &data.ways[id];
             (!raw::tag(&w.tags, "wikidata").is_empty() && raw::tag(&w.tags, "wikidata") != rid)
-                || r.memberships
+                || memberships
                     .get(id)
                     .into_iter()
                     .flatten()
@@ -209,7 +205,7 @@ fn prepare(r: Prepare) -> Result<Value, String> {
             .iter()
             .flat_map(|id| data.ways[id].nodes.windows(2))
             .map(|p| key(p[0], p[1]))
-            .filter(|e| existing.contains(e))
+            .filter(|e| existing.binary_search(e).is_ok())
             .collect();
         candidates
             .push(json!({"canal_id":rid,"way_ids":ids,"main_way_parts":parts,"edge_pairs":edges}));

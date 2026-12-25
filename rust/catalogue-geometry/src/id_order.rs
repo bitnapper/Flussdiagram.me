@@ -3,7 +3,7 @@
 //! Integer IDs and pairs support insertion, copying, difference and union.
 //! No randomized strings, object callbacks or Python interpreter is involved.
 
-pub(crate) trait IdHash: Copy + Eq {
+pub(crate) trait IdHash: bytemuck::Pod + Eq + Default {
     fn id_hash(self) -> u64;
 }
 impl IdHash for i64 {
@@ -36,9 +36,60 @@ impl IdHash for [i64; 2] {
     }
 }
 
+// Keep occupancy separate so all signed IDs remain usable. Recompute the
+// integer hash when relocating keys instead of storing it in every slot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+enum State {
+    Empty,
+    Occupied,
+    Deleted,
+}
+
+// A large river can resize its temporary node set several times. Give
+// large slot arrays their own anonymous mapping so each old array goes
+// back to the OS immediately on resize or drop, even with a caching heap.
+enum Slots<T> {
+    Heap(Vec<T>),
+    Mapped(memmap2::MmapMut),
+}
+
+impl<T: IdHash> Slots<T> {
+    fn new(size: usize) -> Self {
+        if let Some(bytes) = size
+            .checked_mul(size_of::<T>())
+            .filter(|&n| n >= 512 * 1024)
+        {
+            if let Ok(map) = memmap2::MmapMut::map_anon(bytes) {
+                if bytemuck::try_cast_slice::<u8, T>(&map).is_ok() {
+                    return Self::Mapped(map);
+                }
+            }
+        }
+        Self::Heap(vec![T::default(); size])
+    }
+}
+impl<T: IdHash> std::ops::Deref for Slots<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        match self {
+            Self::Heap(v) => v,
+            Self::Mapped(map) => bytemuck::cast_slice(map),
+        }
+    }
+}
+impl<T: IdHash> std::ops::DerefMut for Slots<T> {
+    fn deref_mut(&mut self) -> &mut [T] {
+        match self {
+            Self::Heap(v) => v,
+            Self::Mapped(map) => bytemuck::cast_slice_mut(map),
+        }
+    }
+}
+
 pub(crate) struct IdSet<T: IdHash> {
-    slots: Vec<Option<(T, u64)>>,
-    dummy: Vec<bool>,
+    slots: Slots<T>,
+    states: Vec<State>,
     used: usize,
     fill: usize,
 }
@@ -50,8 +101,8 @@ impl<T: IdHash> Default for IdSet<T> {
 impl<T: IdHash> IdSet<T> {
     fn empty(size: usize) -> Self {
         Self {
-            slots: vec![None; size],
-            dummy: vec![false; size],
+            slots: Slots::new(size),
+            states: vec![State::Empty; size],
             used: 0,
             fill: 0,
         }
@@ -64,10 +115,10 @@ impl<T: IdHash> IdSet<T> {
         loop {
             let end = if index + 9 <= mask { index + 9 } else { index };
             for position in index..=end {
-                match self.slots[position] {
-                    None if self.dummy[position] => free = Some(position),
-                    None => return (free.unwrap_or(position), false),
-                    Some((k, h)) if h == hash && k == key => return (position, true),
+                match self.states[position] {
+                    State::Deleted => free = Some(position),
+                    State::Empty => return (free.unwrap_or(position), false),
+                    State::Occupied if self.slots[position] == key => return (position, true),
                     _ => (),
                 }
             }
@@ -82,9 +133,13 @@ impl<T: IdHash> IdSet<T> {
     fn resize(&mut self, minimum: usize) {
         let size = (minimum + 1).next_power_of_two().max(8);
         let old = std::mem::replace(self, Self::empty(size));
-        for (key, hash) in old.slots.into_iter().flatten() {
-            let (position, _) = self.slot(key, hash);
-            self.slots[position] = Some((key, hash));
+        self.insert_clean(&old);
+    }
+    fn insert_clean(&mut self, source: &Self) {
+        for key in source.iter() {
+            let (position, _) = self.slot(key, key.id_hash());
+            self.slots[position] = key;
+            self.states[position] = State::Occupied;
             self.used += 1;
             self.fill += 1;
         }
@@ -95,9 +150,9 @@ impl<T: IdHash> IdSet<T> {
         if exists {
             return;
         }
-        let dummy = self.dummy[position];
-        self.slots[position] = Some((key, hash));
-        self.dummy[position] = false;
+        let dummy = self.states[position] == State::Deleted;
+        self.slots[position] = key;
+        self.states[position] = State::Occupied;
         self.used += 1;
         if dummy {
             return;
@@ -122,18 +177,13 @@ impl<T: IdHash> IdSet<T> {
         }
         if self.fill == 0 {
             if self.slots.len() == other.slots.len() && other.fill == other.used {
-                self.slots = other.slots.clone();
-                self.dummy = other.dummy.clone();
+                self.slots.copy_from_slice(&other.slots);
+                self.states.copy_from_slice(&other.states);
                 self.used = other.used;
                 self.fill = other.fill;
                 return;
             }
-            for (key, hash) in other.slots.iter().flatten() {
-                let (position, _) = self.slot(*key, *hash);
-                self.slots[position] = Some((*key, *hash));
-                self.used += 1;
-                self.fill += 1;
-            }
+            self.insert_clean(other);
         } else {
             for key in other.iter() {
                 self.insert(key);
@@ -152,7 +202,8 @@ impl<T: IdHash> IdSet<T> {
         Self::from_iter(small.iter().filter(|id| large.contains(*id)))
     }
     pub(crate) fn estimated_bytes(&self) -> usize {
-        self.slots.capacity() * std::mem::size_of::<Option<(T, u64)>>() + self.dummy.capacity()
+        self.slots.len() * std::mem::size_of::<T>()
+            + self.states.capacity() * std::mem::size_of::<State>()
     }
     pub(crate) fn union(&self, other: &Self) -> Self {
         let mut result = self.copied();
@@ -167,10 +218,9 @@ impl<T: IdHash> IdSet<T> {
             return Self::from_iter(self.iter().filter(|key| !other.contains(key)));
         }
         let mut result = self.copied();
-        for (index, slot) in result.slots.iter_mut().enumerate() {
-            if slot.is_some_and(|(key, _)| other.contains(&key)) {
-                *slot = None;
-                result.dummy[index] = true;
+        for (key, state) in result.slots.iter().zip(&mut result.states) {
+            if *state == State::Occupied && other.contains(key) {
+                *state = State::Deleted;
                 result.used -= 1;
             }
         }
@@ -185,8 +235,14 @@ impl<T: IdHash> IdSet<T> {
     {
         self.difference(other).iter().collect()
     }
+    pub(crate) fn len(&self) -> usize {
+        self.used
+    }
     pub(crate) fn iter(&self) -> impl Iterator<Item = T> + '_ {
-        self.slots.iter().flatten().map(|(key, _)| *key)
+        self.slots
+            .iter()
+            .zip(&self.states)
+            .filter_map(|(&key, &state)| (state == State::Occupied).then_some(key))
     }
     pub(crate) fn from_iter(values: impl IntoIterator<Item = T>) -> Self {
         let mut set = Self::default();
@@ -200,6 +256,39 @@ impl<T: IdHash> IdSet<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn large_slot_arrays_preserve_heap_order_across_resize_and_copy() {
+        let ids = (0..100_000i64).map(|id| id * 32 - 500_000);
+        let mut set = IdSet::from_iter(ids);
+        let mut heap = set.copied();
+        heap.slots = Slots::Heap(heap.slots.to_vec());
+        assert!(set.iter().eq(heap.iter()));
+        for id in [i64::MAX, i64::MIN, 0, -1, -2] {
+            set.insert(id);
+            heap.insert(id);
+        }
+        assert!(set.iter().eq(heap.iter()));
+        assert!(set.copied().iter().eq(heap.copied().iter()));
+    }
+
+    #[test]
+    fn compact_slots_keep_zero_and_collisions_after_deletion() {
+        let ids = [0, 32, 64, 96, 128, i64::MIN, i64::MAX, -1, -2];
+        let mut set = IdSet::from_iter(ids).difference(&[0].into());
+        assert!(!set.contains(0));
+        for id in &ids[1..] {
+            assert!(set.contains(*id));
+        }
+        set.insert(0);
+        set.insert(64);
+        assert_eq!(set.iter().count(), ids.len());
+        assert_eq!(set.estimated_bytes(), set.slots.len() * 9);
+        let pairs = IdSet::from_iter([[0, 0], [-1, -2], [i64::MAX, i64::MIN]]);
+        assert_eq!(
+            pairs.copied().iter().collect::<Vec<_>>(),
+            pairs.iter().collect::<Vec<_>>()
+        );
+    }
     #[test]
     fn signed_id_hash_contract() {
         assert_eq!((-1i64).id_hash(), (-2i64) as u64);

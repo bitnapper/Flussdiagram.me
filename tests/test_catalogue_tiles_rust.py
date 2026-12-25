@@ -79,3 +79,20 @@ def test_failed_tile_plan_preserves_published_generation(failure,worker,monkeypa
     with pytest.raises(ValueError):catalogue_tiles.write_web_catalogue(catalogue,manifest,root,backend='rust',rust_command=worker)
     assert snapshot(root)==expected
     assert not list(root.glob('.flussdiagramme-*'))
+
+
+def test_tile_fragments_preserve_order_and_escaped_newlines(worker, tmp_path):
+    catalogue, manifest = data('line')
+    first = catalogue['features'][0]
+    first['properties']['name'] = 'Oberlauf\nUnterlauf'
+    second = deepcopy(first)
+    second['id'] = 'waterway-Q2'
+    second['properties'].update(wikidata_id='Q2', name='Zweiter Fluss')
+    catalogue['features'].append(second)
+    catalogue_tiles.write_web_catalogue(catalogue, manifest, tmp_path, rust_command=worker)
+    tiles = list((tmp_path / 'catalogue-tiles').glob('*.geojson'))
+    assert len(tiles) > 1
+    for tile in tiles:
+        features = json.loads(tile.read_bytes())['features']
+        assert [f['id'] for f in features] == [first['id'], second['id']]
+        assert features[0]['properties']['name'] == first['properties']['name']

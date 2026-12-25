@@ -18,7 +18,7 @@ pub(crate) struct Repair {
 }
 
 fn port(way: &raw::RawWay, downstream: bool) -> Option<(i64, i64)> {
-    let (&first, &last) = (way.nodes.first()?, way.nodes.last()?);
+    let (first, last) = way.nodes.endpoints()?;
     if first == last {
         return None;
     }
@@ -31,12 +31,17 @@ fn port(way: &raw::RawWay, downstream: bool) -> Option<(i64, i64)> {
 
 fn gap_length(data: &pbf::Imported, way: &raw::RawWay, geod: &Geodesic) -> Option<f64> {
     let mut length = 0.0;
-    for pair in way.nodes.windows(2) {
-        let (Some(a), Some(b)) = (data.nodes.get(&pair[0]), data.nodes.get(&pair[1])) else {
+    let mut nodes = way.nodes.read_ids();
+    let Some(mut prev) = nodes.next() else {
+        return Some(0.0);
+    };
+    for next in nodes {
+        let (Some(a), Some(b)) = (data.nodes.get(&prev), data.nodes.get(&next)) else {
             return None;
         };
         let segment: f64 = geod.inverse(a.lat, a.lon, b.lat, b.lon);
         length += segment;
+        prev = next;
     }
     length.is_finite().then_some(length)
 }
@@ -52,8 +57,8 @@ pub(crate) fn extend(
     let mut occupied = HashMap::<i64, usize>::new();
     let mut frontier = VecDeque::new();
     let mark = |occupied: &mut HashMap<i64, usize>, way: &raw::RawWay| {
-        for node in &way.nodes {
-            *occupied.entry(*node).or_default() += 1;
+        for node in way.nodes.read_ids() {
+            *occupied.entry(node).or_default() += 1;
         }
     };
     for way in main.iter().filter_map(|id| data.ways.get(id)) {
@@ -84,8 +89,10 @@ pub(crate) fn extend(
                 .filter_map(|id| {
                     let way = data.ways.get(&id)?;
                     let (a, b) = port(way, downstream)?;
-                    (a == start && usable(way) && (way.name_key == name || way.name_key.is_empty()))
-                        .then_some((way, b))
+                    (a == start
+                        && usable(way)
+                        && (way.name_key.as_str() == name || way.name_key.is_empty()))
+                    .then_some((way, b))
                 })
                 .collect::<Vec<_>>()
         };
@@ -93,15 +100,15 @@ pub(crate) fn extend(
             let qid = raw::tag(&way.tags, "wikidata");
             !mapped_member(way.id)
                 && (qid.is_empty() || qid == identity)
-                && way.nodes.iter().all(|n| {
-                    data.nodes.contains_key(n) && (*n == start || !occupied.contains_key(n))
+                && way.nodes.read_ids().all(|n| {
+                    data.nodes.contains_key(&n) && (n == start || !occupied.contains_key(&n))
                 })
         };
         let candidates = directed(node);
         let named: Vec<_> = candidates
             .iter()
             .copied()
-            .filter(|(way, _)| way.name_key == name)
+            .filter(|(way, _)| way.name_key.as_str() == name)
             .collect();
         let extension = if let [(way, end)] = named.as_slice() {
             if !extend_named || !can_add(way, node) {
@@ -128,15 +135,18 @@ pub(crate) fn extend(
                 let named: Vec<_> = candidates
                     .iter()
                     .copied()
-                    .filter(|(way, _)| way.name_key == name)
+                    .filter(|(way, _)| way.name_key.as_str() == name)
                     .collect();
                 for (way, end) in candidates {
                     if !can_add(way, start)
-                        || way.nodes.iter().any(|id| *id != start && seen.contains(id))
+                        || way
+                            .nodes
+                            .read_ids()
+                            .any(|id| id != start && seen.contains(&id))
                     {
                         continue;
                     }
-                    if way.name_key == name {
+                    if way.name_key.as_str() == name {
                         if !path.is_empty() {
                             let mut result = path.clone();
                             result.push((way, end));
@@ -149,7 +159,7 @@ pub(crate) fn extend(
                             let mut extended = path.clone();
                             extended.push((way, end));
                             let mut visited = seen.clone();
-                            visited.extend(way.nodes.iter().copied());
+                            visited.extend(way.nodes.read_ids());
                             queue.push((end, length + distance, extended, visited));
                         }
                     }
@@ -210,9 +220,9 @@ mod tests {
                         *id,
                         raw::RawWay {
                             id: *id,
-                            nodes: nodes.to_vec(),
-                            tags,
-                            name_key: name.to_lowercase(),
+                            nodes: nodes.to_vec().into(),
+                            tags: tags.into(),
+                            name_key: name.to_lowercase().into(),
                         },
                     )
                 })
@@ -239,6 +249,7 @@ mod tests {
                 })
                 .collect(),
             order: Some(pbf::DatasetOrder {
+                all_nodes_unordered: false,
                 nodes: node_ids.into_iter().collect(),
                 ways: ways.iter().map(|(id, _, _)| *id).collect(),
                 relations: relation.iter().map(|(id, _)| *id).collect(),

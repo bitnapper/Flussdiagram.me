@@ -111,16 +111,14 @@ impl<'a> Geometry<'a> {
             .filter(|(_, b)| overlaps(bbox, *b))
             .map(|(id, _)| *id)
             .collect();
-        let plans = execute(
-            "--passage-nodes",
-            crate::model_geometry_input::passages(
-                self.data,
-                &path,
-                &relation_ids,
-                &way_ids,
-                &self.member_ids.iter().copied().collect(),
-            )?,
+        let input = crate::model_geometry_input::passages(
+            self.data,
+            &path,
+            &relation_ids,
+            &way_ids,
+            &self.member_ids.iter().copied().collect(),
         )?;
+        let plans = crate::passage_nodes::retained(input, &self.data.nodes)?;
         let polygon_route = crate::passage_polygons::RetainedRoute::new(
             self.data,
             &path,
@@ -128,11 +126,11 @@ impl<'a> Geometry<'a> {
             &self.c.geos_version,
         )?;
         let mut passages = Vec::new();
-        for plan in array(&plans["plans"])? {
-            let mut passage = plan["passage"].clone();
-            if plan["needs_polygon"] == true {
-                let oid = id(&plan["osm_id"])?;
-                let target = if plan["object_type"] == "way" {
+        for plan in plans {
+            let mut passage = json!(plan.passage);
+            if plan.needs_polygon {
+                let oid = plan.osm_id;
+                let target = if plan.object_type == "way" {
                     let w = self.data.ways.get(&oid).ok_or("unknown side polygon Way")?;
                     json!({"object_type":"way","osm_id":oid,"tags":w.tags,"node_ids":w.nodes,"members":[]})
                 } else {
@@ -241,11 +239,10 @@ pub(crate) fn attach(
     c: &Configuration,
     branches: &mut [Value],
     flagger: &mut crate::model_underground::Flagger<'_>,
+    native: Option<&crate::graph::GraphResponse>,
 ) -> Result<(), String> {
-    let edges: Vec<_> = array(&state["graph"]["edges"])?
-        .iter()
-        .map(|e| json!({"a":e["nodes"][0],"b":e["nodes"][1],"length_m":e["length_m"]}))
-        .collect();
+    crate::worker_protocol::graph_checkpoint("side_features_begin", state);
+
     let mut assigned = BTreeSet::new();
     for e in array(&state["events"])?
         .iter()
@@ -300,11 +297,15 @@ pub(crate) fn attach(
     let owners: Vec<_> = (0..branches.len()).collect();
     let prepared = crate::side_feature_assembly::retained(
         data,
+        &state["graph"]["edges"],
+        native,
+        memberships(data)?,
         json!({
-        "memberships":memberships(data)?,"edges":edges,"main_nodes":state["positions"]["path_node_ids"],"main_way_ids":state["graph"]["main_way_ids"],
+        "main_nodes":state["positions"]["path_node_ids"],"main_way_ids":state["graph"]["main_way_ids"],
         "side_node_orders":orders,"event_owners":owners,"child_owners":owners,"parents":parents,"assigned_events":identities,
         "feature_specs":c.feature_specs,"sum_mode":c.sum_mode}),
     )?;
+    crate::worker_protocol::graph_checkpoint("side_features_prepared", state);
     let geometry = Geometry::new(data, state, c)?;
     let frames = array(&prepared["frames"])?;
     let mut external = Vec::new();
@@ -337,6 +338,7 @@ pub(crate) fn attach(
         }
         children.insert(index, tagged);
     }
+    crate::worker_protocol::graph_checkpoint("side_routes_complete", state);
     let plans = execute(
         "--side-feature-assembly",
         json!({"schema_version":41,"mode":"finish","frames":frames,"external":external,"assigned_events":identities}),

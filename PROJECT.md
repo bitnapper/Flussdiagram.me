@@ -761,6 +761,11 @@ Die Legende ist optional und wurde verbessert, ist aber gestalterisch und bezüg
 
 ## 9. Bewusst für später vorgemerkt
 
+- [ ] Bei `make setup` vor der Paketinstallation prüfen, ob der gewählte
+  Python-Interpreter bzw. die bestehende `.venv` die Anforderung
+  `requires-python` aus `pyproject.toml` erfüllt. Bei Abweichungen Pfad,
+  Ist- und Sollversion sowie Hinweise zum Neuerstellen der Umgebung ausgeben.
+
 ### Private Curation Map für OSM und Wikidata
 
 Eine spätere, getrennt aktivierte Curation-Ausgabe soll die bereits aus PBF und

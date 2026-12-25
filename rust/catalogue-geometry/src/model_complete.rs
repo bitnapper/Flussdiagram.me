@@ -78,6 +78,7 @@ pub(crate) fn build(
     data: &pbf::Imported,
     state: &Value,
     c: Configuration,
+    native: Option<crate::graph::GraphResponse>,
 ) -> Result<Value, String> {
     if c.schema_version != 81 || state["schema_version"] != 1 {
         return Err("model finalization requires schema_version 81 and native model state".into());
@@ -87,16 +88,54 @@ pub(crate) fn build(
     let mut branches = array(&state["branches"])?.clone();
     array(&state["underground_main_sections"])?;
     array(&state["passages"])?;
+    let path = array(&state["positions"]["path_node_ids"])?;
+    let mouth = path.first().ok_or("empty final model path")?;
+    let source = path.last().ok_or("empty final model path")?;
+    let (mouth, source) = (id(mouth)?, id(source)?);
+    let (node_count, edge_count) = if let Some(g) = &native {
+        (g.node_order.len(), g.edges.len())
+    } else {
+        (
+            array(&state["graph"]["node_order"])?.len(),
+            array(&state["graph"]["edges"])?.len(),
+        )
+    };
+    let identity = state["river_id"]
+        .as_str()
+        .ok_or("missing final river identity")?;
+    let mouth_way = if identity.starts_with('W') {
+        match &native {
+            Some(g) => path.windows(2).next().and_then(|pair| {
+                let a = pair[0].as_i64()?;
+                let b = pair[1].as_i64()?;
+                let edge = g
+                    .edges
+                    .iter()
+                    .find(|e| e.nodes == [a, b] || e.nodes == [b, a])?;
+                let mut ways = edge
+                    .way_ids
+                    .iter()
+                    .copied()
+                    .filter(|id| g.main_way_ids.contains(id));
+                let first = ways.next()?;
+                ways.next().is_none().then_some(first)
+            }),
+            None => mouth_way_id(&state["graph"], path),
+        }
+    } else {
+        None
+    };
+    // The full edge provenance is no longer needed after resolving the
+    // terminal way. Keep only the counts and ID during model assembly.
+    drop(native);
+    crate::worker_protocol::graph_checkpoint("finalize_graph_released", state);
     let connections = crate::model_connections::build(
         data,
         state,
         serde_json::from_value(json!({"schema_version":77,"way_river_ids":c.way_river_ids}))
             .map_err(|e| e.to_string())?,
     )?;
-    let path = array(&state["positions"]["path_node_ids"])?;
-    let mouth = path.first().ok_or("empty final model path")?;
-    let source = path.last().ok_or("empty final model path")?;
-    let (mouth, source) = (id(mouth)?, id(source)?);
+    crate::worker_protocol::graph_checkpoint("finalize_connections_ready", state);
     let mut events = array(&state["events"])?.clone();
     for e in &mut events {
         let node_id = id(&e["node_id"])?;
@@ -121,12 +160,10 @@ pub(crate) fn build(
     let context = &state["terminal_context"];
     let mut formation = json!({"source_branches":[],"candidates":[],"rejected_reason":null});
     if waterbody.is_null() && context.is_null() {
-        let order = data.order.as_ref().ok_or("missing native dataset order")?;
-        formation = execute(
-            "--source-formation",
+        formation = crate::source_classification::retained_formation(
+            data,
             json!({"schema_version":20,"source_node_id":source,"river_name":state["river_name"],"wikidata_id":state["river_id"],"casefold":c.casefold,
-            "ways":order.ways.iter().map(|id|json!({"id":id,"tags":data.ways[id].tags})).collect::<Vec<_>>(),
-            "relations":order.relations.iter().map(|id|json!({"id":id,"tags":data.relations[id].tags})).collect::<Vec<_>>(),
+            "ways":[],"relations":[],
             "branches":branches.iter().map(|b|fields(b,&["way_id","kind","label","junction_node_id","rejoin_node_id","transfer_role","way_ids","relation_id","waterway_type","side"])).collect::<Vec<_>>()}),
         )?;
         if !array(&formation["source_branches"])?.is_empty() {
@@ -137,6 +174,7 @@ pub(crate) fn build(
                 .ok_or("missing final source event")?["kind"] = json!("formation");
         }
     }
+    crate::worker_protocol::graph_checkpoint("finalize_formation_ready", state);
     let has_formation = !array(&formation["source_branches"])?.is_empty();
     let mut donor = if !context.is_null() && waterbody.is_null() {
         connections["terminal_source_donor"].clone()
@@ -263,7 +301,7 @@ pub(crate) fn build(
     }
     let mut metadata = json!({"main_way_count":array(&state["graph"]["main_way_ids"])?.len(),"terminal_parent_connection":terminal,
         "terminal_connection_diagnostics":state["terminal_diagnostics"],"underground_main_sections":state["underground_main_sections"],
-        "node_count":array(&state["graph"]["node_order"])?.len(),"edge_count":array(&state["graph"]["edges"])?.len(),
+        "node_count":node_count,"edge_count":edge_count,
         "suppressed_mouth_way_ids":state["suppressed_mouth_way_ids"],"unresolved_side_stream_components":state["unresolved_side_stream_components"],
         "source_waterbody_candidates":array(&state["source_waterbody_candidates"])?.iter().map(|v|fields(v,&["object_type","osm_id","name","kind"])).collect::<Vec<_>>(),
         "source_formation_candidates":formation["candidates"],"source_formation_rejected_reason":formation["rejected_reason"]});
@@ -271,13 +309,8 @@ pub(crate) fn build(
         metadata["incomplete_side_stream_paths"] = state["incomplete_side_stream_paths"].clone();
     }
     let distances = array(&state["positions"]["distances_m"])?;
-    let identity = state["river_id"]
-        .as_str()
-        .ok_or("missing final river identity")?;
-    if identity.starts_with('W') {
-        if let Some(way) = mouth_way_id(&state["graph"], path) {
-            metadata["mouth_way_id"] = json!(way);
-        }
+    if let Some(way) = mouth_way {
+        metadata["mouth_way_id"] = json!(way);
     }
     let mut model = json!({"wikidata_id":identity,"name":state["river_name"],"mouth_node_id":mouth,"source_node_id":source,
         "main_length_km":number(distances.last().ok_or("empty final distances")?)?/1000.,"main_path":path,

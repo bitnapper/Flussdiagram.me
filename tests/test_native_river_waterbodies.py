@@ -26,3 +26,28 @@ def checked_water(process,root,exit_code=0):
 
 def snapshot(root):
     return {str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file() and p.name!=STATE}
+
+
+def test_native_grouped_polygons_preserve_parts_and_merge_connections(worker, osmium, tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    dataset, _ = data("grouped")
+    source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path / "input.pbf", osmium)
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / "scripts/create-native-runtime-config.py"
+    subprocess.run([sys.executable, script, config], check=True)
+    output = tmp_path / "build"
+    subprocess.run(
+        [worker, "--native-build", "--runtime-config", config, "--osmium-command", osmium,
+         "--pbf-input", source, "--river-id", "Q1", "--waterbodies", "--output", output],
+        check=True, capture_output=True, text=True, timeout=120,
+    )
+    lake = output / "waterbodies" / "Q2"
+    model = json.loads((lake / "waterbody.json").read_text())
+    assert [obj["osm_id"] for obj in model["metadata"]["osm_objects"]] == [20, 40]
+    assert [river["river_id"] for river in model["connections"]] == ["Q1"]
+    geometry = json.loads((lake / "Q2.geojson").read_text())["features"][0]["geometry"]
+    assert geometry["type"] == "MultiPolygon"
+    assert len(geometry["coordinates"]) == 2

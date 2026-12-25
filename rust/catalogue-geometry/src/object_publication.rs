@@ -4,7 +4,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 
 const LIMIT: u64 = 512 * 1024 * 1024;
 #[derive(Deserialize)]
@@ -25,17 +26,17 @@ struct Request {
     output_limit_bytes: u64,
     records: Vec<Record>,
 }
-fn identity(key: &str) -> Result<u64, String> {
+fn identity(key: &str) -> Result<(u64, u64), String> {
     let (kind, digits) = key.split_once('/').ok_or("invalid object identity")?;
     let id = digits.parse::<u64>().map_err(|e| e.to_string())?;
-    if !matches!(kind, "node" | "way" | "relation")
-        || id == 0
-        || id > SAFE_ID
-        || id.to_string() != digits
-    {
+    let kind = KINDS
+        .iter()
+        .position(|&s| s == kind)
+        .ok_or("invalid object identity")?;
+    if id == 0 || id > SAFE_ID || id.to_string() != digits {
         return Err("invalid object identity".into());
     }
-    Ok(id)
+    Ok((kind as u64, id))
 }
 fn ascii(text: &str) -> String {
     let mut output = String::new();
@@ -51,19 +52,72 @@ fn ascii(text: &str) -> String {
     }
     output
 }
-fn build(r: Request) -> Result<Value, String> {
-    if r.schema_version != 114
-        || !r.root.is_absolute()
-        || !r.staging_root.is_absolute()
-        || r.input_limit_bytes == 0
-        || r.input_limit_bytes > LIMIT
-        || r.output_limit_bytes == 0
-        || r.output_limit_bytes > LIMIT
+// Keep one small buffer per output shard. Full blocks share one private
+// file so the number of open descriptors stays independent of shard count.
+const BLOCK: usize = 256;
+const KINDS: [&str; 3] = ["node", "way", "relation"];
+type Row = [u64; 2];
+
+#[derive(Default)]
+struct Shard {
+    offsets: Vec<u64>,
+    pending: Vec<Row>,
+}
+
+impl Shard {
+    fn push(&mut self, file: &mut std::fs::File, row: Row) -> std::io::Result<()> {
+        self.pending.push(row);
+        if self.pending.len() == BLOCK {
+            self.offsets.push(file.stream_position()?);
+            file.write_all(bytemuck::cast_slice(&self.pending))?;
+            self.pending.clear();
+        }
+        Ok(())
+    }
+
+    fn load<'a>(
+        self,
+        file: &mut std::fs::File,
+        rivers: &'a [String],
+    ) -> std::io::Result<BTreeMap<String, BTreeSet<&'a str>>> {
+        let mut shard = BTreeMap::<String, BTreeSet<&str>>::new();
+        let mut add = |[key, index]: Row| {
+            let kind = KINDS[(key & 3) as usize];
+            shard
+                .entry(format!("{kind}/{}", key >> 2))
+                .or_default()
+                .insert(&rivers[index as usize]);
+        };
+        let mut rows = [[0u64; 2]; BLOCK];
+        for offset in self.offsets {
+            file.seek(SeekFrom::Start(offset))?;
+            file.read_exact(bytemuck::cast_slice_mut(&mut rows))?;
+            rows.into_iter().for_each(&mut add);
+        }
+        self.pending.into_iter().for_each(add);
+        Ok(shard)
+    }
+}
+
+fn build(
+    root: &Path,
+    stage: &Path,
+    input_limit: u64,
+    output_limit: u64,
+    records: impl Iterator<Item = Result<Record, String>>,
+    include_cache: bool,
+) -> Result<Value, String> {
+    if !root.is_absolute()
+        || !stage.is_absolute()
+        || input_limit == 0
+        || input_limit > LIMIT
+        || output_limit == 0
+        || output_limit > LIMIT
     {
         return Err("invalid object publication schema/path/limit".into());
     }
-    let root = r.root.canonicalize().map_err(|e| e.to_string())?;
-    let stage = r.staging_root.canonicalize().map_err(|e| e.to_string())?;
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let stage = stage.canonicalize().map_err(|e| e.to_string())?;
     if !stage.starts_with(&root)
         || stage
             .read_dir()
@@ -74,39 +128,48 @@ fn build(r: Request) -> Result<Value, String> {
         return Err("object publication staging must be private and empty below root".into());
     }
     let owned = tempfile::tempdir_in(&stage).map_err(|e| e.to_string())?;
-    let mut shards: Vec<BTreeMap<String, BTreeSet<String>>> =
-        (0..256).map(|_| BTreeMap::new()).collect();
+    let mut spool = tempfile::tempfile_in(&stage).map_err(|e| e.to_string())?;
+    let mut shards: Vec<Shard> = (0..256).map(|_| Shard::default()).collect();
+    let mut rivers = Vec::with_capacity(records.size_hint().0);
     let mut cache: Vec<(String, String)> = Vec::new();
     let mut cache_positions: HashMap<String, (usize, usize)> = HashMap::new();
     let mut history: BTreeMap<usize, Value> = BTreeMap::new();
     let mut scans = 0;
-    for (record_position, record) in r.records.iter().enumerate() {
+    for (record_position, record) in records.enumerate() {
+        let record = record?;
         if record.river_id.is_empty() {
             return Err("empty object publication river identity".into());
         }
         let file = File {
-            path: record.path.clone(),
+            path: record.path,
             bytes: record.stamp.2,
             mtime_ns: record.stamp.1,
         };
-        let keys: Vec<String> = if let Some(keys) = &record.keys {
-            open_file(&root, &file, r.input_limit_bytes)?;
+        let keys: Vec<String> = if let Some(keys) = record.keys {
+            open_file(&root, &file, input_limit)?;
             if keys.windows(2).any(|pair| pair[0] >= pair[1]) {
                 return Err("invalid cached identity order".into());
             }
-            keys.clone()
+            keys
         } else {
             scans += 1;
-            file_keys(&root, &file, r.input_limit_bytes)?
-                .into_iter()
-                .collect()
+            file_keys(&root, &file, input_limit)?.into_iter().collect()
         };
-        for key in &keys {
-            let bucket = identity(key)? as usize % 256;
-            shards[bucket]
-                .entry(key.clone())
-                .or_default()
-                .insert(record.river_id.clone());
+        let mut add_keys = |keys: Vec<String>| -> Result<(), String> {
+            for key in keys {
+                let (kind, id) = identity(&key)?;
+                // Browser-safe IDs have at most 53 bits, leaving two bits for the type.
+                shards[id as usize % 256]
+                    .push(&mut spool, [(id << 2) | kind, record_position as u64])
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        };
+        rivers.push(record.river_id);
+        let river_id = &rivers[record_position];
+        if !include_cache {
+            add_keys(keys)?;
+            continue;
         }
         let content = crate::artifact_json::named_raw([
             (
@@ -118,17 +181,18 @@ fn build(r: Request) -> Result<Value, String> {
                 serde_json::to_string(&keys).map_err(|e| e.to_string())?,
             ),
         ]);
-        if let Some(&(position, previous_record)) = cache_positions.get(&record.river_id) {
+        add_keys(keys)?;
+        if let Some(&(position, previous_record)) = cache_positions.get(river_id) {
             let old: Value = serde_json::from_str(&cache[position].1).map_err(|e| e.to_string())?;
             history.insert(
                 previous_record,
                 json!({"position":previous_record,"keys":old["keys"]}),
             );
             cache[position].1 = content;
-            cache_positions.insert(record.river_id.clone(), (position, record_position));
+            cache_positions.insert(river_id.clone(), (position, record_position));
         } else {
-            cache_positions.insert(record.river_id.clone(), (cache.len(), record_position));
-            cache.push((record.river_id.clone(), content));
+            cache_positions.insert(river_id.clone(), (cache.len(), record_position));
+            cache.push((river_id.clone(), content));
         }
     }
     let mut files = Vec::new();
@@ -138,47 +202,121 @@ fn build(r: Request) -> Result<Value, String> {
         total = total
             .checked_add(content.len() as u64)
             .ok_or("object publication output overflow")?;
-        if total > r.output_limit_bytes {
+        if total > output_limit {
             return Err("object publication output byte limit".into());
         }
         std::fs::write(owned.path().join(&name), &content).map_err(|e| e.to_string())?;
         files.push(json!({"path":name,"bytes":content.len(),"sha256":format!("{:x}",Sha256::digest(content.as_bytes()))}));
         Ok(())
     };
-    for (number, shard) in shards.iter().enumerate() {
+    for (number, bucket) in shards.into_iter().enumerate() {
+        let shard = bucket
+            .load(&mut spool, &rivers)
+            .map_err(|e| e.to_string())?;
         write(
             format!("{number:03}.json"),
             format!(
                 "{}\n",
-                serde_json::to_string(shard).map_err(|e| e.to_string())?
+                serde_json::to_string(&shard).map_err(|e| e.to_string())?
             ),
         )?;
     }
-    write(
-        "history.json".into(),
-        serde_json::to_string(&history.values().collect::<Vec<_>>()).map_err(|e| e.to_string())?,
-    )?;
-    write(
-        "cache.json".into(),
-        crate::artifact_json::named_raw(
-            cache
-                .iter()
-                .map(|(key, content)| (key.as_str(), content.clone())),
-        ),
-    )?;
+    if include_cache {
+        write(
+            "history.json".into(),
+            serde_json::to_string(&history.values().collect::<Vec<_>>())
+                .map_err(|e| e.to_string())?,
+        )?;
+        write(
+            "cache.json".into(),
+            crate::artifact_json::named_raw(
+                cache
+                    .iter()
+                    .map(|(key, content)| (key.as_str(), content.clone())),
+            ),
+        )?;
+    }
     std::fs::rename(owned.path(), stage.join("result")).map_err(|e| e.to_string())?;
-    Ok(json!({"schema_version":114,"files":files,"records":r.records.len(),"scanned":scans}))
+    Ok(json!({"schema_version":114,"files":files,"records":rivers.len(),"scanned":scans}))
 }
-pub(crate) fn publish(request: Value) -> Result<Value, String> {
-    build(serde_json::from_value(request).map_err(|e| e.to_string())?)
+pub(crate) fn publish<'a>(
+    root: &Path,
+    stage: &Path,
+    limit: u64,
+    inputs: impl Iterator<Item = Result<(&'a str, File), String>>,
+) -> Result<Value, String> {
+    let records = inputs.map(|input| {
+        let (id, file) = input?;
+        Ok(Record {
+            river_id: id.to_owned(),
+            stamp: (String::new(), file.mtime_ns, file.bytes),
+            path: file.path,
+            keys: None,
+        })
+    });
+    build(root, stage, limit.min(LIMIT), LIMIT, records, false)
 }
 pub fn run() -> Result<Value, String> {
-    build(crate::worker_protocol::read_request().map_err(|e| e.to_string())?)
+    let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    if r.schema_version != 114 {
+        return Err("invalid object publication schema/path/limit".into());
+    }
+    build(
+        &r.root,
+        &r.staging_root,
+        r.input_limit_bytes,
+        r.output_limit_bytes,
+        r.records.into_iter().map(Ok),
+        true,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_website_only_stages_public_shards() {
+        let root = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir_in(root.path()).unwrap();
+        let result = publish(root.path(), stage.path(), LIMIT, std::iter::empty()).unwrap();
+        assert_eq!(result["files"].as_array().unwrap().len(), 256);
+        let output = stage.path().join("result");
+        assert!(output.join("255.json").is_file());
+        assert!(!output.join("history.json").exists());
+        assert!(!output.join("cache.json").exists());
+    }
+
+    #[test]
+    fn interleaved_blocks_keep_tail_and_deduplicate_rivers() {
+        let mut file = tempfile::tempfile().unwrap();
+        let mut first = Shard::default();
+        let mut other = Shard::default();
+        for i in 0..BLOCK * 2 {
+            first
+                .push(&mut file, [(SAFE_ID << 2) | 2, (i % 2) as u64])
+                .unwrap();
+            other.push(&mut file, [4, 0]).unwrap();
+        }
+        first
+            .push(&mut file, [((SAFE_ID - 256) << 2) | 1, 0])
+            .unwrap();
+        let rivers = ["W2".to_string(), "Q1".to_string()];
+        let shard = first.load(&mut file, &rivers).unwrap();
+        assert_eq!(shard.len(), 2);
+        assert_eq!(
+            shard[&format!("relation/{SAFE_ID}")],
+            BTreeSet::from(["Q1", "W2"])
+        );
+        assert_eq!(
+            shard[&format!("way/{}", SAFE_ID - 256)],
+            BTreeSet::from(["W2"])
+        );
+        assert_eq!(
+            other.load(&mut file, &rivers).unwrap()["node/1"],
+            BTreeSet::from(["W2"])
+        );
+    }
+
     #[test]
     fn ascii_matches_python_control_bmp_and_surrogate_spelling() {
         assert_eq!(ascii("\"Ä🦖\u{7f}\""), "\"\\u00c4\\ud83e\\udd96\\u007f\"");
@@ -194,6 +332,6 @@ mod tests {
         ] {
             assert!(identity(key).is_err());
         }
-        assert_eq!(identity("node/9007199254740991").unwrap(), SAFE_ID);
+        assert_eq!(identity("node/9007199254740991").unwrap(), (0, SAFE_ID));
     }
 }

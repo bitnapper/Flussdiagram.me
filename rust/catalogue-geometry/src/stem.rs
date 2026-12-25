@@ -5,39 +5,39 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Way {
-    id: i64,
-    nodes: Vec<i64>,
-    tags: HashMap<String, String>,
+pub(crate) struct Way {
+    pub(crate) id: i64,
+    pub(crate) nodes: Vec<i64>,
+    pub(crate) tags: crate::raw::Tags,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Relation {
-    id: i64,
-    tags: HashMap<String, String>,
+pub(crate) struct Relation {
+    pub(crate) id: i64,
+    pub(crate) tags: crate::raw::Tags,
     // Preserve the reference set iteration for equal-hop parent routes.
-    main_way_ids: Vec<i64>,
-    member_way_ids: Vec<i64>,
+    pub(crate) main_way_ids: Vec<i64>,
+    pub(crate) member_way_ids: Vec<i64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Membership {
-    way_id: i64,
-    relation_ids: Vec<i64>,
+pub(crate) struct Membership {
+    pub(crate) way_id: i64,
+    pub(crate) relation_ids: Vec<i64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TerminalRequest {
-    schema_version: u32,
-    path: Vec<i64>,
-    main_nodes: Vec<i64>,
-    main_edges: Vec<[i64; 2]>,
-    main_way_ids: Vec<i64>,
-    terminal_way_ids: [Vec<i64>; 2],
-    existing_nodes: Vec<i64>,
-    ways: Vec<Way>,
-    relations: Vec<Relation>,
-    memberships: Vec<Membership>,
+pub(crate) struct TerminalRequest {
+    pub(crate) schema_version: u32,
+    pub(crate) path: Vec<i64>,
+    pub(crate) main_nodes: Vec<i64>,
+    pub(crate) main_edges: Vec<[i64; 2]>,
+    pub(crate) main_way_ids: Vec<i64>,
+    pub(crate) terminal_way_ids: [Vec<i64>; 2],
+    pub(crate) existing_nodes: Vec<i64>,
+    pub(crate) ways: Vec<Way>,
+    pub(crate) relations: Vec<Relation>,
+    pub(crate) memberships: Vec<Membership>,
 }
 #[derive(Serialize)]
 struct Context {
@@ -129,16 +129,19 @@ fn unique(ids: &[i64]) -> Result<HashSet<i64>, String> {
     }
     Ok(set)
 }
-fn flowing(tags: &HashMap<String, String>) -> bool {
-    crate::shared_data::flowing_kind(tags.get("waterway").map(String::as_str).unwrap_or(""),false)
+fn flowing(tags: &crate::raw::Tags) -> bool {
+    crate::shared_data::flowing_kind(
+        tags.get("waterway").map(|v| v.as_str()).unwrap_or(""),
+        false,
+    )
 }
-fn river(tags: &HashMap<String, String>) -> bool {
+fn river(tags: &crate::raw::Tags) -> bool {
     matches!(
-        tags.get("waterway").map(String::as_str),
+        tags.get("waterway").map(|v| v.as_str()),
         Some("river" | "stream")
     )
 }
-fn truth(tags: &HashMap<String, String>, key: &str) -> bool {
+fn truth(tags: &crate::raw::Tags, key: &str) -> bool {
     tags.get(key).is_some_and(|value| !value.is_empty())
 }
 fn sorted(ids: &HashSet<i64>) -> Vec<i64> {
@@ -146,7 +149,44 @@ fn sorted(ids: &HashSet<i64>) -> Vec<i64> {
     ids.sort_unstable();
     ids
 }
-fn terminal(request: TerminalRequest) -> Result<Value, String> {
+fn terminal(mut request: TerminalRequest) -> Result<Value, String> {
+    let existing = unique(&request.existing_nodes)?;
+    let mut ways = HashMap::new();
+    for way in std::mem::take(&mut request.ways) {
+        if ways.insert(way.id, way).is_some() {
+            return Err("duplicate way".into());
+        }
+    }
+    prove(
+        request,
+        |id| existing.contains(id),
+        |id| ways.get(id).map(|w| (w.nodes.as_slice(), &w.tags)),
+    )
+}
+
+// Native imports already index nodes and ways. Borrow their geometry and tags
+// for the few parent relations that actually connect both endpoints.
+pub(crate) fn terminal_retained(
+    data: &crate::pbf::Imported,
+    request: TerminalRequest,
+) -> Result<Value, String> {
+    debug_assert!(request.ways.is_empty() && request.existing_nodes.is_empty());
+    prove(
+        request,
+        |id| data.nodes.contains_key(id),
+        |id| {
+            data.ways
+                .get(id)
+                .map(|w| (w.nodes.as_slice(), w.tags.as_ref()))
+        },
+    )
+}
+
+fn prove<'a>(
+    request: TerminalRequest,
+    exists: impl Fn(&i64) -> bool,
+    lookup: impl Fn(&i64) -> Option<(&'a [i64], &'a crate::raw::Tags)>,
+) -> Result<Value, String> {
     if request.schema_version != 10 {
         return Err("unsupported terminal schema_version".into());
     }
@@ -155,7 +195,7 @@ fn terminal(request: TerminalRequest) -> Result<Value, String> {
     if request.path.is_empty() || !path_nodes.is_subset(&nodes) {
         return Err("invalid terminal path".into());
     }
-    let existing = unique(&request.existing_nodes)?;
+
     let main_ids = unique(&request.main_way_ids)?;
     let mut degree: HashMap<i64, usize> = nodes.iter().map(|n| (*n, 0)).collect();
     let mut edges = HashSet::new();
@@ -176,12 +216,6 @@ fn terminal(request: TerminalRequest) -> Result<Value, String> {
         .any(|p| !edges.contains(&(p[0].min(p[1]), p[0].max(p[1]))))
     {
         return Err("terminal path leaves main edges".into());
-    }
-    let mut ways = HashMap::new();
-    for way in request.ways {
-        if ways.insert(way.id, way).is_some() {
-            return Err("duplicate way".into());
-        }
     }
     let mut relations = HashMap::new();
     for relation in request.relations {
@@ -215,16 +249,16 @@ fn terminal(request: TerminalRequest) -> Result<Value, String> {
     if main_ids.is_empty()
         || main_ids
             .iter()
-            .any(|id| ways.get(id).is_none_or(|w| !flowing(&w.tags)))
+            .any(|id| lookup(id).is_none_or(|(_, tags)| !flowing(tags)))
     {
         return Ok(empty());
     }
     if !main_ids
         .iter()
         .any(|id| memberships.get(id).is_some_and(|r| !r.is_empty()))
-        && !main_ids
-            .iter()
-            .any(|id| truth(&ways[id].tags, "name") || truth(&ways[id].tags, "wikidata"))
+        && !main_ids.iter().any(|id| {
+            lookup(id).is_some_and(|(_, tags)| truth(tags, "name") || truth(tags, "wikidata"))
+        })
     {
         return Ok(empty());
     }
@@ -265,16 +299,17 @@ fn terminal(request: TerminalRequest) -> Result<Value, String> {
         }
         let mut graph = Directed::default();
         for id in &relation.main_way_ids {
-            let Some(way) = ways.get(id) else { continue };
-            if !river(&way.tags)
-                || (truth(&way.tags, "wikidata")
-                    && way.tags.get("wikidata") != relation.tags.get("wikidata"))
+            let Some((way_nodes, tags)) = lookup(id) else {
+                continue;
+            };
+            if !river(tags)
+                || (truth(tags, "wikidata")
+                    && tags.get("wikidata") != relation.tags.get("wikidata"))
             {
                 continue;
             }
-            for pair in way.nodes.windows(2) {
-                if pair[0] != pair[1] && existing.contains(&pair[0]) && existing.contains(&pair[1])
-                {
+            for pair in way_nodes.windows(2) {
+                if pair[0] != pair[1] && exists(&pair[0]) && exists(&pair[1]) {
                     graph.add(pair[0], pair[1]);
                 }
             }
@@ -317,17 +352,18 @@ fn terminal(request: TerminalRequest) -> Result<Value, String> {
             .member_way_ids
             .iter()
             .filter(|id| {
-                ways.get(id).is_some_and(|w| {
-                    flowing(&w.tags)
-                        && (!truth(&w.tags, "wikidata")
-                            || w.tags.get("wikidata") == relation.tags.get("wikidata"))
+                lookup(id).is_some_and(|(_, tags)| {
+                    flowing(tags)
+                        && (!truth(tags, "wikidata")
+                            || tags.get("wikidata") == relation.tags.get("wikidata"))
                 })
             })
             .copied()
             .collect();
         let parent_contacts: HashSet<_> = parent_ids
             .iter()
-            .flat_map(|id| &ways[id].nodes)
+            .filter_map(|id| lookup(id))
+            .flat_map(|(nodes, _)| nodes)
             .filter(|n| nodes.contains(n))
             .copied()
             .collect();
@@ -443,5 +479,60 @@ mod tests {
         let reversed = positions(make(Some(4))).unwrap();
         assert_eq!(reversed["path_node_ids"], json!([4, 3, 2, 1]));
         assert_eq!(reversed["distances_m"], json!([0.0, 1.0, 2.0, 1e16 + 2.0]));
+    }
+
+    #[test]
+    fn retained_parent_proof_matches_standalone_with_missing_geometry() {
+        for complete in [true, false] {
+            let ids: Vec<_> = (1..=5).filter(|id| complete || *id != 4).collect();
+            let request = json!({
+                "schema_version":10, "path":[2,3], "main_nodes":[2,3],
+                "main_edges":[[2,3]], "main_way_ids":[10], "terminal_way_ids":[[20],[20]],
+                "existing_nodes":ids,
+                "ways":[
+                    {"id":10,"nodes":[2,3],"tags":{"waterway":"canal","name":"Kanal"}},
+                    {"id":20,"nodes":[1,2,4,3,5],"tags":{"waterway":"river"}}
+                ],
+                "relations":[{"id":30,"tags":{"waterway":"river"},"main_way_ids":[20],"member_way_ids":[20]}],
+                "memberships":[{"way_id":20,"relation_ids":[30]}]
+            });
+            let expected = terminal(serde_json::from_value(request.clone()).unwrap()).unwrap();
+            assert_eq!(expected["context"].is_object(), complete);
+            let mut input: TerminalRequest = serde_json::from_value(request).unwrap();
+            let data = crate::pbf::Imported {
+                nodes: std::mem::take(&mut input.existing_nodes)
+                    .into_iter()
+                    .map(|id| {
+                        (
+                            id,
+                            crate::Node {
+                                id,
+                                lon: 0.,
+                                lat: 0.,
+                            },
+                        )
+                    })
+                    .collect(),
+                ways: std::mem::take(&mut input.ways)
+                    .into_iter()
+                    .map(|w| {
+                        (
+                            w.id,
+                            crate::raw::RawWay {
+                                id: w.id,
+                                nodes: w.nodes.into(),
+                                tags: w.tags.into(),
+                                name_key: Default::default(),
+                            },
+                        )
+                    })
+                    .collect(),
+                relations: HashMap::new(),
+                node_tags: HashMap::new(),
+                tag_orders: None,
+                order: None,
+            };
+            assert_eq!(terminal_retained(&data, input).unwrap(), expected);
+        }
     }
 }

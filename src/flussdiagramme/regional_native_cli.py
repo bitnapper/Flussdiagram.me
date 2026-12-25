@@ -62,6 +62,7 @@ def run(args, parser, argv):
     if review.is_symlink():
         parser.error('Review-State darf kein Symlink sein')
     command = [str(args.rust_command.resolve()), '--native-build',
+               '--cli-report', 'timings' if args.stats else 'summary',
                '--runtime-config', str(args.runtime_config.resolve()), '--output', str(output),
                '--osmium-command', args.osmium_command, '--jobs', str(args.jobs),
                '--batch-size', str(args.native_model_batch_size or 4),

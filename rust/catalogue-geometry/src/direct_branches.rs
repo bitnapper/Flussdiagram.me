@@ -57,10 +57,13 @@ fn key(a: i64, b: i64) -> (i64, i64) {
     }
 }
 fn build(r: Request) -> Result<Value, String> {
+    build_with(r, None)
+}
+fn build_with(r: Request, retained: Option<&crate::pbf::Imported>) -> Result<Value, String> {
     if r.schema_version != 42 {
         return Err("invalid direct branch schema".into());
     }
-    let nodes = branch_geometry::node_map(r.nodes)?;
+    let nodes = crate::branch_geometry::coordinates(r.nodes, retained)?;
     let main: HashSet<_> = r.main_nodes.iter().copied().collect();
     if main.len() != r.main_nodes.len() {
         return Err("duplicate branch main node".into());
@@ -92,11 +95,7 @@ fn build(r: Request) -> Result<Value, String> {
     }
     let mut edges = HashMap::new();
     for e in r.edges {
-        if e.a == e.b
-            || edges
-                .insert(key(e.a, e.b), e.way_ids.into_iter().collect::<HashSet<_>>())
-                .is_some()
-        {
+        if e.a == e.b || edges.insert(key(e.a, e.b), e.way_ids).is_some() {
             return Err("invalid branch graph edge".into());
         }
     }
@@ -116,7 +115,7 @@ fn build(r: Request) -> Result<Value, String> {
             return Err("duplicate direct way".into());
         }
         let kind_tag = w.tags.get("waterway").map_or("", String::as_str);
-        if excluded.contains(&w.id) || !crate::shared_data::flowing_kind(kind_tag,false) {
+        if excluded.contains(&w.id) || !crate::shared_data::flowing_kind(kind_tag, false) {
             continue;
         }
         let mut route = vec![];
@@ -226,76 +225,139 @@ fn build(r: Request) -> Result<Value, String> {
         json!({"schema_version":1,"branches":branches,"suppressed_mouth_way_ids":suppressed,"incomplete_side_paths":incomplete}),
     )
 }
-/// Build the same validated request without materializing full dataset JSON.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RetainedOptions {
-    memberships: HashMap<i64, Vec<i64>>,
-    edges: Vec<Edge>,
-    path: Vec<i64>,
-    main_nodes: Vec<i64>,
-    main_index: Vec<Index>,
-    distances: Vec<Distance>,
-    mouth: i64,
-    main_name: String,
-    main_way_ids: Vec<i64>,
-    parent_way_ids: Vec<i64>,
-    side_way_ids: Vec<i64>,
-    transfer_way_ids: Vec<i64>,
-}
-pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
-    let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
+/// Read the retained graph directly, without serializing an intermediate request.
+pub(crate) fn retained(
+    data: &crate::pbf::Imported,
+    state: &Value,
+    path: &[Value],
+    distances: &[Value],
+    native: Option<&crate::graph::GraphResponse>,
+) -> Result<Value, String> {
+    use crate::model_branches::{array, id, memberships, number};
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    build(Request {
-        schema_version: 42,
-        memberships: options.memberships,
-        edges: options.edges,
-        path: options.path,
-        main_nodes: options.main_nodes,
-        main_index: options.main_index,
-        distances: options.distances,
-        mouth: options.mouth,
-        main_name: options.main_name,
-        main_way_ids: options.main_way_ids,
-        parent_way_ids: options.parent_way_ids,
-        side_way_ids: options.side_way_ids,
-        transfer_way_ids: options.transfer_way_ids,
-        nodes: order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                branch_geometry::Node {
-                    id: *id,
-                    lon: n.lon,
-                    lat: n.lat,
-                }
+    let ids = |values: &[Value]| values.iter().map(id).collect::<Result<Vec<_>, _>>();
+    let path = ids(path)?;
+    let mouth = *path.first().ok_or("empty branch path")?;
+    let main: HashSet<_> = path.iter().copied().collect();
+    let context = &state["terminal_context"];
+    let parent_way_ids = if context.is_null() {
+        Vec::new()
+    } else {
+        ids(array(
+            context
+                .get("all_parent_way_ids")
+                .unwrap_or(&context["way_ids"]),
+        )?)?
+    };
+    let main_way_ids = ids(array(&state["graph"]["main_way_ids"])?)?;
+    let side_way_ids = ids(array(&state["side_stream_way_ids"])?)?;
+    let transfer_way_ids = ids(array(&state["transfer_way_ids"])?)?;
+    // classify() cannot select a way without contact with the main path.
+    let excluded: HashSet<_> = main_way_ids
+        .iter()
+        .chain(&parent_way_ids)
+        .chain(&side_way_ids)
+        .chain(&transfer_way_ids)
+        .copied()
+        .collect();
+    let ways: Vec<_> = order
+        .ways
+        .iter()
+        .filter_map(|id| {
+            let w = &data.ways[id];
+            if excluded.contains(id) || !w.nodes.iter().any(|n| main.contains(n)) {
+                return None;
+            }
+            Some(Way {
+                id: *id,
+                nodes: w.nodes.to_vec(),
+                tags: w.tags.strings().collect(),
             })
-            .collect(),
-        ways: order
-            .ways
+        })
+        .collect();
+    let edges = if let Some(g) = native {
+        // Only these ways can reach the missing-segment check. Preserve
+        // all source IDs on shared edges and the original graph order.
+        let candidates: HashSet<_> = ways.iter().map(|w| w.id).collect();
+        g.edges
             .iter()
-            .map(|id| {
-                let w = &data.ways[id];
-                Way {
-                    id: *id,
-                    nodes: w.nodes.clone(),
-                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                }
+            .filter(|e| e.way_ids.iter().any(|id| candidates.contains(id)))
+            .map(|e| Edge {
+                a: e.nodes[0],
+                b: e.nodes[1],
+                way_ids: e.way_ids.clone(),
             })
-            .collect(),
-        relations: order
-            .relations
+            .collect()
+    } else {
+        array(&state["graph"]["edges"])?
             .iter()
-            .map(|id| {
-                let r = &data.relations[id];
-                crate::way_metadata::Relation {
-                    id: *id,
-                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                }
+            .map(|edge| {
+                Ok(Edge {
+                    a: id(&edge["nodes"][0])?,
+                    b: id(&edge["nodes"][1])?,
+                    way_ids: ids(array(&edge["way_ids"])?)?,
+                })
             })
-            .collect(),
-    })
+            .collect::<Result<Vec<_>, String>>()?
+    };
+    let mut membership = memberships(data)?;
+    let memberships: HashMap<_, _> = ways
+        .iter()
+        .filter_map(|w| membership.remove(&w.id).map(|refs| (w.id, refs)))
+        .collect();
+    drop(membership);
+    let needed: HashSet<_> = memberships.values().flatten().copied().collect();
+    build_with(
+        Request {
+            schema_version: 42,
+            memberships,
+            edges,
+            main_nodes: path.clone(),
+            main_index: path
+                .iter()
+                .enumerate()
+                .map(|(index, &node)| Index {
+                    node,
+                    index: index as i64,
+                })
+                .collect(),
+            distances: path
+                .iter()
+                .zip(distances)
+                .map(|(&node, d)| {
+                    Ok(Distance {
+                        node,
+                        distance_m: number(d)?,
+                    })
+                })
+                .collect::<Result<_, String>>()?,
+            path,
+            mouth,
+            main_name: state["river_name"]
+                .as_str()
+                .ok_or("invalid branch river name")?
+                .to_owned(),
+            main_way_ids,
+            parent_way_ids,
+            side_way_ids,
+            transfer_way_ids,
+            nodes: Vec::new(),
+            ways,
+            relations: order
+                .relations
+                .iter()
+                .filter(|id| needed.contains(*id))
+                .map(|id| {
+                    let r = &data.relations[id];
+                    crate::way_metadata::Relation {
+                        id: *id,
+                        tags: r.tags.strings().collect(),
+                    }
+                })
+                .collect(),
+        },
+        Some(data),
+    )
 }
 
 pub fn run() -> Result<Value, String> {

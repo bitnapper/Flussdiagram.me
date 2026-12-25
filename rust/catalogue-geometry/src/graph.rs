@@ -31,28 +31,29 @@ struct PbfGraphRequest {
     casefold: HashMap<char, String>,
     whitespace: String,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Edge {
     pub(super) nodes: [i64; 2],
     pub(super) length_m: f64,
-    pub(super) way_ids: BTreeSet<i64>,
+    // Most edges have a single source. Keep IDs sorted and unique without a tree per edge.
+    pub(super) way_ids: Vec<i64>,
     pub(super) is_main: bool,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Vote {
     pub(super) nodes: [i64; 2],
     pub(super) votes: usize,
 }
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MainWayParts {
     direct: Vec<i64>,
     included: Vec<i64>,
     excluded: Vec<i64>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct GraphResponse {
     pub(super) schema_version: u32,
@@ -63,9 +64,20 @@ pub(super) struct GraphResponse {
     pub(super) main_way_ids: BTreeSet<i64>,
     pub(super) main_edge_keys: BTreeSet<[i64; 2]>,
     pub(super) main_edge_order: Vec<[i64; 2]>,
-    main_way_parts: Option<MainWayParts>,
+    pub(super) main_way_parts: Option<MainWayParts>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     main_course_repairs: Vec<repair::Repair>,
+}
+impl GraphResponse {
+    // Only the small metadata used by the remaining JSON adapters is retained.
+    pub(crate) fn model_metadata(&self) -> serde_json::Value {
+        let mut v = serde_json::json!({"main_way_ids":self.main_way_ids,"main_way_parts":self.main_way_parts,
+            "main_edge_keys":self.main_edge_keys});
+        if !self.main_course_repairs.is_empty() {
+            v["main_course_repairs"] = serde_json::json!(self.main_course_repairs);
+        }
+        v
+    }
 }
 fn key(a: i64, b: i64) -> [i64; 2] {
     if a < b {
@@ -95,57 +107,41 @@ pub(crate) fn main_ids(
     order: &pbf::DatasetOrder,
 ) -> (BTreeSet<i64>, Option<MainWayParts>) {
     if way_identity(id) {
+        // A W identity names the smallest way ID in a connected group
+        // with one normalized name. Other names cannot contribute.
+        let Some((first, seed)) = id[1..]
+            .parse::<i64>()
+            .ok()
+            .and_then(|wid| data.ways.get(&wid).map(|w| (wid, w)))
+        else {
+            return (BTreeSet::new(), None);
+        };
+        if seed.name_key.is_empty() {
+            return (BTreeSet::new(), None);
+        }
         let related: HashSet<_> = data
             .relations
             .values()
             .filter(|r| raw::waterway(r))
             .flat_map(|r| raw::walk(r.id, &data.relations, false).0)
             .collect();
-        let candidates: HashMap<_, _> = data
+        let named = data
             .ways
             .iter()
             .filter(|(wid, w)| {
-                !related.contains(wid)
+                w.name_key.as_str() == seed.name_key.as_str()
+                    && !related.contains(wid)
                     && tag(&w.tags, "wikidata").is_empty()
                     && raw::catalogue(tag(&w.tags, "waterway"))
-                    && !w.name_key.is_empty()
                     && w.nodes.len() >= 2
             })
-            .map(|(wid, w)| (*wid, w))
+            .map(|(wid, w)| (w.name_key.as_str(), *wid))
             .collect();
-        let mut ports: HashMap<(&str, i64), Vec<i64>> = HashMap::new();
-        for (wid, w) in &candidates {
-            for n in &w.nodes {
-                ports.entry((&w.name_key, *n)).or_default().push(*wid);
-            }
-        }
-        let mut visited = HashSet::new();
-        for wid in candidates.keys() {
-            if visited.contains(wid) {
-                continue;
-            }
-            let mut pending = vec![*wid];
-            let mut component = BTreeSet::new();
-            while let Some(wid) = pending.pop() {
-                if !visited.insert(wid) {
-                    continue;
-                }
-                component.insert(wid);
-                let w = candidates[&wid];
-                for n in &w.nodes {
-                    pending.extend(
-                        ports[&(w.name_key.as_str(), *n)]
-                            .iter()
-                            .copied()
-                            .filter(|w| !visited.contains(w)),
-                    );
-                }
-            }
-            if id == format!("W{}", component.first().unwrap()) {
-                return (component, None);
-            }
-        }
-        return (BTreeSet::new(), None);
+        let component = raw::named_components(&data.ways, named)
+            .into_values()
+            .find(|group| group.first() == Some(&first))
+            .unwrap_or_default();
+        return (component, None);
     }
     let mut parts = MainWayParts {
         direct: order
@@ -198,9 +194,12 @@ pub(super) fn build(
     }
     let order = data.order.as_ref().ok_or("missing way insertion order")?;
     let (mut main_way_ids, mut main_way_parts) = main_ids(data, id, order);
-    let relation_ids: Vec<_> = data.relations.values()
+    let relation_ids: Vec<_> = data
+        .relations
+        .values()
         .filter(|r| raw::waterway(r) && matches_relation(r, id))
-        .map(|r| r.id).collect();
+        .map(|r| r.id)
+        .collect();
     let repair_relation = match relation_ids.as_slice() {
         [relation] => Some(*relation),
         _ => None,
@@ -211,10 +210,23 @@ pub(super) fn build(
             adjacent.entry(*node).or_default().push(way.id);
         }
     }
-    let members: HashSet<_> = data.relations.values().filter(|r| raw::waterway(r))
-        .flat_map(|r| &r.members).filter(|m| m.kind == "way").filter_map(|m| m.r#ref).collect();
-    let main_course_repairs = repair::extend(data, id, &main_way_ids, repair_relation,
-        |node| adjacent.get(&node).cloned().unwrap_or_default(), |wid| members.contains(&wid));
+    let members: HashSet<_> = data
+        .relations
+        .values()
+        .filter(|r| raw::waterway(r))
+        .flat_map(|r| &r.members)
+        .filter(|m| m.kind == "way")
+        .filter_map(|m| m.r#ref)
+        .collect();
+    let main_course_repairs = repair::extend(
+        data,
+        id,
+        &main_way_ids,
+        repair_relation,
+        |node| adjacent.get(&node).cloned().unwrap_or_default(),
+        |wid| members.contains(&wid),
+    );
+    drop((adjacent, members));
     for repaired in &main_course_repairs {
         main_way_ids.insert(repaired.way_id);
         if let Some(parts) = main_way_parts.as_mut() {
@@ -257,9 +269,7 @@ pub(super) fn build(
         let w = &data.ways[wid];
         let main = result.main_way_ids.contains(wid);
         let waterway = tag(&w.tags, "waterway");
-        if !(crate::shared_data::flowing_kind(waterway,main)
-            || (main && inferred.contains(wid)))
-        {
+        if !(crate::shared_data::flowing_kind(waterway, main) || (main && inferred.contains(wid))) {
             continue;
         }
         for pair in w.nodes.windows(2) {
@@ -286,7 +296,9 @@ pub(super) fn build(
             let k = key(a, b);
             if let Some(index) = edge_indices.get(&k) {
                 let edge = &mut result.edges[*index];
-                edge.way_ids.insert(*wid);
+                if let Err(at) = edge.way_ids.binary_search(wid) {
+                    edge.way_ids.insert(at, *wid);
+                }
                 edge.is_main |= main;
                 edge.length_m = edge.length_m.min(length.abs());
             } else {
@@ -294,7 +306,7 @@ pub(super) fn build(
                 result.edges.push(Edge {
                     nodes: [a, b],
                     length_m: length.abs(),
-                    way_ids: BTreeSet::from([*wid]),
+                    way_ids: vec![*wid],
                     is_main: main,
                 });
             }
@@ -328,7 +340,7 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
         let mut data = pbf::read(input.paths, &input.osmium_command, &input.filters, true)?;
         let spaces = input.whitespace.chars().collect();
         for w in data.ways.values_mut() {
-            w.name_key = pbf::normalize(tag(&w.tags, "name"), &input.casefold, &spaces);
+            w.name_key = pbf::normalize(tag(&w.tags, "name"), &input.casefold, &spaces).into();
         }
         return build(&data, &input.river_id, input.geodesic_runtime.as_ref());
     }
@@ -339,8 +351,8 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
         return Err("graph requires legacy schema 6 or exact schema 32 with runtime".into());
     }
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
-        ways: HashMap::new(),
+        nodes: Default::default(),
+        ways: Default::default(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
         tag_orders: None,
@@ -367,4 +379,42 @@ pub(super) fn run(pbf: bool) -> Result<GraphResponse, String> {
         }
     }
     build(&data, &input.river_id, input.geodesic_runtime.as_ref())
+}
+
+#[test]
+fn way_identity_requires_the_first_id_of_the_same_name_component() {
+    let ways = [
+        (1, "other", [1, 2]),
+        (2, "river", [2, 3]),
+        (3, "river", [4, 5]),
+        (4, "river", [3, 4]),
+        (5, "river", [6, 7]),
+    ]
+    .into_iter()
+    .map(|(id, name, nodes)| {
+        (
+            id,
+            RawWay {
+                id,
+                nodes: nodes.into_iter().collect(),
+                tags: std::sync::Arc::new(raw::Tags::from([("waterway".into(), "stream".into())])),
+                name_key: name.into(),
+            },
+        )
+    })
+    .collect();
+    let data = pbf::Imported {
+        ways,
+        nodes: Default::default(),
+        relations: HashMap::new(),
+        node_tags: HashMap::new(),
+        tag_orders: None,
+        order: None,
+    };
+    let order = pbf::DatasetOrder::default();
+    assert_eq!(main_ids(&data, "W2", &order).0, BTreeSet::from([2, 3, 4]));
+    assert_eq!(main_ids(&data, "W5", &order).0, BTreeSet::from([5]));
+    for id in ["W3", "W9", "W9999999999999999999999999999999"] {
+        assert!(main_ids(&data, id, &order).0.is_empty());
+    }
 }

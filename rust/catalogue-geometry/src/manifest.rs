@@ -15,49 +15,60 @@ struct Request {
     #[serde(default)]
     output_path: Option<PathBuf>,
 }
+fn entry_json(entry: &Value) -> String {
+    let mut fields = Vec::new();
+    for key in [
+        "wikidata_id",
+        "name",
+        "length_km",
+        "source_kind",
+        "bbox",
+        "osm_way_ids",
+        "osm_relation_ids",
+        "lawa_ids",
+        "geojson_schema_version",
+    ] {
+        fields.push((key, crate::artifact_json::encode(&entry[key])));
+    }
+    let artifacts = &entry["artifacts"];
+    let mut keys = vec!["svg", "river_json", "geojson"];
+    if artifacts.get("standalone_svg").is_some() {
+        keys.push("standalone_svg")
+    }
+    fields.push((
+        "artifacts",
+        crate::artifact_json::object(keys.into_iter().map(|key| (key, &artifacts[key]))),
+    ));
+    if let Some(id) = entry.get("river_id") {
+        fields.push(("river_id", crate::artifact_json::encode(id)));
+    }
+    if let Some(name) = entry.get("mouth_receiver_name") {
+        fields.push(("mouth_receiver_name", crate::artifact_json::encode(name)));
+    }
+    if let Some(id) = entry.get("mouth_way_id") {
+        fields.push(("mouth_way_id", crate::artifact_json::encode(id)));
+    }
+    if let Some(names) = entry.get("search_names") {
+        fields.push(("search_names", crate::artifact_json::encode(names)));
+    }
+    crate::artifact_json::named_raw(fields)
+}
+
+/// Native publication visits the unique IDs of a BTreeMap in lexical order.
+pub(crate) fn staged_entry(id: &str, case: &Path, base: &Path) -> Result<String, String> {
+    let value = entry(case, base)?;
+    if identity(&value).as_str() != Some(id) {
+        return Err("manifest identity differs from directory".into());
+    }
+    Ok(entry_json(&value))
+}
+
 pub(crate) fn artifact_json(manifest: &Value) -> String {
     let entries = manifest["rivers"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|entry| {
-            let mut fields = Vec::new();
-            for key in [
-                "wikidata_id",
-                "name",
-                "length_km",
-                "source_kind",
-                "bbox",
-                "osm_way_ids",
-                "osm_relation_ids",
-                "lawa_ids",
-                "geojson_schema_version",
-            ] {
-                fields.push((key, crate::artifact_json::encode(&entry[key])));
-            }
-            let artifacts = &entry["artifacts"];
-            let mut keys = vec!["svg", "river_json", "geojson"];
-            if artifacts.get("standalone_svg").is_some() {
-                keys.push("standalone_svg")
-            }
-            fields.push((
-                "artifacts",
-                crate::artifact_json::object(keys.into_iter().map(|key| (key, &artifacts[key]))),
-            ));
-            if let Some(id) = entry.get("river_id") {
-                fields.push(("river_id", crate::artifact_json::encode(id)));
-            }
-            if let Some(name) = entry.get("mouth_receiver_name") {
-                fields.push(("mouth_receiver_name", crate::artifact_json::encode(name)));
-            }
-            if let Some(id) = entry.get("mouth_way_id") {
-                fields.push(("mouth_way_id", crate::artifact_json::encode(id)));
-            }
-            if let Some(names) = entry.get("search_names") {
-                fields.push(("search_names", crate::artifact_json::encode(names)));
-            }
-            crate::artifact_json::named_raw(fields)
-        })
+        .map(entry_json)
         .collect::<Vec<_>>()
         .join(",");
     let generator = &manifest["generator"];
@@ -449,8 +460,4 @@ fn build(r: Request) -> Result<Value, String> {
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(request)
-}
-
-pub(crate) fn publish(request: Value) -> Result<Value, String> {
-    build(serde_json::from_value(request).map_err(|e| e.to_string())?)
 }

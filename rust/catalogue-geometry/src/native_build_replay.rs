@@ -35,7 +35,7 @@ fn ordinary_file(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn run(mut r: Request) -> Result<Value, String> {
+pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
     if r.incremental
         || r.selection.is_some()
         || r.review.is_some()
@@ -173,33 +173,25 @@ pub(super) fn run(mut r: Request) -> Result<Value, String> {
         .prefix(".replay-")
         .tempdir_in(&output_path)
         .map_err(|e| e.to_string())?;
-    let phase = memory::Phase::start("replay_import");
-    let mut store = Store::empty(r.retained_limit_bytes);
-    let imported = store.import_pbf(
-        "region".into(),
-        r.paths.clone(),
-        r.osmium_command.clone(),
-        r.filters.clone(),
-        PbfImportOptions {
-            casefold: r.casefold.clone(),
-            whitespace: r.whitespace.clone(),
-            preserve_tag_order: true,
-        },
+    plan["output_path"] = json!(output_path);
+    let (water, publication, _) = processes::isolated_catalogue(
+        &r,
+        plan,
+        cache::successful_files(&rows),
+        &signature,
+        &report.dataset_counts,
+        staging.path(),
+        Value::Null,
     )?;
-    if imported["dataset_counts"] != report.dataset_counts {
-        return Err("replay PBF counts differ from the source build; use the original PBF inputs and filters".into());
-    }
-    phase.complete();
-    let water = waterbodies::publish(&store, &r, &rows, &signature, staging.path())?;
-    let publication = publication::publish(&store, &r, &rows, &signature, &water, staging.path())?;
-    store.discard_batch_key("region");
+    let publication = serde_json::to_value(publication).map_err(|e| e.to_string())?;
     let summary = json!({"requested":rows.len(),"rendered":rows.iter().filter(|r|r["status"]=="ok").count(),
         "failed":rows.iter().filter(|r|r["status"]=="error").count()});
-    let result = json!({"schema_version":127,"completed":true,"diagnostic_only":true,
+    let mut result = json!({"schema_version":127,"completed":true,"diagnostic_only":true,
         "scope":"finalization replay; existing river artifacts, no model or area recomputation",
         "runtime":runtime,"provenance":provenance,"summary":summary,"waterbodies":water,
-        "publication":publication,"dataset_counts":imported["dataset_counts"],"rivers":rows,
+        "publication":null,"dataset_counts":report.dataset_counts,"rivers":rows,
         "timings":{"total_seconds":started.elapsed().as_secs_f64()}});
+    result["publication"] = publication;
     cache::report(&output_path, &result)?;
     crate::artifact_json::write(
         &output_path.join(".native-finalization-replay.json"),

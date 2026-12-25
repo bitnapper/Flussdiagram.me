@@ -2,7 +2,6 @@
 use crate::{pbf, raw};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -48,35 +47,12 @@ pub(super) fn build(
     if path.is_empty() || path.iter().any(|id| !data.nodes.contains_key(id)) {
         return Err("invalid retained connection path".into());
     }
-    let mut index: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
-    for id in &order.relations {
-        let relation = &data.relations[id];
-        if raw::tag(&relation.tags, "type") != "waterway" && !relation.tags.contains_key("waterway")
-        {
-            continue;
-        }
-        let mut seen = std::collections::HashSet::new();
-        for way in relation
-            .members
-            .iter()
-            .filter(|m| m.kind == "way")
-            .filter_map(|m| m.r#ref)
-        {
-            if seen.insert(way) {
-                index.entry(way).or_default().push(*id);
-            }
-        }
-    }
-    let relation_index: Vec<_> = index
-        .into_iter()
-        .map(|(way_id, relation_ids)| json!({"way_id":way_id,"relation_ids":relation_ids}))
-        .collect();
     let select = |mode: &str| -> Result<Value, String> {
         let result = crate::endpoint_connections::retained(
             data,
             json!({"mode":mode,"path":path,
             "main_way_ids":state["graph"]["main_way_ids"],
-            "relation_index":relation_index,"way_river_ids":if mode=="mouth" {json!([])}else{json!(config.way_river_ids)}}),
+            "way_river_ids":if mode=="mouth" {json!([])}else{json!(config.way_river_ids)}}),
         )?;
         receiver(result["receiver"].clone())
     };
@@ -111,26 +87,50 @@ pub(super) fn build(
         // A polygon that merely covers a declared confluence is weaker evidence
         // than a downstream waterway matching the explicit destination.
         let overlap_only = area["object_type"] == "way"
-            && matches!(area["kind"].as_str(), Some("lake" | "pond" | "reservoir" | "basin" | "water"))
+            && matches!(
+                area["kind"].as_str(),
+                Some("lake" | "pond" | "reservoir" | "basin" | "water")
+            )
             && area["name"].as_str().is_none_or(str::is_empty)
             && area["wikidata_id"].as_str().is_none_or(str::is_empty)
-            && area["osm_id"].as_i64().and_then(|id| data.ways.get(&id))
+            && area["osm_id"]
+                .as_i64()
+                .and_then(|id| data.ways.get(&id))
                 .is_some_and(|way| !way.nodes.contains(&path[0]));
         if overlap_only {
             let river_id = state["river_id"].as_str().unwrap_or("");
-            let destinations: std::collections::BTreeSet<_> = order.relations.iter()
+            let destinations: std::collections::BTreeSet<_> = order
+                .relations
+                .iter()
                 .map(|id| &data.relations[id])
-                .filter(|rel| raw::waterway(rel)
-                    && (rel.tags.get("wikidata").is_some_and(|qid| qid == river_id)
-                        || river_id.strip_prefix('R').and_then(|id| id.parse::<i64>().ok()) == Some(rel.id))
-                    && rel.members.iter().any(|member| member.kind == "node"
-                        && member.role.as_deref() == Some("mouth") && member.r#ref == Some(path[0])))
-                .filter_map(|rel| rel.tags.get("destination").map(|name| name.trim()).filter(|name| !name.is_empty()))
+                .filter(|rel| {
+                    raw::waterway(rel)
+                        && (rel.tags.get("wikidata").is_some_and(|qid| qid == river_id)
+                            || river_id
+                                .strip_prefix('R')
+                                .and_then(|id| id.parse::<i64>().ok())
+                                == Some(rel.id))
+                        && rel.members.iter().any(|member| {
+                            member.kind == "node"
+                                && member.role.as_deref() == Some("mouth")
+                                && member.r#ref == Some(path[0])
+                        })
+                })
+                .filter_map(|rel| {
+                    rel.tags
+                        .get("destination")
+                        .map(|name| name.trim())
+                        .filter(|name| !name.is_empty())
+                })
                 .collect();
             if let Some(destination) = destinations.first().filter(|_| destinations.len() == 1) {
                 let direct = select("mouth")?;
-                if matches!(direct["kind"].as_str(), Some("river" | "stream" | "canal" | "ditch" | "drain"))
-                    && direct["name"].as_str().is_some_and(|name| name.trim() == *destination)
+                if matches!(
+                    direct["kind"].as_str(),
+                    Some("river" | "stream" | "canal" | "ditch" | "drain")
+                ) && direct["name"]
+                    .as_str()
+                    .is_some_and(|name| name.trim() == *destination)
                 {
                     direct
                 } else {

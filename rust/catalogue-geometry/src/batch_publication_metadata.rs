@@ -108,7 +108,7 @@ fn objects(
                 orders.nodes.get(&id),
             ),
             "way" if data.ways.contains_key(&id) => {
-                (data.ways[&id].tags.clone(), orders.ways.get(&id))
+                (data.ways[&id].tags.as_ref().clone(), orders.ways.get(&id))
             }
             "relation" if data.relations.contains_key(&id) => {
                 (data.relations[&id].tags.clone(), orders.relations.get(&id))
@@ -117,18 +117,15 @@ fn objects(
             _ => return Err("invalid native metadata type".into()),
         };
         let keys: Vec<_> = keys
-            .map(|v| v.iter().collect())
-            .unwrap_or_else(|| tags.keys().collect());
+            .map(|v| v.iter().map(String::as_str).collect())
+            .unwrap_or_else(|| tags.keys().map(|k| k.as_str()).collect());
         if keys.len() != tags.len()
             || keys.iter().collect::<std::collections::HashSet<_>>().len() != keys.len()
             || keys.iter().any(|k| !tags.contains_key(*k))
         {
             return Err("invalid native metadata tag order".into());
         }
-        let tags = named_raw(
-            keys.into_iter()
-                .map(|k| (k.as_str(), encode(&json!(tags[k])))),
-        );
+        let tags = named_raw(keys.into_iter().map(|k| (k, encode(&json!(tags[k])))));
         rows.push(named_raw([
             ("object_type", encode(&object["object_type"])),
             ("osm_id", encode(&object["osm_id"])),

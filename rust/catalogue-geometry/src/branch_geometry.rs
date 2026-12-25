@@ -1,14 +1,65 @@
 //! Original local bank calculation, including first-visit and neighbour order.
-use serde::Deserialize;
+use crate::node_store::Nodes;
+pub(crate) use crate::Node;
 use std::collections::{HashMap, HashSet};
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Node {
-    pub id: i64,
-    pub lon: f64,
-    pub lat: f64,
+pub(crate) enum Coordinates<'a> {
+    Inline(Nodes),
+    Retained(&'a Nodes),
 }
-pub fn node_map(nodes: Vec<Node>) -> Result<HashMap<i64, Node>, String> {
+impl std::ops::Deref for Coordinates<'_> {
+    type Target = Nodes;
+    fn deref(&self) -> &Nodes {
+        match self {
+            Self::Inline(nodes) => nodes,
+            Self::Retained(nodes) => nodes,
+        }
+    }
+}
+
+pub(crate) fn coordinates(
+    input: Vec<Node>,
+    data: Option<&crate::pbf::Imported>,
+) -> Result<Coordinates<'_>, String> {
+    let Some(data) = data else {
+        return node_map(input).map(Coordinates::Inline);
+    };
+    let order = data
+        .order
+        .as_ref()
+        .ok_or("missing native dataset order")?;
+    if order.all_nodes_unordered {
+        return Ok(Coordinates::Retained(&data.nodes));
+    }
+    let ids = &order.nodes;
+    // Keep explicit subsets isolated from any additional dataset nodes.
+    if ids.len() < data.nodes.len() {
+        let subset = ids
+            .iter()
+            .map(|id| {
+                let n = data.nodes.get(id).ok_or("missing branch node")?;
+                Ok(Node {
+                    id: *id,
+                    lon: n.lon,
+                    lat: n.lat,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        return node_map(subset).map(Coordinates::Inline);
+    }
+    let mut seen = HashSet::with_capacity(ids.len());
+    for id in ids {
+        let n = data.nodes.get(id).ok_or("missing branch node")?;
+        if !n.lon.is_finite() || !n.lat.is_finite() {
+            return Err("nonfinite coordinates".into());
+        }
+        if !seen.insert(*id) {
+            return Err("duplicate node".into());
+        }
+    }
+    Ok(Coordinates::Retained(&data.nodes))
+}
+
+pub fn node_map(nodes: Vec<Node>) -> Result<Nodes, String> {
     let mut map = HashMap::new();
     for n in nodes {
         if !n.lon.is_finite() || !n.lat.is_finite() {
@@ -18,10 +69,10 @@ pub fn node_map(nodes: Vec<Node>) -> Result<HashMap<i64, Node>, String> {
             return Err("duplicate node".into());
         }
     }
-    Ok(map)
+    Ok(Nodes::Heap(map))
 }
 pub fn side(
-    nodes: &HashMap<i64, Node>,
+    nodes: &Nodes,
     path: &[i64],
     junction: i64,
     route: &[i64],
@@ -71,7 +122,7 @@ pub fn side(
     })
 }
 pub fn receiver_bank(
-    nodes: &HashMap<i64, Node>,
+    nodes: &Nodes,
     mouth: i64,
     upstream: i64,
     route: &[i64],

@@ -16,21 +16,21 @@ pub(crate) struct Spec {
     present_tags: Vec<String>,
     variants: Vec<Variant>,
 }
-fn matches(exact: &[(String, String)], tags: &HashMap<String, String>) -> bool {
-    exact
-        .iter()
-        .all(|(key, value)| tags.get(key) == Some(value))
-}
 impl Spec {
     pub(crate) fn classify(&self, tags: &HashMap<String, String>) -> Option<&str> {
-        if !matches(&self.tags, tags) || !self.present_tags.iter().all(|key| tags.contains_key(key))
-        {
+        self.classify_by(|key| tags.get(key).map(String::as_str))
+    }
+
+    pub(crate) fn classify_by<'a>(&self, get: impl Fn(&str) -> Option<&'a str>) -> Option<&str> {
+        let matches =
+            |exact: &[(String, String)]| exact.iter().all(|(key, value)| get(key) == Some(value));
+        if !matches(&self.tags) || !self.present_tags.iter().all(|key| get(key).is_some()) {
             return None;
         }
         Some(
             self.variants
                 .iter()
-                .find(|variant| matches(&variant.tags, tags))
+                .find(|variant| matches(&variant.tags))
                 .map_or(self.kind.as_str(), |variant| variant.kind.as_str()),
         )
     }

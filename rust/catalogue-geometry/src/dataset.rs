@@ -47,7 +47,7 @@ pub(super) fn export(input: DatasetRequest, path: &Path) -> Result<Value, String
         if index != 0 {
             writer.write_all(b",").map_err(|e| e.to_string())?;
         }
-        let node = &data.nodes[id];
+        let node = &data.nodes.at(id);
         let record = DatasetNode {
             id: *id,
             lon: node.lon,

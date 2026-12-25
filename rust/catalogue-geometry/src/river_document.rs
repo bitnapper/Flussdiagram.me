@@ -918,6 +918,14 @@ pub(crate) fn run() -> Result<Value, String> {
 pub(crate) fn retained_file(
     model: &Value,
     river_id: &str,
+    request: Value,
+) -> Result<Value, String> {
+    retained_file_owned(model.clone(), river_id, request)
+}
+
+pub(crate) fn retained_file_owned(
+    mut model: Value,
+    river_id: &str,
     mut request: Value,
 ) -> Result<Value, String> {
     let schema = request["schema_version"].as_u64().unwrap_or(0);
@@ -935,7 +943,6 @@ pub(crate) fn retained_file(
     if schema != 125 && (event_tokens.is_none() || passage_tokens.is_none()) {
         return Err("missing SVG object tokens".into());
     }
-    let mut model = model.clone();
     let m = model.as_object_mut().ok_or("invalid retained SVG model")?;
     m.insert("wikidata_id".into(), json!(river_id));
     m.remove("river_id");

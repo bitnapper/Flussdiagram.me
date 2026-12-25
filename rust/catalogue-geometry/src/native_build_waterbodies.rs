@@ -1,13 +1,25 @@
 //! One content-bound standing-water snapshot, derived from successful river files.
 use super::*;
 use crate::artifact_json::{encode, named_raw};
+use std::io::{BufRead, BufReader, BufWriter, Seek, Write};
 
 const BACKUP: &str = ".native-waterbodies-backup";
 const STATE: &str = ".native-waterbodies-state.json";
 
-fn hash(value: &Value) -> String {
-    format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
+fn hash(value: &impl serde::Serialize) -> String {
+    let mut digest = Sha256::new();
+    serde_json::to_writer(&mut digest, value).expect("serializable waterbody signature");
+    format!("{:x}", digest.finalize())
 }
+
+// Field order matches the sorted JSON object used by existing snapshots.
+#[derive(serde::Serialize)]
+struct Signature<'a, T> {
+    base: &'a str,
+    rivers: &'a BTreeMap<String, T>,
+    schema_version: u32,
+}
+
 pub(super) fn recover(root: &Path) -> Result<(), String> {
     recover_named(root, "waterbodies", BACKUP)
 }
@@ -63,106 +75,92 @@ fn array(values: impl IntoIterator<Item = String>) -> String {
 }
 // The existing Python adapter restores public field/tag order after JSON RPC.
 // Do the same from the immutable source, without copying records through Python.
-fn prepared_json(data: &crate::pbf::Imported, plan: &Value) -> Result<String, String> {
+fn record_json(data: &crate::pbf::Imported, record: &Value) -> Result<String, String> {
     let orders = data
         .tag_orders
         .as_ref()
         .ok_or("missing waterbody tag order")?;
-    let mut records = Vec::new();
-    for record in plan["records"]
+    let model = &record["model"];
+    let mut objects = Vec::new();
+    for o in model["metadata"]["osm_objects"]
         .as_array()
-        .ok_or("invalid waterbody records")?
+        .ok_or("invalid waterbody objects")?
     {
-        let model = &record["model"];
-        let mut objects = Vec::new();
-        for o in model["metadata"]["osm_objects"]
-            .as_array()
-            .ok_or("invalid waterbody objects")?
-        {
-            let id = o["osm_id"].as_i64().ok_or("invalid waterbody OSM ID")?;
-            let (tags, keys) = match o["object_type"].as_str() {
-                Some("way") => (&data.ways[&id].tags, orders.ways.get(&id)),
-                Some("relation") => (&data.relations[&id].tags, orders.relations.get(&id)),
-                _ => return Err("invalid waterbody object type".into()),
-            };
-            let keys: Vec<_> = keys
-                .map(|v| v.iter().collect())
-                .unwrap_or_else(|| tags.keys().collect());
-            let tags = named_raw(
-                keys.into_iter()
-                    .map(|k| (k.as_str(), encode(&json!(tags[k])))),
-            );
-            objects.push(named_raw([
-                ("object_type", encode(&o["object_type"])),
-                ("osm_id", encode(&o["osm_id"])),
-                ("tags", tags),
-                ("roles", encode(&o["roles"])),
-            ]));
-        }
-        let connections = array(
-            model["connections"]
-                .as_array()
-                .ok_or("invalid waterbody connections")?
-                .iter()
-                .map(|c| object(c, &["river_id", "name"])),
-        );
-        let model = named_raw([
-            ("entity_kind", encode(&model["entity_kind"])),
-            ("river_id", encode(&model["river_id"])),
-            ("wikidata_id", encode(&model["wikidata_id"])),
-            ("name", encode(&model["name"])),
-            ("waterbody_kind", encode(&model["waterbody_kind"])),
-            ("area_m2", encode(&model["area_m2"])),
-            ("perimeter_m", encode(&model["perimeter_m"])),
-            ("connections", connections),
-            ("metadata", named_raw([("osm_objects", array(objects))])),
-            ("events", "[]".into()),
-            ("branches", "[]".into()),
-            ("passages", "[]".into()),
-            ("source_branches", "[]".into()),
-        ]);
-        let f = &record["feature"];
-        let feature = named_raw([
-            ("type", encode(&f["type"])),
-            ("id", encode(&f["id"])),
-            ("bbox", encode(&f["bbox"])),
-            ("geometry", object(&f["geometry"], &["type", "coordinates"])),
-            (
-                "properties",
-                object(
-                    &f["properties"],
-                    &[
-                        "entity_kind",
-                        "feature_type",
-                        "river_id",
-                        "wikidata_id",
-                        "name",
-                        "diagram_available",
-                        "detail_available",
-                        "geometry_complete",
-                        "waterway_types",
-                        "osm_relation_ids",
-                        "osm_way_ids",
-                    ],
-                ),
-            ),
-        ]);
-        let geojson = named_raw([
-            ("type", "\"FeatureCollection\"".into()),
-            ("schema_version", "2".into()),
-            ("bbox", encode(&f["bbox"])),
-            ("features", array([feature.clone()])),
-        ]);
-        records.push(named_raw([
-            ("model", model),
-            ("feature", feature),
-            ("geojson", geojson),
+        let id = o["osm_id"].as_i64().ok_or("invalid waterbody OSM ID")?;
+        let (tags, keys) = match o["object_type"].as_str() {
+            Some("way") => (data.ways[&id].tags.as_ref(), orders.ways.get(&id)),
+            Some("relation") => (&data.relations[&id].tags, orders.relations.get(&id)),
+            _ => return Err("invalid waterbody object type".into()),
+        };
+        let keys: Vec<_> = keys
+            .map(|v| v.iter().map(String::as_str).collect())
+            .unwrap_or_else(|| tags.keys().map(|k| k.as_str()).collect());
+        let tags = named_raw(keys.into_iter().map(|k| (k, encode(&json!(tags[k])))));
+        objects.push(named_raw([
+            ("object_type", encode(&o["object_type"])),
+            ("osm_id", encode(&o["osm_id"])),
+            ("tags", tags),
+            ("roles", encode(&o["roles"])),
         ]));
     }
+    let connections = array(
+        model["connections"]
+            .as_array()
+            .ok_or("invalid waterbody connections")?
+            .iter()
+            .map(|c| object(c, &["river_id", "name"])),
+    );
+    let model = named_raw([
+        ("entity_kind", encode(&model["entity_kind"])),
+        ("river_id", encode(&model["river_id"])),
+        ("wikidata_id", encode(&model["wikidata_id"])),
+        ("name", encode(&model["name"])),
+        ("waterbody_kind", encode(&model["waterbody_kind"])),
+        ("area_m2", encode(&model["area_m2"])),
+        ("perimeter_m", encode(&model["perimeter_m"])),
+        ("connections", connections),
+        ("metadata", named_raw([("osm_objects", array(objects))])),
+        ("events", "[]".into()),
+        ("branches", "[]".into()),
+        ("passages", "[]".into()),
+        ("source_branches", "[]".into()),
+    ]);
+    let f = &record["feature"];
+    let feature = named_raw([
+        ("type", encode(&f["type"])),
+        ("id", encode(&f["id"])),
+        ("bbox", encode(&f["bbox"])),
+        ("geometry", object(&f["geometry"], &["type", "coordinates"])),
+        (
+            "properties",
+            object(
+                &f["properties"],
+                &[
+                    "entity_kind",
+                    "feature_type",
+                    "river_id",
+                    "wikidata_id",
+                    "name",
+                    "diagram_available",
+                    "detail_available",
+                    "geometry_complete",
+                    "waterway_types",
+                    "osm_relation_ids",
+                    "osm_way_ids",
+                ],
+            ),
+        ),
+    ]);
+    let geojson = named_raw([
+        ("type", "\"FeatureCollection\"".into()),
+        ("schema_version", "2".into()),
+        ("bbox", encode(&f["bbox"])),
+        ("features", array([feature.clone()])),
+    ]);
     Ok(named_raw([
-        ("records", array(records)),
-        ("findings", encode(&plan["findings"])),
-        ("fallback", encode(&plan["fallback"])),
+        ("model", model),
+        ("feature", feature),
+        ("geojson", geojson),
     ]))
 }
 
@@ -225,12 +223,13 @@ fn reused(root: &Path, signature: &str, limit: u64) -> Option<Value> {
     if bytes.len() as u64 > limit.saturating_add(65536) {
         return None;
     }
-    let state: Value = serde_json::from_slice(&bytes).ok()?;
-    let mut result = state["result"].clone();
+    let mut state: Value = serde_json::from_slice(&bytes).ok()?;
+    drop(bytes);
+    let mut result = state["result"].take();
     if state["schema_version"] != 1
         || state["signature"] != signature
         || state["result_sha256"] != hash(&result)
-        || result["files"] != json!(snapshot_files(&root, limit).ok()?)
+        || result["files"] != Value::Array(snapshot_files(&root, limit).ok()?)
     {
         return None;
     }
@@ -240,67 +239,89 @@ fn reused(root: &Path, signature: &str, limit: u64) -> Option<Value> {
     Some(result)
 }
 
-pub(super) fn cached(r: &Request, rows: &[Value], base: &str) -> Option<Value> {
+pub(super) fn cached(
+    r: &Request,
+    rows: &BTreeMap<String, impl serde::Serialize>,
+    base: &str,
+) -> Option<Value> {
     if !r.incremental {
         return None;
     }
-    let successful = cache::successful_files(rows);
-    let signature = hash(&json!({"schema_version":2,"base":base,"rivers":successful}));
+    let signature = signature(base, rows);
     reused(&r.output_path, &signature, r.file_limit_bytes)
 }
 
+pub(super) fn signature(base: &str, rivers: &BTreeMap<String, impl serde::Serialize>) -> String {
+    hash(&Signature {
+        base,
+        rivers,
+        schema_version: 2,
+    })
+}
+
 pub(super) fn publish(
-    store: &Store,
+    store: &mut Store,
     r: &Request,
-    rows: &[Value],
-    base_signature: &str,
+    ids: Vec<String>,
+    signature: String,
     staging: &Path,
+    release_region: bool,
+    groups: Option<&crate::raw::SavedGroups>,
 ) -> Result<Value, String> {
-    let successful = cache::successful_files(rows);
-    let signature = hash(&json!({"schema_version":2,"base":base_signature,"rivers":successful}));
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
+            if release_region {
+                store.discard_batch_key("region");
+            }
             return Ok(result);
         }
     }
     let started = Instant::now();
     let data = &store.datasets["region"].0;
-    let ids: Vec<_> = successful.keys().cloned().collect();
     let features = &r.model_configuration["features"];
     let phase = memory::Phase::start("waterbody_plan");
+    let mut fallback = crate::connected_waterbodies::CompactGeometry::new(staging)?;
+    let mut records = BufWriter::new(tempfile::tempfile_in(staging).map_err(|e| e.to_string())?);
+    let mut water_features =
+        BufWriter::new(tempfile::tempfile_in(staging).map_err(|e| e.to_string())?);
+    let mut count = 0usize;
+    let mut bytes = SerializedBytes::default();
+    let mut emit = |record: &Value| -> Result<(), String> {
+        // Count the original array contents before encoding public field order.
+        if count > 0 {
+            bytes.write_all(b",").map_err(|e| e.to_string())?;
+            water_features.write_all(b",").map_err(|e| e.to_string())?;
+        }
+        serde_json::to_writer(&mut bytes, record).map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut water_features, &record["feature"])
+            .map_err(|e| e.to_string())?;
+        writeln!(records, "{}", record_json(data, record)?).map_err(|e| e.to_string())?;
+        count += 1;
+        Ok(())
+    };
     let mut prepared = if ids.is_empty() {
         json!({"records":[],"findings":[],"fallback":{}})
     } else {
-        let catalogue_phase = memory::Phase::start("waterbody_catalogue");
-        let mut catalogue = crate::raw::retained_catalogue(
-            data,
-            json!({"name":"flussdiagramme","version":env!("CARGO_PKG_VERSION")}),
-        )?["catalogue"]
-            .take();
-        catalogue["features"]
-            .as_array_mut()
-            .ok_or("invalid source catalogue")?
-            .retain(|f| {
-                let props = &f["properties"];
-                props["river_id"]
-                    .as_str()
-                    .or_else(|| props["wikidata_id"].as_str())
-                    .is_some_and(|id| successful.contains_key(id))
-            });
-        catalogue_phase.complete();
-        let mut request = json!({"schema_version":109,"mode":"prepare","diagnostics":true,
+        let request = json!({"schema_version":109,"mode":"prepare","diagnostics":true,
             "geos_library":features["geos_library"],"geos_version":features["geos_version"],
             "geodesic_runtime":r.model_configuration["start"]["geodesic_runtime"],
             "sum_mode":r.model_configuration["start"]["sum_mode"],"catalogue":null,"successful_ids":ids});
-        request["catalogue"] = catalogue;
-        crate::connected_waterbodies::prepare_retained(data, request)?
+        crate::connected_waterbodies::prepare_native(
+            data,
+            groups,
+            request,
+            &mut fallback,
+            &mut emit,
+        )?
     };
     phase.complete();
-    let mut bytes = SerializedBytes::default();
+    // Native preparation leaves records and fallback empty. Add the encoded
+    // contents without rereading the scratch file or changing the budget.
     serde_json::to_writer(&mut bytes, &prepared).map_err(|e| e.to_string())?;
     let estimate = bytes
         .0
-        .checked_mul(16)
+        .checked_add(fallback.entry_bytes())
+        .and_then(|n| n.checked_mul(16))
         .ok_or("standing-water plan estimate overflow")?;
     let held = store
         .bytes
@@ -310,32 +331,36 @@ pub(super) fn publish(
     if estimate > r.retained_limit_bytes.saturating_sub(held) {
         return Err("retained standing-water plan byte estimate limit exceeded".into());
     }
+    if release_region {
+        store.discard_batch_key("region");
+        memory::release_unused("waterbody_plan");
+    }
     let publication = staging.join("standing-water-publication");
     fs::create_dir(&publication).map_err(|e| e.to_string())?;
-    let entries: Vec<_> = ids.iter().map(|id| json!({"river_id":id,"artifacts":{
-        "river_json":format!("rivers/{id}/river.json"),"geojson":format!("rivers/{id}/river.geojson")}})).collect();
     let phase = memory::Phase::start("waterbody_artifacts");
     let encode_phase = memory::Phase::start("waterbody_encode");
-    let encoded = prepared_json(data, &prepared)?;
-    // Installation only needs waterbody features and findings, not all river
-    // fallback geometries and the complete duplicate model/GeoJSON plan.
-    let water_features = prepared["records"]
-        .as_array_mut()
-        .ok_or("invalid waterbody records")?
-        .iter_mut()
-        .map(|v| v["feature"].take())
-        .collect::<Vec<_>>();
+    let mut records = records.into_inner().map_err(|e| e.to_string())?;
+    records.rewind().map_err(|e| e.to_string())?;
+    let mut records = BufReader::new(records).lines();
+    let mut water_features = water_features.into_inner().map_err(|e| e.to_string())?;
+    water_features.rewind().map_err(|e| e.to_string())?;
     let findings = prepared["findings"].take();
     drop(prepared);
     encode_phase.complete();
     let publish_phase = memory::Phase::start("waterbody_publish");
-    let mut request = json!({"schema_version":111,"diagnostics":true,"prepared_json":null,
-        "catalogue_json":"{\"features\":[]}","manifest_json":json!({"rivers":entries}).to_string(),
+    let request = json!({"schema_version":111,"diagnostics":true,"prepared_json":"{}",
+        "catalogue_json":"{\"features\":[]}","manifest_json":"{\"rivers\":[]}",
         "source_root":r.output_path,"staging_root":publication,"input_limit_bytes":r.file_limit_bytes,
         "output_limit_bytes":r.file_limit_bytes,"standalone_svg":false,
         "geos_library":features["geos_library"],"geos_version":features["geos_version"]});
-    request["prepared_json"] = Value::String(encoded);
-    let ack = crate::waterbody_publication::publish(request)?;
+    let ack = crate::waterbody_publication::publish(request, count, &fallback, || {
+        records
+            .next()
+            .ok_or("missing waterbody record")?
+            .map_err(|e| e.to_string())
+    })?;
+    drop(records);
+    drop(fallback);
     publish_phase.complete();
     phase.complete();
     let phase = memory::Phase::start("waterbody_install");
@@ -353,25 +378,63 @@ pub(super) fn publish(
     if !snapshot.exists() {
         fs::create_dir(&snapshot).map_err(|e| e.to_string())?;
     }
-    let manifest: Value = serde_json::from_slice(
+    let mut manifest: Value = serde_json::from_slice(
         &fs::read(published.join("manifest.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
-    let entries: Vec<_> = manifest["rivers"]
-        .as_array()
-        .ok_or("invalid waterbody manifest")?
-        .iter()
-        .filter(|e| e["entity_kind"] == "waterbody")
-        .cloned()
-        .collect();
-    let index = json!({"schema_version":1,"successful_river_ids":ids,"entries":entries,"features":water_features,"geometry_findings":findings});
-    crate::artifact_json::write(&snapshot.join("index.json"), &index.to_string())?;
-    let result = json!({"enabled":true,"cache_status":"published","count":ack["count"],
-        "geometry_findings":findings,"files":snapshot_files(&snapshot,r.file_limit_bytes)?,
+    let entries = manifest["rivers"]
+        .as_array_mut()
+        .ok_or("invalid waterbody manifest")?;
+    entries.retain(|e| e["entity_kind"] == "waterbody");
+    write_index(
+        &snapshot.join("index.json"),
+        entries,
+        &mut water_features,
+        &findings,
+        &ids,
+    )?;
+    drop(water_features);
+    drop(manifest);
+    let files = snapshot_files(&snapshot, r.file_limit_bytes)?;
+    let mut result = json!({"enabled":true,"cache_status":"published","count":ack["count"],
         "plan_estimated_bytes":estimate,"phase_seconds":{"total":started.elapsed().as_secs_f64()}});
-    let state = json!({"schema_version":1,"signature":signature,"result_sha256":hash(&result),"result":result});
-    crate::artifact_json::write(&snapshot.join(STATE), &state.to_string())?;
+    result["geometry_findings"] = findings;
+    result["files"] = Value::Array(files);
+    let mut state = json!({"schema_version":1,"signature":signature,"result_sha256":hash(&result)});
+    state["result"] = result;
+    let mut writer =
+        BufWriter::new(fs::File::create(snapshot.join(STATE)).map_err(|e| e.to_string())?);
+    serde_json::to_writer(&mut writer, &state).map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| e.to_string())?;
+    drop(writer);
+    let result = state["result"].take();
     install(&r.output_path, &snapshot)?;
     phase.complete();
     Ok(result)
+}
+
+// Keep the sorted keys and compact bytes of the previous serde_json::Value index.
+fn write_index(
+    path: &Path,
+    entries: &[Value],
+    features: &mut fs::File,
+    findings: &Value,
+    ids: &[String],
+) -> Result<(), String> {
+    let mut out = BufWriter::new(fs::File::create(path).map_err(|e| e.to_string())?);
+    out.write_all(br#"{"entries":"#)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut out, entries).map_err(|e| e.to_string())?;
+    out.write_all(br#","features":["#)
+        .map_err(|e| e.to_string())?;
+    std::io::copy(features, &mut out).map_err(|e| e.to_string())?;
+    out.write_all(br#"],"geometry_findings":"#)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut out, findings).map_err(|e| e.to_string())?;
+    out.write_all(br#","schema_version":1,"successful_river_ids":"#)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut out, ids).map_err(|e| e.to_string())?;
+    out.write_all(b"}")
+        .and_then(|_| out.flush())
+        .map_err(|e| e.to_string())
 }

@@ -280,11 +280,38 @@ fn pbf_source_dates(paths: &[String], osmium: &str) -> Vec<(String, Option<Strin
     }).collect()
 }
 
+// Ignore the large OSM ID arrays and other fields used only by the catalogue.
+#[derive(Deserialize)]
+struct WebManifest {
+    rivers: Vec<WebEntry>,
+}
+#[derive(Deserialize)]
+struct WebEntry {
+    river_id: Option<String>,
+    wikidata_id: Option<String>,
+    name: String,
+    entity_kind: Option<String>,
+    length_km: Option<f64>,
+    artifacts: WebArtifacts,
+}
+#[derive(Deserialize)]
+struct WebArtifacts {
+    river_json: String,
+}
+impl WebEntry {
+    fn id(&self) -> &str {
+        self.river_id
+            .as_deref()
+            .or(self.wikidata_id.as_deref())
+            .unwrap_or("")
+    }
+}
+
 pub(super) fn publish(
     r: &Request,
     mut prepared: Prepared,
     root: &Path,
-    manifest: &Value,
+    mut manifest: fs::File,
     folds: &HashMap<char, String>,
     limit: u64,
     paths: &[String],
@@ -295,10 +322,19 @@ pub(super) fn publish(
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?;
     let timestamp = build_timestamp(elapsed.as_secs());
-    let build = format!("<p>Build-Zeitstempel (UTC): <time datetime=\"{timestamp}\">{timestamp}</time></p>");
+    let build = format!(
+        "<p>Build-Zeitstempel (UTC): <time datetime=\"{timestamp}\">{timestamp}</time></p>"
+    );
     let legal = inject_source_dates(&legal, &pbf_source_dates(paths, osmium));
-    let legal = inject_section(&legal, "<!-- BUILD_TIME_START -->", "<!-- BUILD_TIME_END -->", &build);
-    prepared.files.insert("impressum.html".into(), legal.into_bytes());
+    let legal = inject_section(
+        &legal,
+        "<!-- BUILD_TIME_START -->",
+        "<!-- BUILD_TIME_END -->",
+        &build,
+    );
+    prepared
+        .files
+        .insert("impressum.html".into(), legal.into_bytes());
     let mut versions = BTreeMap::new();
     for name in FONTS {
         versions.insert(*name, version(&prepared.files[*name]));
@@ -327,18 +363,25 @@ pub(super) fn publish(
             .map_err(|e| e.to_string())?;
         fs::write(target, bytes).map_err(|e| e.to_string())?;
     }
-    let entries = manifest["rivers"]
-        .as_array()
-        .ok_or("missing website manifest entries")?;
+    drop(prepared);
+    use std::io::{BufReader, Read, Seek};
+    manifest.rewind().map_err(|e| e.to_string())?;
+    let entries = serde_json::from_reader::<_, WebManifest>(BufReader::new(manifest.take(limit)))
+        .map_err(|e| e.to_string())?
+        .rivers;
+    let count = entries.len();
     let phase = memory::Phase::start("website_objects");
-    let records=entries.iter().map(|entry| {
-        let relative=entry["artifacts"]["river_json"].as_str().ok_or("missing website model path")?;let path=root.join(relative);
-        Ok(json!({"river_id":entry.get("river_id").unwrap_or(&entry["wikidata_id"]),"stamp":[relative,stamp(&path)?,fs::metadata(&path).map_err(|e|e.to_string())?.len()],"path":path,"keys":null}))
-    }).collect::<Result<Vec<Value>,String>>()?;
+    let inputs = entries.iter().map(|entry| {
+        let path = root.join(&entry.artifacts.river_json);
+        let file = crate::object_index::File {
+            mtime_ns: stamp(&path)?,
+            bytes: fs::metadata(&path).map_err(|e| e.to_string())?.len(),
+            path,
+        };
+        Ok((entry.id(), file))
+    });
     let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
-    let objects = crate::object_publication::publish(
-        json!({"schema_version":114,"root":root,"staging_root":stage.path(),"input_limit_bytes":limit.min(512*1024*1024),"output_limit_bytes":512*1024*1024,"records":records}),
-    )?;
+    let objects = crate::object_publication::publish(root, stage.path(), limit, inputs)?;
     adopt(
         stage.path(),
         &root.join("object-index"),
@@ -346,20 +389,13 @@ pub(super) fn publish(
     )?;
     phase.complete();
     let phase = memory::Phase::start("website_html");
-    let mut sorted = entries.iter().collect::<Vec<_>>();
+    let mut sorted = entries;
     let fold = |s: &str| {
         s.chars()
             .map(|c| folds.get(&c).cloned().unwrap_or_else(|| c.to_string()))
             .collect::<String>()
     };
-    let id = |v: &Value| {
-        v.get("river_id")
-            .unwrap_or(&v["wikidata_id"])
-            .as_str()
-            .unwrap_or("")
-            .to_owned()
-    };
-    sorted.sort_by_key(|e| (fold(e["name"].as_str().unwrap_or("")), id(e)));
+    sorted.sort_by_cached_key(|e| (fold(&e.name), e.id().to_owned()));
     let mut urls = vec![
         r.site_url.clone(),
         format!("{}rivers.html", r.site_url),
@@ -367,37 +403,85 @@ pub(super) fn publish(
         format!("{}impressum.html", r.site_url),
         format!("{}datenschutz.html", r.site_url),
     ];
-    let seo_records=sorted.iter().map(|entry| {
-        let id=id(entry);let relative=format!("rivers/{id}.html");let canonical=format!("{}{relative}",r.site_url);urls.push(canonical.clone());
-        let wikidata=entry["wikidata_id"].as_str().is_some_and(|s|!s.is_empty());
-        let app_url=if wikidata {format!("{}#wikidata={id}",r.site_url)} else {format!("{}#osm={}/{}",r.site_url,if id.starts_with('R') {"relation"} else {"way"},&id[1..])};
-        let waterbody = entry["entity_kind"] == "waterbody";
-        let area = if waterbody {
-            let model = root.join(format!("waterbodies/{id}/waterbody.json"));
-            fs::metadata(&model).ok().filter(|metadata| metadata.len() <= limit.min(16 * 1024 * 1024))
-                .and_then(|_| fs::read(model).ok())
-                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                .and_then(|model| model["area_m2"].as_f64())
-        } else { None };
-        json!({"river_id":id,"name":entry["name"],"waterbody":waterbody,"area_m2":area,"length_km":entry["length_km"].as_f64(),"length":entry["length_km"].as_f64().map(|n|format!("{n:.2}")),"canonical":canonical,"app_url":app_url,"wikidata_url":if wikidata {Some(format!("https://www.wikidata.org/wiki/{id}"))} else {None},"relative_url":relative})
-    }).collect::<Vec<_>>();
-    let templates=["index.html","impressum.html","datenschutz.html"].iter().map(|name| {
-        let path=root.join(name);let bytes=fs::read(&path).map_err(|e|e.to_string())?;
-        Ok(json!({"name":name,"path":path,"bytes":bytes.len(),"mtime_ns":stamp(&path)?,"sha256":digest(&bytes)}))
-    }).collect::<Result<Vec<Value>,String>>()?;
+    let records = sorted
+        .into_iter()
+        .map(|entry| {
+            let id = entry.id().to_owned();
+            let relative = format!("rivers/{id}.html");
+            let canonical = format!("{}{relative}", r.site_url);
+            urls.push(canonical.clone());
+            let wikidata = entry.wikidata_id.as_deref().is_some_and(|s| !s.is_empty());
+            let app_url = if wikidata {
+                format!("{}#wikidata={id}", r.site_url)
+            } else {
+                format!(
+                    "{}#osm={}/{}",
+                    r.site_url,
+                    if id.starts_with('R') {
+                        "relation"
+                    } else {
+                        "way"
+                    },
+                    &id[1..]
+                )
+            };
+            let waterbody = entry.entity_kind.as_deref() == Some("waterbody");
+            let area = if waterbody {
+                let model = root.join(format!("waterbodies/{id}/waterbody.json"));
+                fs::metadata(&model)
+                    .ok()
+                    .filter(|metadata| metadata.len() <= limit.min(16 * 1024 * 1024))
+                    .and_then(|_| fs::read(model).ok())
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .and_then(|model| model["area_m2"].as_f64())
+            } else {
+                None
+            };
+            crate::seo_html::Record {
+                wikidata_url: wikidata.then(|| format!("https://www.wikidata.org/wiki/{id}")),
+                river_id: id,
+                name: entry.name,
+                waterbody,
+                area_m2: area,
+                length_km: entry.length_km,
+                length: entry.length_km.map(|n| format!("{n:.2}")),
+                canonical,
+                app_url,
+                relative_url: relative,
+            }
+        })
+        .collect();
+    let templates = ["index.html", "impressum.html", "datenschutz.html"]
+        .into_iter()
+        .map(|name| {
+            let path = root.join(name);
+            let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+            Ok(crate::seo_html::Template {
+                name: name.to_owned(),
+                mtime_ns: stamp(&path)?,
+                path,
+                bytes: bytes.len() as u64,
+                sha256: digest(&bytes),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
-    let html = crate::seo_html::publish(
-        json!({"schema_version":116,"root":root,"staging_root":stage.path(),"input_limit_bytes":limit.min(16*1024*1024),"output_limit_bytes":512*1024*1024,"site_url":r.site_url,"index_url":format!("{}rivers.html",r.site_url),"stylesheet":format!("../app.css?v={}",versions["app.css"]),"favicon":format!("../favicon.svg?v={}",versions["favicon.svg"]),"css_version":versions["app.css"],"favicon_version":versions["favicon.svg"],"templates":templates,"records":seo_records}),
-    )?;
-    adopt(
-        stage.path(),
-        root,
-        html["files"]
-            .as_array()
-            .ok_or("invalid SEO outputs")?
-            .iter()
-            .map(|f| f["path"].as_str().unwrap().to_owned()),
-    )?;
+    let paths = crate::seo_html::publish(crate::seo_html::Request {
+        schema_version: 116,
+        root: root.to_owned(),
+        staging_root: stage.path().to_owned(),
+        input_limit_bytes: limit.min(16 * 1024 * 1024),
+        output_limit_bytes: 512 * 1024 * 1024,
+        site_url: r.site_url.clone(),
+        index_url: format!("{}rivers.html", r.site_url),
+        stylesheet: format!("../app.css?v={}", versions["app.css"]),
+        favicon: format!("../favicon.svg?v={}", versions["favicon.svg"]),
+        css_version: versions["app.css"].clone(),
+        favicon_version: versions["favicon.svg"].clone(),
+        templates,
+        records,
+    })?;
+    adopt(stage.path(), root, paths.into_iter())?;
     let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
     phase.complete();
     let phase = memory::Phase::start("website_sitemaps");
@@ -415,7 +499,7 @@ pub(super) fn publish(
     )?;
     phase.complete();
     Ok(
-        json!({"enabled":true,"asset_versions":versions,"seo_records":entries.len(),"object_shards":256,"object_records":objects["records"]}),
+        json!({"enabled":true,"asset_versions":versions,"seo_records":count,"object_shards":256,"object_records":objects["records"]}),
     )
 }
 

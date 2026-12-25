@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io::{Read, Write};
 
 const INPUT_LIMIT: u64 = 512 * 1024 * 1024;
 
@@ -144,70 +144,69 @@ fn required<'a>(v: &'a Value, key: &str) -> Result<&'a Value, String> {
     v.get(key)
         .ok_or_else(|| format!("missing catalogue field {key}"))
 }
-fn rows(manifest: &Value) -> Result<Vec<Value>, String> {
-    let mut rows = Vec::new();
-    for e in required(manifest, "rivers")?
-        .as_array()
-        .ok_or("invalid manifest rivers")?
-    {
-        let id = if truth(&e["river_id"]) {
-            &e["river_id"]
-        } else {
-            required(e, "wikidata_id")?
-        };
-        let mut row = vec![
-            id.clone(),
-            required(e, "name")?.clone(),
-            required(e, "osm_relation_ids")?.clone(),
-            required(e, "osm_way_ids")?.clone(),
-            required(e, "lawa_ids")?.clone(),
-        ];
-        let artifacts = &e["artifacts"];
-        let default = format!(
-            "rivers/{0}/{0}.svg",
-            id.as_str().ok_or("invalid manifest identity")?
-        );
-        let path = if truth(&artifacts["river_json"]) {
-            &artifacts["river_json"]
-        } else {
-            artifacts.get("svg").unwrap_or(&Value::Null)
-        };
-        let path = path.as_str().unwrap_or(&default);
-        let parent = std::path::Path::new(path)
-            .parent()
-            .unwrap_or(std::path::Path::new("."));
-        let normalized = parent.components().collect::<std::path::PathBuf>();
-        let base = if normalized.as_os_str().is_empty() {
-            ".".into()
-        } else {
-            normalized.to_string_lossy().into_owned()
-        };
-        let water = e["entity_kind"] == "waterbody";
-        if base != format!("rivers/{}", id.as_str().unwrap()) || water {
-            row.push(json!(base));
-        }
-        if water {
-            row.push(json!("waterbody"));
-            row.push(e.get("connected_river_ids").cloned().unwrap_or(json!([])));
-            if truth(&e["diagram_available"]) && truth(&artifacts["svg"]) {
-                row.push(json!(true));
-            }
-        }
-        if let Some(name) = e["mouth_receiver_name"].as_str().filter(|name| !name.is_empty()) {
-            row.resize(9, Value::Null);
-            row.push(json!(name));
-        }
-        if let Some(way) = e["mouth_way_id"].as_i64() {
-            row.resize(10, Value::Null);
-            row.push(json!(way));
-        }
-        if let Some(names) = e["search_names"].as_array().filter(|names| !names.is_empty()) {
-            row.resize(11, Value::Null);
-            row.push(json!(names));
-        }
-        rows.push(json!(row));
+fn index_row(e: &Value) -> Result<Value, String> {
+    let id = if truth(&e["river_id"]) {
+        &e["river_id"]
+    } else {
+        required(e, "wikidata_id")?
+    };
+    let mut row = vec![
+        id.clone(),
+        required(e, "name")?.clone(),
+        required(e, "osm_relation_ids")?.clone(),
+        required(e, "osm_way_ids")?.clone(),
+        required(e, "lawa_ids")?.clone(),
+    ];
+    let artifacts = &e["artifacts"];
+    let default = format!(
+        "rivers/{0}/{0}.svg",
+        id.as_str().ok_or("invalid manifest identity")?
+    );
+    let path = if truth(&artifacts["river_json"]) {
+        &artifacts["river_json"]
+    } else {
+        artifacts.get("svg").unwrap_or(&Value::Null)
+    };
+    let path = path.as_str().unwrap_or(&default);
+    let parent = std::path::Path::new(path)
+        .parent()
+        .unwrap_or(std::path::Path::new("."));
+    let normalized = parent.components().collect::<std::path::PathBuf>();
+    let base = if normalized.as_os_str().is_empty() {
+        ".".into()
+    } else {
+        normalized.to_string_lossy().into_owned()
+    };
+    let water = e["entity_kind"] == "waterbody";
+    if base != format!("rivers/{}", id.as_str().unwrap()) || water {
+        row.push(json!(base));
     }
-    Ok(rows)
+    if water {
+        row.push(json!("waterbody"));
+        row.push(e.get("connected_river_ids").cloned().unwrap_or(json!([])));
+        if truth(&e["diagram_available"]) && truth(&artifacts["svg"]) {
+            row.push(json!(true));
+        }
+    }
+    if let Some(name) = e["mouth_receiver_name"]
+        .as_str()
+        .filter(|name| !name.is_empty())
+    {
+        row.resize(9, Value::Null);
+        row.push(json!(name));
+    }
+    if let Some(way) = e["mouth_way_id"].as_i64() {
+        row.resize(10, Value::Null);
+        row.push(json!(way));
+    }
+    if let Some(names) = e["search_names"]
+        .as_array()
+        .filter(|names| !names.is_empty())
+    {
+        row.resize(11, Value::Null);
+        row.push(json!(names));
+    }
+    Ok(Value::Array(row))
 }
 fn feature_json(feature: &Value) -> String {
     let p = &feature["properties"];
@@ -235,22 +234,49 @@ fn feature_json(feature: &Value) -> String {
         ),
     ])
 }
-fn build(r: Request) -> Result<Value, String> {
+fn build(mut r: Request) -> Result<Value, String> {
+    let features = r
+        .catalogue
+        .get_mut("features")
+        .and_then(Value::as_array_mut)
+        .ok_or("invalid catalogue features")?;
+    let features = std::mem::take(features);
+    let (tiles, files) = generate_tiles(&r, |emit| features.into_iter().try_for_each(emit))?;
+    let rivers = required(&r.manifest, "rivers")?
+        .as_array()
+        .ok_or("invalid manifest rivers")?
+        .iter()
+        .map(index_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    let index = index_header(&r, tiles);
+    write_index(&r.output_dir, &index, |emit| {
+        rivers.iter().try_for_each(emit)
+    })?;
+    let mut index = index;
+    index["rivers"] = Value::Array(rivers);
+    Ok(json!({"schema_version":1,"index":index,"files":files}))
+}
+
+fn generate_tiles(
+    r: &Request,
+    visit: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
     if r.schema_version != 53 {
         return Err("invalid web catalogue schema".into());
     }
     let ctx = Context::new(&r.geos_library, &r.geos_version)?;
-    let mut tiles: BTreeMap<(i64, i64), Vec<Value>> = BTreeMap::new();
-    for f in required(&r.catalogue, "features")?
-        .as_array()
-        .ok_or("invalid catalogue features")?
-    {
+    // Keep only paths in memory. Reopen on append to bound file descriptors
+    // independently of the size of the grid. TempDir also cleans up on errors.
+    let spool = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let mut tiles = BTreeMap::new();
+    visit(&mut |feature| {
+        let f = &feature;
         if !truth(&f["geometry"]) || !truth(&f["bbox"]) {
-            continue;
+            return Ok(());
         }
         let geometry = ctx.read_geojson(&f["geometry"])?;
         if geometry.empty()? {
-            continue;
+            return Ok(());
         }
         let p = required(f, "properties")?;
         let mut properties = json!({"wikidata_id":p["wikidata_id"],"river_id":p["river_id"],"name":p["name"],"diagram_available":p["diagram_available"],"osm_relation_ids":p["osm_relation_ids"]});
@@ -287,26 +313,33 @@ fn build(r: Request) -> Result<Value, String> {
                 let cell = ctx.polygon(&[[e, s], [e, n], [w, n], [w, s], [e, s]])?;
                 let clipped = geometry.intersection(&cell)?;
                 if let Some(clipped) = keep(&ctx, &clipped, p["entity_kind"] == "waterbody")? {
-                    tiles.entry((x,y)).or_default().push(json!({"type":"Feature","id":required(f,"id")?,"properties":properties,"bbox":clipped.bounds()?,"geometry":clipped.geojson()?}));
+                    let fragment = feature_json(
+                        &json!({"type":"Feature","id":required(f,"id")?,"properties":properties,"bbox":clipped.bounds()?,"geometry":clipped.geojson()?}),
+                    );
+                    let path = tiles
+                        .entry((x, y))
+                        .or_insert_with(|| spool.path().join(format!("{x}_{y}")));
+                    let mut file = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path)
+                        .map_err(|e| e.to_string())?;
+                    writeln!(file, "{fragment}").map_err(|e| e.to_string())?;
                 }
             }
         }
-    }
+        Ok(())
+    })?;
     let mut entries = Vec::new();
     let mut files = Vec::new();
-    for ((x, y), features) in tiles {
+    for ((x, y), path) in tiles {
+        let fragments = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        std::fs::remove_file(path).map_err(|e| e.to_string())?;
         let content = named_raw([
             ("type", encode(&json!("FeatureCollection"))),
             (
                 "features",
-                format!(
-                    "[{}]",
-                    features
-                        .iter()
-                        .map(feature_json)
-                        .collect::<Vec<_>>()
-                        .join(",")
-                ),
+                format!("[{}]", fragments.trim_end_matches('\n').replace('\n', ",")),
             ),
         ]);
         let hash = format!("{:x}", Sha256::digest(content.as_bytes()));
@@ -318,26 +351,108 @@ fn build(r: Request) -> Result<Value, String> {
         entries.push(json!([x, y, filename]));
         files.push(json!({"filename":filename,"sha256":hash}));
     }
-    let index = json!({"schema_version":1,"bbox":r.catalogue["bbox"],"tile_size":0.25,"tiles":entries,"rivers":rows(&r.manifest)?});
-    let content = format!(
-        "{}\n",
-        object([
-            ("schema_version", &index["schema_version"]),
-            ("bbox", &index["bbox"]),
-            ("tile_size", &index["tile_size"]),
-            ("tiles", &index["tiles"]),
-            ("rivers", &index["rivers"])
-        ])
-    );
-    crate::artifact_json::write(&r.output_dir.join("web-index.json"), &content)?;
-    Ok(json!({"schema_version":1,"index":index,"files":files}))
+    Ok((entries, files))
+}
+
+fn index_header(r: &Request, tiles: Vec<Value>) -> Value {
+    json!({"schema_version":1,"bbox":r.catalogue["bbox"],"tile_size":0.25,"tiles":tiles})
+}
+
+// Keep the established key order and number formatting. Only commit the
+// index once every row has been validated and written successfully.
+fn write_index(
+    dir: &std::path::Path,
+    index: &Value,
+    rows: impl FnOnce(&mut dyn FnMut(&Value) -> Result<(), String>) -> Result<(), String>,
+) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Match ordinary public artifacts, subject to the process umask.
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let mut tmp = builder.tempfile_in(dir).map_err(|e| e.to_string())?;
+    {
+        let mut out = std::io::BufWriter::new(&mut tmp);
+        write!(
+            out,
+            "{{\"schema_version\":{},\"bbox\":{},\"tile_size\":{},\"tiles\":{},\"rivers\":[",
+            encode(&index["schema_version"]),
+            encode(&index["bbox"]),
+            encode(&index["tile_size"]),
+            encode(&index["tiles"])
+        )
+        .map_err(|e| e.to_string())?;
+        let mut first = true;
+        rows(&mut |row| {
+            if !first {
+                out.write_all(b",").map_err(|e| e.to_string())?;
+            }
+            first = false;
+            out.write_all(encode(row).as_bytes())
+                .map_err(|e| e.to_string())
+        })?;
+        out.write_all(b"]}\n")
+            .and_then(|_| out.flush())
+            .map_err(|e| e.to_string())?;
+    }
+    tmp.persist(dir.join("web-index.json"))
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 pub fn run() -> Result<Value, String> {
     let input: Input = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     build(input.request()?)
 }
 
-pub(crate) fn publish(request: Value) -> Result<Value, String> {
-    let input: Input = serde_json::from_value(request).map_err(|e| e.to_string())?;
-    build(input.request()?)
+pub(crate) fn publish(
+    request: Value,
+    features: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
+    rivers: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
+) -> Result<usize, String> {
+    let r: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
+    let (tiles, files) = generate_tiles(&r, features)?;
+    let count = files.len();
+    drop(files);
+    write_index(&r.output_dir, &index_header(&r, tiles), |emit| {
+        rivers(&mut |entry| emit(&index_row(&entry)?))
+    })?;
+    Ok(count)
+}
+
+#[test]
+fn streamed_index_commits_only_complete_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("web-index.json");
+    let header = json!({"schema_version":1,"bbox":null,"tile_size":0.25,"tiles":[]});
+    write_index(dir.path(), &header, |_| Ok(())).unwrap();
+    let empty = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        empty,
+        "{\"schema_version\":1,\"bbox\":null,\"tile_size\":0.25,\"tiles\":[],\"rivers\":[]}\n"
+    );
+    let first = json!(["Q1", "Öker", [], [], []]);
+    let second = json!(["Q2", "Main", [7], [], []]);
+    assert!(write_index(dir.path(), &header, |emit| {
+        emit(&first)?;
+        emit(&index_row(&json!({}))?)
+    })
+    .is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), empty);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    write_index(dir.path(), &header, |emit| {
+        emit(&first)?;
+        emit(&second)
+    })
+    .unwrap();
+    let content = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        content,
+        empty.replace(
+            "\"rivers\":[]",
+            &format!("\"rivers\":[{},{}]", encode(&first), encode(&second))
+        )
+    );
 }

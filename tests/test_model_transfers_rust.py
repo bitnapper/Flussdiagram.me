@@ -34,3 +34,22 @@ def test_held_transfers_preserve_state_on_error(failure,worker,osmium,tmp_path):
                 'ordering':'wrong' if failure=='ordering' else 'cpython_64_networkx_filtered_v1','sum_mode':'plain'}}
         with pytest.raises(ValueError):session.operation(operation)
         assert session.get('transfers',pointer='/transfer_branches')==before
+
+
+@pytest.mark.parametrize('case, expected, consumed', [
+    ('base', [([2, 10, 20], 'source')], [200]),
+    ('reverse', [([20, 10, 2], 'destination')], [200]),
+    ('duplicate_nodes', [([2, 10, 20], 'source')], [200]),
+    ('two_components', [([2, 40, 41], 'source')], [200, 210]),
+    ('returning', [], []),
+    ('missing_opposite', [], []),
+])
+def test_native_transfer_paths_and_consumed_ways(worker, case, expected, consumed):
+    with RustWorkerSession(worker) as session:
+        session.import_dataset('data', data(case))
+        session.dataset_model_start('data', 'QSOURCE', save_as='prefix')
+        session.dataset_model_transfers('data', 'prefix', save_as='result')
+        branches = session.get('result', pointer='/transfer_branches')
+        assert [(b['path_node_ids'], b['transfer_role']) for b in branches] == expected
+        assert session.get('result', pointer='/transfer_way_ids') == consumed
+        assert session.get('result', pointer='/river_name') == 'Quellfluss'

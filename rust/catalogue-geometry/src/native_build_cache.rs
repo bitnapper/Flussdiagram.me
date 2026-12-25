@@ -15,15 +15,10 @@ pub(super) fn external_catchment(name: &std::ffi::OsStr) -> bool {
     name == "catchments" || name.starts_with("catchments-")
 }
 
-pub(super) fn successful_files(rows: &[Value]) -> BTreeMap<String, Value> {
+pub(super) fn successful_files(rows: &[Value]) -> BTreeMap<String, &Value> {
     rows.iter()
         .filter(|v| v["status"] == "ok")
-        .map(|v| {
-            (
-                v["river_id"].as_str().unwrap().to_owned(),
-                v["files"].clone(),
-            )
-        })
+        .map(|v| (v["river_id"].as_str().unwrap().to_owned(), &v["files"]))
         .collect()
 }
 
@@ -103,11 +98,58 @@ pub(super) fn signature_with_inputs(r: &Request, inputs: &[String]) -> Result<St
     Ok(hash(&signature_document(r, inputs)?))
 }
 
-pub(super) fn signatures(r: &Request, inputs: &[String]) -> Result<(String, String), String> {
+// Stream a large field in its original sorted JSON position.
+pub(super) struct ReplaceField<'a, T>(pub(super) &'a Value, pub(super) &'static str, pub(super) T);
+impl<T: Serialize> Serialize for ReplaceField<'_, T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{Error, SerializeMap};
+        let fields = self
+            .0
+            .as_object()
+            .filter(|o| o.contains_key(self.1))
+            .ok_or_else(|| S::Error::custom("missing signature field"))?;
+        let mut map = serializer.serialize_map(Some(fields.len()))?;
+        for (key, value) in fields {
+            if key == self.1 {
+                map.serialize_entry(key, &self.2)?;
+            } else {
+                map.serialize_entry(key, value)?;
+            }
+        }
+        map.end()
+    }
+}
+struct LinkRows<'a>(&'a crate::raw::WayLinks);
+impl Serialize for LinkRows<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Row<'a> {
+            river_id: &'a str,
+            way_id: i64,
+        }
+        serializer.collect_seq(self.0.iter().map(|(way_id, river_id)| Row {
+            river_id,
+            way_id: *way_id,
+        }))
+    }
+}
+
+pub(super) fn signatures(
+    r: &Request,
+    inputs: &[String],
+    links: &links::Links,
+) -> Result<(String, String), String> {
     let mut document = signature_document(r, inputs)?;
-    let global = hash(&document);
-    // Whole-file digests still bind finalization and the no-op path. A river
-    // instead binds its selected objects and its own links; area freshness is separate.
+    let model = &document["model"];
+    let finalize = ReplaceField(&model["finalize"], "way_river_ids", LinkRows(&links.0));
+    let full = ReplaceField(
+        &document,
+        "model",
+        ReplaceField(model, "finalize", finalize),
+    );
+    let mut digest = Sha256::new();
+    serde_json::to_writer(&mut digest, &full).map_err(|e| e.to_string())?;
+    let global = format!("{:x}", digest.finalize());
     document.as_object_mut().unwrap().remove("inputs");
     document["model"]["finalize"]["way_river_ids"] = json!([]);
     Ok((global, hash(&document)))
@@ -349,23 +391,75 @@ pub(super) fn commit(root: &Path, staged: &Path, id: &str) -> Result<(), String>
     Ok(())
 }
 pub(super) fn report(root: &Path, value: &Value) -> Result<(), String> {
-    write_report(root, value.to_string().as_bytes())
+    persist_report(root, |file| {
+        let mut out = std::io::BufWriter::new(file);
+        serde_json::to_writer(&mut out, value).map_err(|e| e.to_string())?;
+        out.flush().map_err(|e| e.to_string())
+    })
 }
 
-pub(super) fn report_with_digest(root: &Path, value: &Value) -> Result<String, String> {
-    let encoded = value.to_string();
-    write_report(root, encoded.as_bytes())?;
-    Ok(format!("{:x}", Sha256::digest(encoded.as_bytes())))
+#[cfg(test)]
+fn report_with_digest(root: &Path, value: &Value) -> Result<String, String> {
+    report(root, value)?;
+    digest(&root.join("build-report.json"))
 }
 
-fn write_report(root: &Path, encoded: &[u8]) -> Result<(), String> {
+pub(super) struct RiverRows(std::io::BufWriter<fs::File>, bool);
+impl RiverRows {
+    pub(super) fn new(dir: &Path) -> Result<Self, String> {
+        let file = tempfile::tempfile_in(dir).map_err(|e| e.to_string())?;
+        Ok(Self(std::io::BufWriter::new(file), false))
+    }
+
+    pub(super) fn push(&mut self, row: &Value) -> Result<(), String> {
+        if self.1 {
+            self.0.write_all(b",").map_err(|e| e.to_string())?;
+        }
+        serde_json::to_writer(&mut self.0, row).map_err(|e| e.to_string())?;
+        self.1 = true;
+        Ok(())
+    }
+
+    pub(super) fn checkpoint(self, root: &Path, report: &Value) -> Result<(), String> {
+        persist_report(root, |file| self.write_to(file, report))
+    }
+
+    pub(super) fn write_to(self, file: &mut fs::File, report: &Value) -> Result<(), String> {
+        use std::io::Seek;
+        let mut rows = self.0.into_inner().map_err(|e| e.to_string())?;
+        rows.rewind().map_err(|e| e.to_string())?;
+        let mut out = std::io::BufWriter::new(file);
+        let fields = report.as_object().ok_or("invalid checkpoint")?;
+        out.write_all(b"{").map_err(|e| e.to_string())?;
+        for (i, (key, value)) in fields.iter().enumerate() {
+            if i > 0 {
+                out.write_all(b",").map_err(|e| e.to_string())?;
+            }
+            serde_json::to_writer(&mut out, key).map_err(|e| e.to_string())?;
+            out.write_all(b":").map_err(|e| e.to_string())?;
+            if key == "rivers" {
+                out.write_all(b"[").map_err(|e| e.to_string())?;
+                std::io::copy(&mut rows, &mut out).map_err(|e| e.to_string())?;
+                out.write_all(b"]").map_err(|e| e.to_string())?;
+            } else {
+                serde_json::to_writer(&mut out, value).map_err(|e| e.to_string())?;
+            }
+        }
+        out.write_all(b"}")
+            .and_then(|_| out.flush())
+            .map_err(|e| e.to_string())
+    }
+}
+
+fn persist_report(
+    root: &Path,
+    write: impl FnOnce(&mut fs::File) -> Result<(), String>,
+) -> Result<(), String> {
     let mut temporary = tempfile::Builder::new()
         .prefix(".native-build-report-")
         .tempfile_in(root)
         .map_err(|e| e.to_string())?;
-    temporary
-        .write_all(encoded)
-        .map_err(|e| e.to_string())?;
+    write(temporary.as_file_mut())?;
     temporary
         .persist(root.join("build-report.json"))
         .map_err(|e| e.to_string())?;
@@ -375,6 +469,30 @@ fn write_report(root: &Path, encoded: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streamed_checkpoint_matches_report_encoding() {
+        let root = tempfile::tempdir().unwrap();
+        for rows in [
+            vec![],
+            vec![
+                json!({"status":"ok","name":"Ä\""}),
+                json!({"status":"error"}),
+            ],
+        ] {
+            let mut file = RiverRows::new(root.path()).unwrap();
+            for row in &rows {
+                file.push(row).unwrap();
+            }
+            let mut report = json!({"a":1,"rivers":[],"z":true});
+            file.checkpoint(root.path(), &report).unwrap();
+            report["rivers"] = Value::Array(rows);
+            assert_eq!(
+                fs::read(root.path().join("build-report.json")).unwrap(),
+                serde_json::to_vec(&report).unwrap()
+            );
+        }
+    }
     #[test]
     fn report_digest_matches_the_bytes_of_the_atomic_write() {
         let root = tempfile::tempdir().unwrap();
@@ -520,14 +638,25 @@ mod tests {
 
         r.model_configuration["finalize"]["way_river_ids"] =
             json!([{"way_id":7,"river_id":"QTEST"}]);
-        let (global, river) = signatures(&r, &inputs).unwrap();
+        let links = links::Links(vec![(7, "QTEST".into())]);
+        let expected = signature(&r).unwrap();
+        r.model_configuration["finalize"]["way_river_ids"] = json!([]);
+        let (global, river) = signatures(&r, &inputs, &links).unwrap();
         assert_ne!(global, before);
-        assert_eq!(global, signature(&r).unwrap());
+        assert_eq!(global, expected);
 
         fs::write(&r.paths[0], b"other").unwrap();
         assert_ne!(signature(&r).unwrap(), global);
-        assert_eq!(signatures(&r, &inputs).unwrap(), (global, river.clone()));
-        assert_eq!(signatures(&r, &input_digests(&r).unwrap()).unwrap().1, river);
+        assert_eq!(
+            signatures(&r, &inputs, &links).unwrap(),
+            (global, river.clone())
+        );
+        assert_eq!(
+            signatures(&r, &input_digests(&r).unwrap(), &links)
+                .unwrap()
+                .1,
+            river
+        );
     }
 
     #[test]

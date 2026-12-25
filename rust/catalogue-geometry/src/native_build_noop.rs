@@ -1,6 +1,5 @@
 //! Whole-build reuse before importing the PBF. Hashes are streamed, never OSM trees.
 use super::*;
-use std::io::BufReader;
 
 const RECEIPT: &str = ".native-noop-state.json";
 
@@ -102,13 +101,10 @@ fn reusable_report(report: &Value) -> bool {
 pub(super) fn save(
     r: &Request,
     plan: &Value,
-    report: &Value,
+    model_review: &Value,
     before: &str,
     report_digest: &str,
 ) -> Result<(), String> {
-    if !reusable_report(report) {
-        return Ok(());
-    }
     let after = input(r, plan)?;
     if after != before {
         return Err("build inputs changed during processing".into());
@@ -116,7 +112,7 @@ pub(super) fn save(
     let review = review_digest(r)?;
     // The model process records this while holding the review lock, including
     // legitimate first-time baselines. External edits must not be blessed here.
-    if review != report["review_state_sha256"] {
+    if &review != model_review {
         return Err("review state changed since model processing".into());
     }
     let value = json!({"schema":3,"input":after,"review":review,"outputs":outputs(r)?,
@@ -141,7 +137,11 @@ pub(super) fn update_report(
     write_receipt(r, &receipt)
 }
 
-pub(super) fn reuse(r: &Request, input: &str) -> Option<(Value, Value)> {
+pub(super) fn reuse(
+    r: &Request,
+    input: &str,
+    cli: Option<bool>,
+) -> Option<(report::Report, Value)> {
     if !r.incremental {
         return None;
     }
@@ -169,22 +169,14 @@ pub(super) fn reuse(r: &Request, input: &str) -> Option<(Value, Value)> {
         return None;
     }
     let report_path = r.output_path.join("build-report.json");
-    if !fs::symlink_metadata(&report_path)
-        .ok()?
-        .file_type()
-        .is_file()
-        || receipt["report"] != cache::digest(&report_path).ok()?
-    {
+    let mut streamed =
+        report::Report::read(&report_path, receipt["report"].as_str()?, cli, true).ok()?;
+    let report = &mut streamed.fields;
+    if !reusable_report(report) {
         return None;
     }
-    let mut report: Value =
-        serde_json::from_reader(BufReader::new(fs::File::open(report_path).ok()?)).ok()?;
-    if !reusable_report(&report) {
-        return None;
-    }
-    let rows = report["rivers"].as_array()?;
-    let count = rows.iter().filter(|r| r["status"] == "ok").count();
-    let errors = rows.iter().filter(|r| r["status"] == "error").count();
+    let count = streamed.successful;
+    let errors = streamed.errors;
     if errors > 0 && std::env::var("FLUSSDIAGRAMME_NATIVE_RETRY_ERRORS").as_deref() == Ok("1") {
         eprintln!("Rust: retrying {errors} known river errors; successful river checkpoints remain eligible");
         return None;
@@ -197,11 +189,6 @@ pub(super) fn reuse(r: &Request, input: &str) -> Option<(Value, Value)> {
         "structural_qa_seconds":0.0,"area_index_seconds":0.0,"finalization_import_seconds":0.0,
         "total_seconds":started.elapsed().as_secs_f64()});
     report["processes"] = json!({"supervisor":std::process::id()});
-    for row in report["rivers"].as_array_mut()? {
-        row["cache_status"] = json!("reused");
-        row["phase_seconds"] = json!({});
-        row["seconds"] = json!(0.0);
-    }
     for key in ["waterbodies", "publication"] {
         if report[key]["enabled"] == true {
             report[key]["cache_status"] = json!("reused");
@@ -215,7 +202,7 @@ pub(super) fn reuse(r: &Request, input: &str) -> Option<(Value, Value)> {
         }
     }
     eprintln!("Rust: unchanged build reused; no PBF import or rendering ({count} successful rivers, {errors} known errors; review statuses preserved)");
-    Some((report, receipt))
+    Some((streamed, receipt))
 }
 
 #[cfg(test)]

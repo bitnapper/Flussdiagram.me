@@ -3,13 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 type Tags = HashMap<String, String>;
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Node {
-    id: i64,
-    lon: f64,
-    lat: f64,
-}
+use crate::Node;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Way {
@@ -89,7 +83,10 @@ fn or(a: Option<&str>, b: Option<&str>) -> Option<String> {
     }
 }
 fn kind(t: &Tags) -> Option<String> {
-    if crate::raw::marine(get(t, "natural").unwrap_or(""), get(t, "water").unwrap_or("")) {
+    if crate::raw::marine(
+        get(t, "natural").unwrap_or(""),
+        get(t, "water").unwrap_or(""),
+    ) {
         Some("sea".into())
     } else if get(t, "natural") == Some("water") {
         Some(
@@ -106,7 +103,7 @@ fn kind(t: &Tags) -> Option<String> {
     }
 }
 fn flowing(t: &Tags, main: bool) -> bool {
-    crate::shared_data::flowing_kind(t.get("waterway").map(String::as_str).unwrap_or(""),main)
+    crate::shared_data::flowing_kind(t.get("waterway").map(String::as_str).unwrap_or(""), main)
 }
 fn relation_for<'a>(
     w: &Way,
@@ -139,7 +136,7 @@ fn bank(
     mouth: i64,
     upstream: i64,
     w: &Way,
-    nodes: &HashMap<i64, Node>,
+    nodes: &crate::node_store::Nodes,
 ) -> Result<Option<&'static str>, String> {
     let Some(i) = w.nodes.iter().position(|n| *n == mouth) else {
         return Ok(None);
@@ -169,6 +166,9 @@ fn bank(
     })
 }
 fn build(r: Request) -> Result<Value, String> {
+    build_with(r, None)
+}
+fn build_with(r: Request, retained: Option<&crate::pbf::Imported>) -> Result<Value, String> {
     if r.schema_version != 22 || r.path.is_empty() {
         return Err("invalid endpoint connections schema or empty path".into());
     }
@@ -176,12 +176,8 @@ fn build(r: Request) -> Result<Value, String> {
         return Err("main way IDs must be sorted and unique".into());
     }
     let main: HashSet<_> = r.main_way_ids.into_iter().collect();
-    let mut nodes = HashMap::new();
-    for n in r.nodes {
-        if !n.lon.is_finite() || !n.lat.is_finite() || nodes.insert(n.id, n).is_some() {
-            return Err("invalid or duplicate endpoint node".into());
-        }
-    }
+    let nodes = crate::branch_geometry::coordinates(r.nodes, retained)
+        .map_err(|_| "invalid or duplicate endpoint node")?;
     let mut ways = HashMap::new();
     for w in &r.ways {
         if ways.insert(w.id, w).is_some() {
@@ -339,11 +335,7 @@ fn build(r: Request) -> Result<Value, String> {
                 },
                 wikidata_id: q,
                 flow_direction: None,
-                connection_kind: if down
-                    && i == 0
-                    && outgoing_only
-                    && external.contains(&w.id)
-                {
+                connection_kind: if down && i == 0 && outgoing_only && external.contains(&w.id) {
                     Some("continuation")
                 } else {
                     None
@@ -361,7 +353,8 @@ fn build(r: Request) -> Result<Value, String> {
                 .iter()
                 .find(|rel| {
                     get(&rel.tags, "waterway") != Some("fairway")
-                        && (get(&rel.tags, "natural") == Some("water") || truth(get(&rel.tags, "water")))
+                        && (get(&rel.tags, "natural") == Some("water")
+                            || truth(get(&rel.tags, "water")))
                         && rel
                             .members
                             .iter()
@@ -399,58 +392,70 @@ struct RetainedOptions {
 pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
     let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
-    build(Request {
-        schema_version: 22,
-        mode: options.mode,
-        path: options.path,
-        main_way_ids: options.main_way_ids,
-        relation_index: options.relation_index,
-        way_river_ids: options.way_river_ids,
-        nodes: order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                Node {
-                    id: *id,
-                    lon: n.lon,
-                    lat: n.lat,
-                }
+    // Both the directed candidates and the fallback waterbody relation
+    // require a way touching this endpoint. Keep main ways for the fallback.
+    let endpoint = match options.mode {
+        Mode::Mouth => options.path.first(),
+        Mode::Source => options.path.last(),
+    }
+    .ok_or("invalid endpoint connections schema or empty path")?;
+    let ways: Vec<_> = order
+        .ways
+        .iter()
+        .filter_map(|id| {
+            let w = &data.ways[id];
+            w.nodes.contains(endpoint).then(|| Way {
+                id: *id,
+                nodes: w.nodes.to_vec(),
+                tags: w.tags.strings().collect(),
             })
-            .collect(),
-        ways: order
-            .ways
-            .iter()
-            .map(|id| {
-                let w = &data.ways[id];
-                Way {
-                    id: *id,
-                    nodes: w.nodes.clone(),
-                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                }
-            })
-            .collect(),
-        relations: order
-            .relations
-            .iter()
-            .map(|id| {
-                let r = &data.relations[id];
-                Relation {
-                    id: *id,
-                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                    members: r
-                        .members
-                        .iter()
-                        .map(|m| Member {
-                            object_type: Some(m.kind.clone()),
-                            reference: m.r#ref,
-                            direct_reference: m.r#ref,
+        })
+        .collect();
+    let touching: HashSet<_> = ways.iter().map(|w| w.id).collect();
+    // An explicit index can reference any relation and must still be validated.
+    let explicit = options.relation_index.is_some();
+    build_with(
+        Request {
+            schema_version: 22,
+            mode: options.mode,
+            path: options.path,
+            main_way_ids: options.main_way_ids,
+            relation_index: options.relation_index,
+            way_river_ids: options.way_river_ids,
+            nodes: Vec::new(),
+            ways,
+            relations: order
+                .relations
+                .iter()
+                .filter(|id| {
+                    explicit
+                        || data.relations[id].members.iter().any(|m| {
+                            m.kind == "way" && m.r#ref.is_some_and(|id| touching.contains(&id))
                         })
-                        .collect(),
-                }
-            })
-            .collect(),
-    })
+                })
+                .map(|id| {
+                    let r = &data.relations[id];
+                    Relation {
+                        id: *id,
+                        tags: r.tags.strings().collect(),
+                        members: r
+                            .members
+                            .iter()
+                            .filter(|m| {
+                                m.kind == "way" && m.r#ref.is_some_and(|id| touching.contains(&id))
+                            })
+                            .map(|m| Member {
+                                object_type: Some(m.kind.clone()),
+                                reference: m.r#ref,
+                                direct_reference: m.r#ref,
+                            })
+                            .collect(),
+                    }
+                })
+                .collect(),
+        },
+        Some(data),
+    )
 }
 
 pub fn run() -> Result<Value, String> {
@@ -513,9 +518,14 @@ mod tests {
                         w.id,
                         crate::raw::RawWay {
                             id: w.id,
-                            nodes: w.nodes.clone(),
-                            tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                            name_key: String::new(),
+                            nodes: w.nodes.clone().into(),
+                            tags: w
+                                .tags
+                                .iter()
+                                .map(|(k, v)| (k.clone(), v.clone()))
+                                .collect::<crate::raw::Tags>()
+                                .into(),
+                            name_key: Default::default(),
                         },
                     )
                 })
@@ -545,6 +555,7 @@ mod tests {
             node_tags: Default::default(),
             tag_orders: None,
             order: Some(crate::pbf::DatasetOrder {
+                all_nodes_unordered: false,
                 nodes: vec![1, 2, 3],
                 ways: vec![10, 11],
                 relations: vec![20],

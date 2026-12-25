@@ -96,6 +96,8 @@ def test_cli_options_and_success_summary(tmp_path, monkeypatch, capsys, flags):
     assert ('Build-Statistik:' in output) == ('--stats' in flags)
     assert 'Build-Abschluss:' in output and '1 neu gerendert, 0 wiederverwendet' in output
     assert calls[0][1:] == ('--quiet' in flags, '-v' in flags)
+    command = calls[0][0]
+    assert command[command.index('--cli-report') + 1] == ('timings' if '--stats' in flags else 'summary')
     assert '--stats' not in calls[0][0] and '-v' not in calls[0][0]
 
 

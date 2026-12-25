@@ -1,11 +1,12 @@
 //! Installed native entry: compiled rules/layouts and explicit native host bindings.
+use crate::worker_protocol::BuildOutput;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Runtime {
     schema_version: u32,
@@ -47,6 +48,14 @@ fn read_runtime(path: &Path) -> Result<Runtime, String> {
     }
     r.geos_library = absolute(&r.geos_library)?;
     r.proj_library = absolute(&r.proj_library)?;
+    // Check both libraries before creating output. Their dependencies can
+    // then be unmapped before the long-lived supervisor starts the import.
+    crate::worker_protocol::check_runtime(&r)?;
+    Ok(r)
+}
+
+pub(crate) fn check_libraries(value: Value) -> Result<(), String> {
+    let r: Runtime = serde_json::from_value(value).map_err(|e| e.to_string())?;
     // Both existing ABI wrappers verify the selected native runtime/version.
     crate::geos::Context::new(
         r.geos_library.to_str().ok_or("invalid GEOS path")?,
@@ -58,13 +67,13 @@ fn read_runtime(path: &Path) -> Result<Runtime, String> {
         6378137.0,
         1.0 / 298.257223563,
     )?;
-    Ok(r)
+    Ok(())
 }
-pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
+pub(crate) fn run(args: &[OsString]) -> Result<BuildOutput, String> {
     if args.len() == 1 && args[0] == "--help" {
         println!("Native river build (no Python at runtime)\nRequired: --runtime-config FILE --pbf-input FILE --output DIR and either --river-id ID or --all-rivers\nRepeat --pbf-input/--river-id. Selection: --all-rivers [--region-bbox WEST,SOUTH,EAST,NORTH] [--exclude-river-id ID (repeatable)]. Options: --plan FILE (prepare only; automatic selection resolves during build), --incremental, --areas, --waterbodies, --publication, --website --web-assets DIR [--site-url URL], --osmium-command COMMAND, --workers N, --batch-size N, --native-cache-mib N, --file-limit-mib N, --layout-preset metro|compact|wide, --vertical-scale uniform|proportional");
-        println!("Regional options: --jobs auto|1..32 (instead of --workers), --review-state FILE (embedded decisions), --publication-bbox WEST,SOUTH,EAST,NORTH (explicit IDs and publication only)");
-        return Ok(json!({"help":true}));
+        println!("Regional options: --cli-report summary|timings (limit stdout only), --jobs auto|1..32 (instead of --workers), --review-state FILE (embedded decisions), --publication-bbox WEST,SOUTH,EAST,NORTH (explicit IDs and publication only)");
+        return Ok(BuildOutput::Json(json!({"help":true})));
     }
     let mut options = std::collections::BTreeMap::<String, OsString>::new();
     let mut paths = Vec::new();
@@ -92,6 +101,7 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
         if !matches!(
             key.as_str(),
             "--runtime-config"
+                | "--cli-report"
                 | "--web-assets"
                 | "--site-url"
                 | "--pbf-input"
@@ -130,6 +140,12 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
             }
         }
     }
+    let cli_timings = match options.get("--cli-report") {
+        None => None,
+        Some(mode) if mode == "summary" => Some(false),
+        Some(mode) if mode == "timings" => Some(true),
+        Some(_) => return Err("expected --cli-report summary or timings".into()),
+    };
     let automatic = flags.contains("--all-rivers");
     if paths.is_empty() || automatic == !ids.is_empty() {
         return Err("native build requires PBF inputs and either river IDs or --all-rivers".into());
@@ -244,8 +260,112 @@ pub(crate) fn run(args: &[OsString]) -> Result<Value, String> {
             .map_err(|e| e.to_string())?;
         serde_json::to_writer(&mut file, &plan).map_err(|e| e.to_string())?;
         file.write_all(b"\n").map_err(|e| e.to_string())?;
-        Ok(json!({"prepared":true,"schema_version":127,"plan":Path::new(path)}))
+        Ok(BuildOutput::Json(
+            json!({"prepared":true,"schema_version":127,"plan":Path::new(path)}),
+        ))
     } else {
-        crate::worker_protocol::build_rivers_from_plan(plan)
+        let mut output = crate::worker_protocol::build_rivers_from_plan(plan, cli_timings)?;
+        if let (BuildOutput::Json(report), Some(timings)) = (&mut output, cli_timings) {
+            compact_report(report, timings);
+        }
+        Ok(output)
+    }
+}
+
+// Keep the fields consumed by native_build_output.py. Leave ranking and
+// formatting in Python so the CLI and offline statistics use identical rules.
+pub(crate) fn compact_report(report: &mut Value, timings: bool) {
+    keep(
+        report,
+        &[
+            "completed",
+            "summary",
+            "cache",
+            "waterbodies",
+            "publication",
+            "timings",
+            "live_timings",
+            "rivers",
+        ],
+    );
+    if let Some(water) = report.get_mut("waterbodies") {
+        keep(water, &["count", "cache_status", "phase_seconds"]);
+    }
+    if let Some(site) = report.get_mut("publication") {
+        keep(site, &["phase_seconds"]);
+    }
+    if let Some(rows) = report.get_mut("rivers").and_then(Value::as_array_mut) {
+        rows.retain_mut(|row| compact_row(row, timings));
+    }
+}
+
+fn keep(value: &mut Value, keys: &[&str]) {
+    if let Some(obj) = value.as_object_mut() {
+        obj.retain(|key, _| keys.contains(&key.as_str()));
+    }
+}
+pub(crate) fn compact_row(row: &mut Value, timings: bool) -> bool {
+    let problem = matches!(
+        row["status"].as_str(),
+        Some("error" | "deferred" | "review_required")
+    );
+    let measured = timings
+        && row["cache_status"] != "reused"
+        && matches!(row["status"].as_str(), Some("ok" | "error"));
+    if !problem && !measured {
+        return false;
+    }
+    keep(
+        row,
+        &[
+            "river_id",
+            "name",
+            "facts",
+            "status",
+            "error",
+            "reason",
+            "message",
+            "cache_status",
+            "phase_seconds",
+        ],
+    );
+    if let Some(facts) = row.get_mut("facts") {
+        keep(facts, &["name"]);
+    }
+    if !measured {
+        row.as_object_mut().unwrap().remove("phase_seconds");
+    }
+    true
+}
+
+#[test]
+fn cli_report_retains_diagnostics_and_only_requested_timings() {
+    let full = json!({"completed":true,"summary":{"failed":1},"structural_qa":[1],
+        "publication":{"files":[1],"phase_seconds":{"total":2}},
+        "waterbodies":{"count":3,"files":[1]},"rivers":[
+            {"river_id":"Q1","status":"ok","phase_seconds":{"start":2},"files":[1]},
+            {"river_id":"Q2","status":"error","error":{"message":"bad"},"facts":{"name":"A","extra":1}},
+            {"river_id":"Q3","status":"review_required","reason":"changed"},
+            {"river_id":"Q4","status":"ok","cache_status":"reused"},
+            {"river_id":"Q5","status":"deferred","message":"later"}]});
+    for timings in [false, true] {
+        let mut report = full.clone();
+        compact_report(&mut report, timings);
+        assert!(report.get("structural_qa").is_none());
+        assert_eq!(report["waterbodies"], json!({"count":3}));
+        assert_eq!(report["publication"], json!({"phase_seconds":{"total":2}}));
+        let rows = report["rivers"].as_array().unwrap();
+        let start = usize::from(timings);
+        if timings {
+            assert_eq!(
+                rows[0],
+                json!({"river_id":"Q1","status":"ok","phase_seconds":{"start":2}})
+            );
+        }
+        assert_eq!(rows.len(), 3 + start);
+        assert_eq!(rows[start]["facts"], json!({"name":"A"}));
+        assert_eq!(rows[start]["error"]["message"], "bad");
+        assert_eq!(rows[start + 1]["reason"], "changed");
+        assert_eq!(rows[start + 2]["message"], "later");
     }
 }

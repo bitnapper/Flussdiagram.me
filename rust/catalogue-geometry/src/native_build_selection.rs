@@ -27,7 +27,7 @@ pub(super) fn validate(r: &Request) -> Result<(), String> {
     Ok(())
 }
 
-fn intersects(segments: &[Vec<[f64; 2]>], b: [f64; 4]) -> bool {
+pub(super) fn intersects(segments: &[Vec<[f64; 2]>], b: [f64; 4]) -> bool {
     segments.iter().any(|s| {
         s.len() == 1 && crate::point_in_bbox(s[0], b)
             || s.windows(2)
@@ -36,12 +36,13 @@ fn intersects(segments: &[Vec<[f64; 2]>], b: [f64; 4]) -> bool {
 }
 
 pub(super) fn resolve(
-    groups: Vec<crate::Group>,
+    groups: impl Iterator<Item = Result<crate::Group, String>>,
     data: &crate::pbf::Imported,
     r: &Request,
 ) -> Result<(Vec<String>, Value), String> {
     let mut available = Vec::new();
     for group in groups {
+        let group = group?;
         if let Some(b) = r.region_bbox {
             let geometry = crate::group_geometry(
                 group,
@@ -58,41 +59,15 @@ pub(super) fn resolve(
     available.sort();
     available.dedup();
     let excluded: HashSet<_> = r.exclude_river_ids.iter().collect();
-    let (skipped, selected): (Vec<_>, Vec<_>) = available
-        .iter()
-        .cloned()
-        .partition(|id| excluded.contains(id));
+    let count = available.len();
+    let (skipped, selected): (Vec<_>, Vec<_>) =
+        available.into_iter().partition(|id| excluded.contains(id));
     // The automatic regional build covers the entire catalogue, just like Python.
     // Model memory is bounded by batch_size, not by an arbitrary target count.
     let report = json!({"mode":"catalogue","region_bbox":r.region_bbox,
-        "available":available.len(),"excluded_river_ids":skipped,
+        "available":count,"excluded_river_ids":skipped,
         "requested_exclusions":r.exclude_river_ids,"river_ids":selected});
     Ok((selected, report))
-}
-
-pub(super) fn filter_catalogue(catalogue: &mut Value, b: [f64; 4]) -> Result<(), String> {
-    let features = catalogue["features"]
-        .as_array_mut()
-        .ok_or("invalid selection catalogue")?;
-    let mut filtered = Vec::new();
-    for f in features.drain(..) {
-        let segments: Vec<Vec<[f64; 2]>> = match f["geometry"]["type"].as_str() {
-            Some("LineString") => {
-                vec![serde_json::from_value(f["geometry"]["coordinates"].clone())
-                    .map_err(|e| e.to_string())?]
-            }
-            Some("MultiLineString") => serde_json::from_value(f["geometry"]["coordinates"].clone())
-                .map_err(|e| e.to_string())?,
-            _ => continue,
-        };
-        if intersects(&segments, b) {
-            filtered.push(f);
-        }
-    }
-    *features = filtered;
-    catalogue.as_object_mut().unwrap().remove("bbox");
-    catalogue["region_bbox"] = json!(b);
-    Ok(())
 }
 
 #[cfg(test)]
@@ -102,8 +77,8 @@ mod tests {
     #[test]
     fn automatic_selection_keeps_more_than_one_hundred_thousand_targets() {
         let data = crate::pbf::Imported {
-            nodes: HashMap::new(),
-            ways: HashMap::new(),
+            nodes: Default::default(),
+            ways: Default::default(),
             relations: HashMap::new(),
             node_tags: HashMap::new(),
             tag_orders: None,
@@ -126,7 +101,7 @@ mod tests {
             region_bbox: None,
             exclude_river_ids: vec!["W0".into(), "W999999".into()],
         };
-        let (ids, report) = resolve(groups, &data, &request).unwrap();
+        let (ids, report) = resolve(groups.into_iter().map(Ok), &data, &request).unwrap();
         assert_eq!(ids.len(), 100_002);
         assert!(ids.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(!ids.iter().any(|id| id == "W0"));

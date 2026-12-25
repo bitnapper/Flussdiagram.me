@@ -166,8 +166,8 @@ pub(crate) fn import(path: &Path, limit: usize) -> Result<pbf::Imported, String>
         return Err("unsupported native subset transfer format".into());
     }
     let mut data = pbf::Imported {
-        nodes: HashMap::new(),
-        ways: HashMap::new(),
+        nodes: Default::default(),
+        ways: Default::default(),
         relations: HashMap::new(),
         node_tags: HashMap::new(),
         tag_orders: None,

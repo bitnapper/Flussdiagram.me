@@ -44,7 +44,9 @@ fn way(data: &pbf::Imported, id: i64) -> Value {
     json!({"id":id,"nodes":w.nodes,"tags":w.tags})
 }
 fn rule_match(tags: &raw::Tags, rules: &[[String; 3]]) -> bool {
-    rules.iter().any(|r| tags.get(&r[0]) == Some(&r[1]))
+    rules
+        .iter()
+        .any(|r| tags.get(r[0].as_str()).map(|v| v.as_str()) == Some(r[1].as_str()))
 }
 fn water(tags: &raw::Tags) -> bool {
     (raw::tag(tags, "natural") == "water" || !raw::tag(tags, "water").is_empty())
@@ -56,9 +58,17 @@ pub(crate) fn passages(
     relation_ids: &[i64],
     way_ids: &[i64],
     member_ids: &HashSet<i64>,
-) -> Result<Value, String> {
-    let mut packet = json!({"schema_version":17,"path":path,"member_way_ids":member_ids});
-    let mut selected_nodes = route_nodes(&packet)?;
+) -> Result<crate::passage_nodes::Request, String> {
+    use crate::passage_nodes::{Position, Relation, Request, Way};
+    let path = path
+        .iter()
+        .map(|p| {
+            Ok(Position {
+                id: integer(&p["id"])?,
+                distance_m: p["distance_m"].as_f64().ok_or("invalid passage distance")?,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let mut selected_ways = HashSet::new();
     let mut relations = Vec::new();
     let mut selected_relations = Vec::new();
@@ -83,7 +93,12 @@ pub(crate) fn passages(
             .filter_map(|m| m.r#ref)
             .collect();
         selected_ways.extend(outer.iter().chain(&inner).copied());
-        relations.push(json!({"id":id,"tags":r.tags,"outer_way_ids":outer,"inner_way_ids":inner}));
+        relations.push(Relation {
+            id: *id,
+            tags: r.tags.strings().collect(),
+            outer_way_ids: outer,
+            inner_way_ids: inner,
+        });
         selected_relations.push(*id);
     }
     let mut candidates = Vec::new();
@@ -102,16 +117,24 @@ pub(crate) fn passages(
         .iter()
         .filter(|id| selected_ways.contains(id))
         .map(|id| {
-            selected_nodes.extend(data.ways[id].nodes.iter().copied());
-            way(data, *id)
+            let w = &data.ways[id];
+            Way {
+                id: *id,
+                nodes: w.nodes.to_vec(),
+                tags: w.tags.strings().collect(),
+            }
         })
         .collect();
-    packet["nodes"] = Value::Array(nodes(data, &selected_nodes));
-    packet["ways"] = Value::Array(ways);
-    packet["relations"] = Value::Array(relations);
-    packet["relation_ids"] = json!(selected_relations);
-    packet["way_ids"] = json!(candidates);
-    Ok(packet)
+    Ok(Request {
+        schema_version: 17,
+        nodes: Vec::new(),
+        ways,
+        relations,
+        path,
+        relation_ids: selected_relations,
+        way_ids: candidates,
+        member_way_ids: member_ids.iter().copied().collect(),
+    })
 }
 
 pub(crate) fn structures(data: &pbf::Imported, mut packet: Value) -> Result<Value, String> {
@@ -222,9 +245,9 @@ mod tests {
                     100,
                     raw::RawWay {
                         id: 100,
-                        nodes: vec![1, 2, 3, 1],
-                        tags: tags.clone(),
-                        name_key: String::new(),
+                        nodes: vec![1, 2, 3, 1].into(),
+                        tags: tags.clone().into(),
+                        name_key: Default::default(),
                     },
                 )]
                 .into(),
@@ -247,6 +270,7 @@ mod tests {
                 node_tags: Default::default(),
                 tag_orders: None,
                 order: Some(pbf::DatasetOrder {
+                    all_nodes_unordered: false,
                     nodes: vec![],
                     ways: vec![100],
                     relations: vec![200],
@@ -262,15 +286,8 @@ mod tests {
                     &HashSet::new(),
                 )
                 .unwrap();
-                assert_eq!(
-                    packet["ways"].as_array().unwrap().len(),
-                    kept,
-                    "{kind} relation={relation}"
-                );
-                assert_eq!(
-                    packet["relations"].as_array().unwrap().len(),
-                    if relation { kept } else { 0 }
-                );
+                assert_eq!(packet.ways.len(), kept, "{kind} relation={relation}");
+                assert_eq!(packet.relations.len(), if relation { kept } else { 0 });
             }
         }
     }

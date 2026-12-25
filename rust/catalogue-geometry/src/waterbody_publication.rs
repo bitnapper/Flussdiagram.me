@@ -260,15 +260,33 @@ impl Outputs<'_> {
 }
 pub fn run() -> Result<Value, String> {
     let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
-    build(r)
+    build(r, None)
 }
 
 /// Reuse the same publisher inside the direct build without a worker roundtrip.
-pub(crate) fn publish(value: Value) -> Result<Value, String> {
-    build(serde_json::from_value(value).map_err(|e| e.to_string())?)
+struct NativePlan<'a> {
+    count: usize,
+    fallback: &'a crate::connected_waterbodies::CompactGeometry,
+    next: &'a mut dyn FnMut() -> Result<String, String>,
 }
 
-fn build(r: Request) -> Result<Value, String> {
+pub(crate) fn publish(
+    value: Value,
+    count: usize,
+    fallback: &crate::connected_waterbodies::CompactGeometry,
+    mut next: impl FnMut() -> Result<String, String>,
+) -> Result<Value, String> {
+    build(
+        serde_json::from_value(value).map_err(|e| e.to_string())?,
+        Some(NativePlan {
+            count,
+            fallback,
+            next: &mut next,
+        }),
+    )
+}
+
+fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String> {
     let parse_started = std::time::Instant::now();
     let parse_phase = r
         .diagnostics
@@ -293,7 +311,11 @@ fn build(r: Request) -> Result<Value, String> {
             "publication staging must be an empty private directory below source root".into(),
         );
     }
-    let prepared = parse(&r.prepared_json)?;
+    let prepared = if native.is_some() {
+        parse(r#"{"records":[],"fallback":{},"findings":[]}"#)?
+    } else {
+        parse(&r.prepared_json)?
+    };
     drop(r.prepared_json);
     let mut catalogue = parse(&r.catalogue_json)?;
     drop(r.catalogue_json);
@@ -342,7 +364,15 @@ fn build(r: Request) -> Result<Value, String> {
     let mut ports_seconds = 0.;
     let mut write_seconds = 0.;
     let mut connections = 0usize;
-    for record in records {
+    let count = native.as_ref().map_or(records.len(), |p| p.count);
+    for position in 0..count {
+        let decoded;
+        let record = if let Some(plan) = native.as_mut() {
+            decoded = parse(&(plan.next)()?)?;
+            &decoded
+        } else {
+            &records[position]
+        };
         let mut model = field(record, "model")?.clone();
         let feature = field(record, "feature")?;
         let geojson = field(record, "geojson")?;
@@ -354,10 +384,11 @@ fn build(r: Request) -> Result<Value, String> {
         if text(field(feature, "id")?)? != id {
             return Err("waterbody feature identity mismatch".into());
         }
-        let read_started = std::time::Instant::now();
-        let mut rivers = Vec::new();
+        let ports_started = std::time::Instant::now();
+        let mut input_time = std::time::Duration::ZERO;
         let mut unavailable = Vec::new();
-        for c in field(&model, "connections")?.array()? {
+        let rivers = field(&model, "connections")?.array()?.iter().map(|c| {
+            let read_started = std::time::Instant::now();
             connections += 1;
             let connection = value(c)?;
             let river_id = connection["river_id"]
@@ -381,8 +412,11 @@ fn build(r: Request) -> Result<Value, String> {
             let pair = match river {
                 ReadArtifact::Missing => None,
                 river => {
-                    let geo_path =
-                        path("geojson", format!("rivers/{river_id}/{river_id}.geojson"))?;
+                    let geo_path = if native.is_some() {
+                        format!("rivers/{river_id}/river.geojson")
+                    } else {
+                        path("geojson", format!("rivers/{river_id}/{river_id}.geojson"))?
+                    };
                     match (river, read(&source, &geo_path, r.input_limit_bytes)?) {
                         (_, ReadArtifact::Missing) => None,
                         (ReadArtifact::Value(m), ReadArtifact::Value(g)) => Some((m, g)),
@@ -394,19 +428,27 @@ fn build(r: Request) -> Result<Value, String> {
                     }
                 }
             };
-            let fallback_geometry = fallback
-                .get(river_id)
-                .map(|node| value(node))
-                .transpose()?
-                .unwrap_or(Value::Null);
+            let fallback_geometry = if let Some(plan) = &native {
+                plan.fallback.get(river_id)?.unwrap_or(Value::Null)
+            } else {
+                fallback
+                    .get(river_id)
+                    .map(|node| value(node))
+                    .transpose()?
+                    .unwrap_or(Value::Null)
+            };
             let (river, geo) = pair.unwrap_or_else(|| {
                 unavailable.push(river_id.to_owned());
                 (json!({}), fallback_geojson(&fallback_geometry))
             });
-            rivers.push(json!({"connection":connection,"model":river,"geojson":geo,"fallback":fallback_geometry}));
-        }
-        read_seconds += read_started.elapsed().as_secs_f64();
-        let ports_started = std::time::Instant::now();
+            let mut input = json!({});
+            input["connection"] = connection;
+            input["model"] = river;
+            input["geojson"] = geo;
+            input["fallback"] = fallback_geometry;
+            input_time += read_started.elapsed();
+            Ok(input)
+        });
         let model_value = value(&model)?;
         let names = crate::manifest::osm_search_names(&model_value);
         let search_names = (!names.is_empty()).then(|| json!(names));
@@ -417,7 +459,8 @@ fn build(r: Request) -> Result<Value, String> {
             rivers,
             &ctx,
         )?;
-        ports_seconds += ports_started.elapsed().as_secs_f64();
+        read_seconds += input_time.as_secs_f64();
+        ports_seconds += (ports_started.elapsed() - input_time).as_secs_f64();
         let write_started = std::time::Instant::now();
         let data = &result["data"];
         let mut diagram = object(&[("kind", json!("radial"))])?;
@@ -493,18 +536,22 @@ fn build(r: Request) -> Result<Value, String> {
                 .ok_or("missing manifest rivers")?,
             entry,
         )?;
-        push(
-            catalogue
-                .get_mut("features")
-                .ok_or("missing catalogue features")?,
-            feature.clone(),
-        )?;
-        diagrams.push(json!({"river_id":id,"data":data,"primary":result["primary"],"reason":result["reason"],"unavailable":unavailable}));
+        // The native build has already spooled every feature for its index
+        // and consumes only the manifest, count and file acknowledgements.
+        if native.is_none() {
+            push(
+                catalogue
+                    .get_mut("features")
+                    .ok_or("missing catalogue features")?,
+                feature.clone(),
+            )?;
+            diagrams.push(json!({"river_id":id,"data":data,"primary":result["primary"],"reason":result["reason"],"unavailable":unavailable}));
+        }
         write_seconds += write_started.elapsed().as_secs_f64();
     }
     let write_started = std::time::Instant::now();
     out.json("manifest.json", &manifest)?;
-    if !records.is_empty() {
+    if native.is_none() && count > 0 {
         let bounds = field(&catalogue, "features")?
             .array()?
             .iter()
@@ -545,12 +592,13 @@ fn build(r: Request) -> Result<Value, String> {
             json!({
             "parse_validate_seconds":parse_seconds,"river_inputs_seconds":read_seconds,
             "ports_seconds":ports_seconds,"output_seconds":write_seconds,
-            "waterbodies":records.len(),"connections":connections})
+            "waterbodies":count,"connections":connections})
         );
     }
-    Ok(
-        json!({"schema_version":111,"count":records.len(),"files":files,"diagrams":diagrams,"remove":remove}),
-    )
+    let mut result = json!({"schema_version":111,"count":count,"remove":remove});
+    result["files"] = Value::Array(files);
+    result["diagrams"] = Value::Array(diagrams);
+    Ok(result)
 }
 #[cfg(test)]
 mod tests {

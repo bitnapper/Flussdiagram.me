@@ -71,45 +71,86 @@ fn tagged_values(
         || location == Some("underground")
 }
 
+enum Edges<'a> {
+    Owned(HashMap<(i64, i64), Edge>),
+    Native(Vec<&'a crate::graph::Edge>),
+}
+
+fn key([a, b]: [i64; 2]) -> (i64, i64) {
+    (a.min(b), a.max(b))
+}
+
+impl<'a> Edges<'a> {
+    // Preserve graph traversal order and share the original way ID lists.
+    fn native(edges: &'a [crate::graph::Edge]) -> Result<Self, String> {
+        let mut index: Vec<_> = edges.iter().collect();
+        index.sort_unstable_by_key(|e| key(e.nodes));
+        if index
+            .iter()
+            .any(|e| !e.length_m.is_finite() || e.length_m < 0.)
+            || index
+                .windows(2)
+                .any(|pair| key(pair[0].nodes) == key(pair[1].nodes))
+        {
+            return Err("invalid underground edge".into());
+        }
+        Ok(Self::Native(index))
+    }
+
+    fn get(&self, nodes: [i64; 2]) -> Option<(f64, &[i64])> {
+        let k = key(nodes);
+        match self {
+            Self::Owned(edges) => {
+                let edge = edges.get(&k)?;
+                Some((edge.length_m, &edge.way_ids))
+            }
+            Self::Native(index) => {
+                let i = index.binary_search_by_key(&k, |e| key(e.nodes)).ok()?;
+                let edge = index[i];
+                Some((edge.length_m, &edge.way_ids))
+            }
+        }
+    }
+}
+
 /// One immutable, job-local topology shared by all main/side run queries.
-pub(crate) struct Prepared {
+pub(crate) struct Prepared<'a> {
     ways: HashMap<i64, bool>,
-    edges: HashMap<(i64, i64), Edge>,
+    edges: Edges<'a>,
     whitespace: String,
 }
-impl Prepared {
+impl<'a> Prepared<'a> {
     fn new(
         ways: impl IntoIterator<Item = (i64, bool)>,
         edges: impl IntoIterator<Item = Edge>,
         whitespace: String,
     ) -> Result<Self, String> {
-        let mut prepared = Self {
-            ways: HashMap::new(),
-            edges: HashMap::new(),
-            whitespace,
-        };
+        let mut flags = HashMap::new();
         for (id, flag) in ways {
-            if prepared.ways.insert(id, flag).is_some() {
+            if flags.insert(id, flag).is_some() {
                 return Err("duplicate Way".into());
             }
         }
+        let mut owned = HashMap::new();
         for edge in edges {
             if !edge.length_m.is_finite()
                 || edge.length_m < 0.
-                || prepared
-                    .edges
-                    .insert((edge.a.min(edge.b), edge.a.max(edge.b)), edge)
-                    .is_some()
+                || owned.insert(key([edge.a, edge.b]), edge).is_some()
             {
                 return Err("invalid underground edge".into());
             }
         }
-        Ok(prepared)
+        Ok(Self {
+            ways: flags,
+            edges: Edges::Owned(owned),
+            whitespace,
+        })
     }
     pub(crate) fn native(
         data: &crate::pbf::Imported,
         graph: &Value,
         whitespace: &str,
+        native: Option<&'a crate::graph::GraphResponse>,
     ) -> Result<Self, String> {
         let order = data.order.as_ref().ok_or("missing native dataset order")?;
         let ways = order.ways.iter().map(|id| {
@@ -117,13 +158,18 @@ impl Prepared {
             (
                 *id,
                 tagged_values(
-                    tags.get("tunnel").map(String::as_str),
-                    tags.get("covered").map(String::as_str),
-                    tags.get("location").map(String::as_str),
+                    tags.get("tunnel").map(|v| v.as_str()),
+                    tags.get("covered").map(|v| v.as_str()),
+                    tags.get("location").map(|v| v.as_str()),
                     whitespace,
                 ),
             )
         });
+        if let Some(g) = native {
+            let mut prepared = Self::new(ways, [], whitespace.into())?;
+            prepared.edges = Edges::native(&g.edges)?;
+            return Ok(prepared);
+        }
         let integer = |v: &Value| v.as_i64().ok_or("invalid underground edge ID");
         let mut edges = Vec::new();
         for edge in graph["edges"]
@@ -219,11 +265,9 @@ fn build_with(r: Request, prepared: Option<&Prepared>) -> Result<Value, String> 
     for pair in r.path.windows(2) {
         let a = pair[0];
         let b = pair[1];
-        let e = edges
-            .get(&(a.min(b), a.max(b)))
-            .ok_or("missing path edge")?;
+        let (length_m, way_ids) = edges.get([a, b]).ok_or("missing path edge")?;
         let mut underground = false;
-        for id in &e.way_ids {
+        for id in way_ids {
             if selected.contains(id) && *ways.get(id).ok_or("missing underground Way")? {
                 underground = true;
                 break;
@@ -253,7 +297,7 @@ fn build_with(r: Request, prepared: Option<&Prepared>) -> Result<Value, String> 
                     }
                 }
             }
-            walked += e.length_m;
+            walked += length_m;
             if !walked.is_finite() {
                 return Err("nonfinite walked distance".into());
             }
@@ -307,7 +351,28 @@ mod tests {
             "path_length_km":0.3,"connections":[{"node_id":1,"role":"outlet","km":10.},
                 {"node_id":4,"role":"inlet","km":7.}],"minimum_km":0.05,"whitespace":" "})
     }
-    fn context(flag: bool) -> Prepared {
+    #[test]
+    fn native_index_borrows_way_ids_and_checks_undirected_edges() {
+        let edge = |nodes| crate::graph::Edge {
+            nodes,
+            length_m: 2.,
+            way_ids: vec![7, 8],
+            is_main: false,
+        };
+        let source = [edge([9, 4]), edge([1, 2])];
+        let index = Edges::native(&source).unwrap();
+        let (length, ways) = index.get([4, 9]).unwrap();
+        assert_eq!(length, 2.);
+        assert!(std::ptr::eq(ways, source[0].way_ids.as_slice()));
+        assert!(index.get([3, 5]).is_none());
+        assert!(Edges::native(&[edge([1, 2]), edge([2, 1])]).is_err());
+        assert!(Edges::native(&[crate::graph::Edge {
+            length_m: f64::NAN,
+            ..edge([1, 2])
+        }])
+        .is_err());
+    }
+    fn context(flag: bool) -> Prepared<'static> {
         Prepared::new(
             [(10, flag), (20, false)],
             [(1, 2, 10), (2, 3, 20), (3, 4, 10)].map(|(a, b, way)| Edge {

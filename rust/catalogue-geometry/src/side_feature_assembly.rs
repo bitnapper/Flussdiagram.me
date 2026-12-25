@@ -376,7 +376,7 @@ fn prepare(r: Prepare) -> Result<Value, String> {
             if main_ways.contains(&w.id)
                 || side_ways.contains(&w.id)
                 || assigned_ways.contains(&w.id)
-                || !crate::shared_data::flowing_kind(tag(&w.tags, "waterway"),false)
+                || !crate::shared_data::flowing_kind(tag(&w.tags, "waterway"), false)
                 || w.nodes.iter().any(|n| main_nodes.contains(n))
             {
                 continue;
@@ -634,8 +634,6 @@ fn finish(r: Finish) -> Result<Value, String> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RetainedOptions {
-    memberships: HashMap<i64, Vec<i64>>,
-    edges: Vec<Edge>,
     main_nodes: Vec<i64>,
     main_way_ids: Vec<i64>,
     parents: Vec<Parent>,
@@ -646,14 +644,79 @@ struct RetainedOptions {
     feature_specs: Vec<path_events::Spec>,
     sum_mode: main_path::SumMode,
 }
-pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Value, String> {
+pub(crate) fn retained(
+    data: &crate::pbf::Imported,
+    graph_edges: &Value,
+    native: Option<&crate::graph::GraphResponse>,
+    mut memberships: std::collections::BTreeMap<i64, Vec<i64>>,
+    options: Value,
+) -> Result<Value, String> {
     let options: RetainedOptions = serde_json::from_value(options).map_err(|e| e.to_string())?;
     let order = data.order.as_ref().ok_or("missing native dataset order")?;
+    // Only interior side nodes are queried for point features or junctions.
+    // A tributary must end at one of these nodes. Preserve source way order.
+    let interior: HashSet<i64> = options
+        .parents
+        .iter()
+        .zip(&options.side_node_orders)
+        .filter(|(p, _)| p.kind == "side_stream" && p.path.len() >= 3)
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    let mut selected = HashMap::new();
+    let mut ways = Vec::new();
+    for &id in &order.ways {
+        let w = &data.ways[&id];
+        if !w.nodes.last().is_some_and(|n| interior.contains(n))
+            || !crate::shared_data::flowing_kind(crate::raw::tag(&w.tags, "waterway"), false)
+        {
+            continue;
+        }
+        if let Some(ids) = memberships.remove(&id) {
+            selected.insert(id, ids);
+        }
+        ways.push(Way {
+            id,
+            nodes: w.nodes.to_vec(),
+            tags: w.tags.strings().collect(),
+        });
+    }
+    drop(memberships);
+    let relation_ids: HashSet<i64> = selected.values().flatten().copied().collect();
+    let edges = if let Some(g) = native {
+        // Distance queries only walk the parent paths and their alternatives.
+        let steps: HashSet<_> = options
+            .parents
+            .iter()
+            .flat_map(|p| std::iter::once(&p.path).chain(p.side_paths.iter().map(|r| &r.node_ids)))
+            .flat_map(|path| path.windows(2).map(|p| key(p[0], p[1])))
+            .collect();
+        g.edges
+            .iter()
+            .filter(|e| steps.contains(&key(e.nodes[0], e.nodes[1])))
+            .map(|e| Edge {
+                a: e.nodes[0],
+                b: e.nodes[1],
+                length_m: e.length_m,
+            })
+            .collect()
+    } else {
+        crate::model_branches::array(graph_edges)?
+            .iter()
+            .map(|edge| {
+                use crate::model_branches::{id, number};
+                Ok(Edge {
+                    a: id(&edge["nodes"][0])?,
+                    b: id(&edge["nodes"][1])?,
+                    length_m: number(&edge["length_m"])?,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?
+    };
     prepare(Prepare {
         schema_version: 41,
         mode: "prepare".into(),
-        memberships: options.memberships,
-        edges: options.edges,
+        memberships: selected,
+        edges,
         main_nodes: options.main_nodes,
         main_way_ids: options.main_way_ids,
         parents: options.parents,
@@ -663,43 +726,34 @@ pub(crate) fn retained(data: &crate::pbf::Imported, options: Value) -> Result<Va
         assigned_events: options.assigned_events,
         feature_specs: options.feature_specs,
         sum_mode: options.sum_mode,
-        nodes: order
-            .nodes
-            .iter()
-            .map(|id| {
-                let n = &data.nodes[id];
-                Node {
-                    id: *id,
+        // prepare indexes these records by ID. Feature iteration follows
+        // side_node_orders, independently of the dataset insertion order.
+        nodes: interior
+            .into_iter()
+            .filter_map(|id| {
+                let n = data.nodes.get(&id)?;
+                Some(Node {
+                    id,
                     lon: n.lon,
                     lat: n.lat,
                     tags: data
                         .node_tags
-                        .get(id)
-                        .map(|tags| tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                        .get(&id)
+                        .map(|tags| tags.strings().collect())
                         .unwrap_or_default(),
-                }
+                })
             })
             .collect(),
-        ways: order
-            .ways
-            .iter()
-            .map(|id| {
-                let w = &data.ways[id];
-                Way {
-                    id: *id,
-                    nodes: w.nodes.clone(),
-                    tags: w.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-                }
-            })
-            .collect(),
+        ways,
         relations: order
             .relations
             .iter()
+            .filter(|id| relation_ids.contains(*id))
             .map(|id| {
                 let r = &data.relations[id];
                 crate::way_metadata::Relation {
                     id: *id,
-                    tags: r.tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+                    tags: r.tags.strings().collect(),
                 }
             })
             .collect(),

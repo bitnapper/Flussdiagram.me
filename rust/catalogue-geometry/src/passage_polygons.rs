@@ -440,7 +440,7 @@ impl RetainedRoute {
                     w.id,
                     Way {
                         id: w.id,
-                        nodes: w.nodes.clone(),
+                        nodes: w.nodes.to_vec(),
                     },
                 );
             }

@@ -33,14 +33,18 @@ for argument in "$@"; do
     progress_flags=(--verbose)
   fi
 done
-FLUSSDIAGRAMME_PROGRESS_RELAY=1 "$@" 2>&1 | python3 "$progress_script" "$log_file" "${progress_flags[@]}"
+FLUSSDIAGRAMME_PROGRESS_RELAY=1 "$@" 2>&1 | python3 "$progress_script" "$log_file" ${progress_flags[@]+"${progress_flags[@]}"}
 status=${PIPESTATUS[0]}
 elapsed=$((SECONDS - started))
 report_summary=
 render_errors=0
 
 if (( status == 0 )) && [[ -n "$report" ]]; then
-  if [[ ! -f "$report" || ! "$report" -nt "$start_marker" ]]; then
+  # macOS Bash 3.2 compares only whole seconds with -nt.
+  if [[ ! -f "$report" ]] || ! python3 -c '
+import os, sys
+raise SystemExit(os.stat(sys.argv[1]).st_mtime_ns <= os.stat(sys.argv[2]).st_mtime_ns)
+' "$report" "$start_marker"; then
     status=1
     printf 'Fehler: Build-Report wurde nicht neu geschrieben: %s\n' "$report" | tee -a "$log_file" >&2
   else

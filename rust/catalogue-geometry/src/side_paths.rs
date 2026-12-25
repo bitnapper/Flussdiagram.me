@@ -13,6 +13,50 @@ pub(crate) struct Edge {
     pub(crate) length_m: f64,
     pub(crate) way_ids: Vec<i64>,
 }
+// Read the original edge provenance in place for both input formats.
+#[derive(Clone, Copy)]
+pub(super) enum OriginalEdges<'a> {
+    Native(&'a [crate::graph::Edge]),
+    Supplied(&'a [Edge]),
+}
+
+pub(super) struct EdgeView<'a> {
+    pub a: i64,
+    pub b: i64,
+    pub length_m: f64,
+    pub way_ids: &'a [i64],
+}
+
+impl<'a> OriginalEdges<'a> {
+    pub(super) fn len(self) -> usize {
+        match self {
+            Self::Native(edges) => edges.len(),
+            Self::Supplied(edges) => edges.len(),
+        }
+    }
+
+    pub(super) fn iter(self) -> impl Iterator<Item = EdgeView<'a>> {
+        let (native, supplied): (&[_], &[_]) = match self {
+            Self::Native(edges) => (edges, &[]),
+            Self::Supplied(edges) => (&[], edges),
+        };
+        native
+            .iter()
+            .map(|e| EdgeView {
+                a: e.nodes[0],
+                b: e.nodes[1],
+                length_m: e.length_m,
+                way_ids: &e.way_ids,
+            })
+            .chain(supplied.iter().map(|e| EdgeView {
+                a: e.a,
+                b: e.b,
+                length_m: e.length_m,
+                way_ids: &e.way_ids,
+            }))
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Adjacency {
@@ -41,20 +85,76 @@ struct Request {
     adjacency: Vec<Adjacency>,
     main_nodes: Vec<i64>,
 }
+// A directed river segment normally has one predecessor and one successor.
+// Allocate a growable list only at a junction, preserving insertion order.
+#[derive(Default)]
+enum Neighbors {
+    #[default]
+    Empty,
+    One(i64),
+    // Box the Vec header so even a high-degree junction costs just one
+    // pointer in the table shared by all nodes.
+    Many(Box<Vec<i64>>),
+}
+
+impl Neighbors {
+    fn slice(&self) -> &[i64] {
+        match self {
+            Self::Empty => &[],
+            Self::One(n) => std::slice::from_ref(n),
+            Self::Many(ids) => ids,
+        }
+    }
+
+    fn push(&mut self, n: i64) {
+        match self {
+            Self::Empty => *self = Self::One(n),
+            Self::One(first) => *self = Self::Many(Box::new(vec![*first, n])),
+            Self::Many(ids) => ids.push(n),
+        }
+    }
+
+    fn remove(&mut self, n: i64) {
+        match self {
+            Self::One(id) if *id == n => *self = Self::Empty,
+            Self::Many(ids) => {
+                ids.retain(|id| *id != n);
+                if ids.len() == 1 {
+                    *self = Self::One(ids[0]);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(Default)]
+struct Links {
+    succ: Neighbors,
+    pred: Neighbors,
+}
+
 #[derive(Default)]
 pub(crate) struct Graph {
     pub(crate) sum_mode: SumMode,
     pub(crate) order: Vec<i64>,
     pub(crate) edges: Vec<Edge>,
     pub(crate) lookup: HashMap<(i64, i64), usize>,
-    pub(crate) succ: HashMap<i64, Vec<i64>>,
-    pub(crate) pred: HashMap<i64, Vec<i64>>,
+    links: HashMap<i64, Links>,
 }
 impl Graph {
+    pub(crate) fn contains(&self, n: &i64) -> bool {
+        self.links.contains_key(n)
+    }
+    pub(crate) fn successors(&self, n: &i64) -> &[i64] {
+        self.links[n].succ.slice()
+    }
+    pub(crate) fn predecessors(&self, n: &i64) -> &[i64] {
+        self.links[n].pred.slice()
+    }
     pub(crate) fn node(&mut self, n: i64) {
-        if let std::collections::hash_map::Entry::Vacant(e) = self.succ.entry(n) {
-            e.insert(vec![]);
-            self.pred.insert(n, vec![]);
+        if let std::collections::hash_map::Entry::Vacant(e) = self.links.entry(n) {
+            e.insert(Links::default());
             self.order.push(n);
         }
     }
@@ -68,8 +168,8 @@ impl Graph {
             old.way_ids.sort_unstable();
             old.way_ids.dedup();
         } else {
-            self.succ.get_mut(&e.a).unwrap().push(e.b);
-            self.pred.get_mut(&e.b).unwrap().push(e.a);
+            self.links.get_mut(&e.a).unwrap().succ.push(e.b);
+            self.links.get_mut(&e.b).unwrap().pred.push(e.a);
             self.lookup.insert((e.a, e.b), self.edges.len());
             self.edges.push(e);
         }
@@ -80,18 +180,16 @@ impl Graph {
             if let Some(moved) = self.edges.get(index) {
                 self.lookup.insert((moved.a, moved.b), index);
             }
-            self.succ.get_mut(&a).unwrap().retain(|n| *n != b);
-            self.pred.get_mut(&b).unwrap().retain(|n| *n != a);
+            self.links.get_mut(&a).unwrap().succ.remove(b);
+            self.links.get_mut(&b).unwrap().pred.remove(a);
         }
     }
-    pub(crate) fn ordered_edges(&self) -> Vec<Edge> {
+    pub(crate) fn ordered_edges(&self, keep: impl Fn(i64, i64) -> bool) -> Vec<Edge> {
         self.order
             .iter()
-            .flat_map(|a| {
-                self.succ[a]
-                    .iter()
-                    .map(|b| self.edges[self.lookup[&(*a, *b)]].clone())
-            })
+            .flat_map(|&a| self.successors(&a).iter().map(move |&b| (a, b)))
+            .filter(|&(a, b)| keep(a, b))
+            .map(|pair| self.edges[self.lookup[&pair]].clone())
             .collect()
     }
     pub(crate) fn length(&self, a: i64, b: i64) -> f64 {
@@ -107,12 +205,12 @@ impl Graph {
 fn unique(v: &[i64]) -> bool {
     v.iter().copied().collect::<HashSet<_>>().len() == v.len()
 }
-pub(super) fn validate_edges(edges: &[Edge]) -> Result<(), String> {
-    for e in edges {
+pub(super) fn validate_edges(edges: OriginalEdges<'_>) -> Result<(), String> {
+    for e in edges.iter() {
         if !e.length_m.is_finite()
             || e.length_m < 0.0
             || e.way_ids.is_empty()
-            || !unique(&e.way_ids)
+            || (e.way_ids.len() > 1 && !unique(e.way_ids))
         {
             return Err("invalid side edge".into());
         }
@@ -135,22 +233,39 @@ fn build_graph(r: Request) -> Result<Value, String> {
             way.waterway.as_deref().unwrap_or(""),
         )
     });
-    let graph = graph_from_ways(ways, &r.edges, &excluded)?;
+    let graph = graph_from_ways(ways, OriginalEdges::Supplied(&r.edges), &excluded)?;
     Ok(json!({"schema_version":1,"node_order":graph.order,"edge_order":graph.edges}))
 }
 pub(super) fn graph_from_ways<'a>(
     ways: impl IntoIterator<Item = (i64, &'a [i64], &'a str)>,
-    edges: &[Edge],
+    edges: OriginalEdges<'_>,
     excluded: &HashSet<i64>,
 ) -> Result<Graph, String> {
+    let mut graph = Graph::default();
+    visit_segments(ways, edges, excluded, |a, b, length_m, id| {
+        graph.add(Edge {
+            a,
+            b,
+            length_m,
+            way_ids: vec![id],
+        });
+    })?;
+    Ok(graph)
+}
+
+fn visit_segments<'a>(
+    ways: impl IntoIterator<Item = (i64, &'a [i64], &'a str)>,
+    edges: OriginalEdges<'_>,
+    excluded: &HashSet<i64>,
+    mut visit: impl FnMut(i64, i64, f64, i64),
+) -> Result<(), String> {
     let mut lengths = HashMap::new();
-    for e in edges {
+    for e in edges.iter() {
         let key = (e.a.min(e.b), e.a.max(e.b));
         if lengths.insert(key, e.length_m).is_some() {
             return Err("duplicate undirected edge".into());
         }
     }
-    let mut graph = Graph::default();
     let mut ids = HashSet::new();
     for (id, nodes, waterway) in ways {
         if !ids.insert(id) {
@@ -161,17 +276,119 @@ pub(super) fn graph_from_ways<'a>(
         }
         for p in nodes.windows(2) {
             if let Some(&length) = lengths.get(&(p[0].min(p[1]), p[0].max(p[1]))) {
-                graph.add(Edge {
-                    a: p[0],
-                    b: p[1],
-                    length_m: length,
-                    way_ids: vec![id],
-                });
+                visit(p[0], p[1], length, id);
             }
         }
     }
-    Ok(graph)
+    Ok(())
 }
+
+// Keep the full weak component between main-stem contacts. Dropping
+// individual dead ends could change the order of bidirectional search ties.
+#[derive(Default)]
+pub(super) struct Segments(Vec<(i64, i64, f64, i64)>);
+
+impl Segments {
+    pub(super) fn collect<'a>(
+        ways: impl IntoIterator<Item = (i64, &'a [i64], &'a str)>,
+        edges: OriginalEdges<'_>,
+        excluded: &HashSet<i64>,
+    ) -> Result<Self, String> {
+        let mut segments = Self::default();
+        visit_segments(ways, edges, excluded, |a, b, length, id| {
+            segments.0.push((a, b, length, id));
+        })?;
+        Ok(segments)
+    }
+
+    pub(super) fn available(&self) -> HashSet<i64> {
+        // Do not reserve a slot for each segment of a multi-node way.
+        let mut ids = HashSet::new();
+        for segment in &self.0 {
+            ids.insert(segment.3);
+        }
+        ids
+    }
+
+    pub(super) fn graph(self, main: Option<&[i64]>, edits: &[Edge]) -> Graph {
+        let keep = main.map(|path| self.returning_nodes(path, edits));
+        let mut graph = Graph::default();
+        for (a, b, length_m, id) in self.0 {
+            if let Some(nodes) = &keep {
+                let (left, right) = (nodes.contains(&a), nodes.contains(&b));
+                // Even a skipped edge may establish a main node's first position.
+                if !left || !right {
+                    if left {
+                        graph.node(a);
+                    }
+                    if right {
+                        graph.node(b);
+                    }
+                    continue;
+                }
+            }
+            graph.add(Edge {
+                a,
+                b,
+                length_m,
+                way_ids: vec![id],
+            });
+        }
+        graph
+    }
+
+    fn returning_nodes(&self, path: &[i64], edits: &[Edge]) -> HashSet<i64> {
+        let mut keep: HashSet<_> = path.iter().copied().collect();
+        // Include both the original and the proposed canal directions. This
+        // can retain an extra component but cannot discard a possible return.
+        let pairs = self
+            .0
+            .iter()
+            .map(|s| (s.0, s.1))
+            .chain(edits.iter().map(|e| (e.a, e.b)));
+        let mut index = HashMap::new();
+        let mut parents = Vec::new();
+        fn root(parents: &mut [usize], mut i: usize) -> usize {
+            while parents[i] != i {
+                parents[i] = parents[parents[i]];
+                i = parents[i];
+            }
+            i
+        }
+        for (a, b) in pairs.clone() {
+            let mut add = |n| {
+                if keep.contains(&n) {
+                    return None;
+                }
+                Some(*index.entry(n).or_insert_with(|| {
+                    let i = parents.len();
+                    parents.push(i);
+                    i
+                }))
+            };
+            if let (Some(i), Some(j)) = (add(a), add(b)) {
+                let (x, y) = (root(&mut parents, i), root(&mut parents, j));
+                parents[y] = x;
+            }
+        }
+        let mut contacts = vec![0u8; parents.len()];
+        for (a, b) in pairs {
+            let (n, flag) = match (keep.contains(&a), keep.contains(&b)) {
+                (true, false) => (b, 1),
+                (false, true) => (a, 2),
+                _ => continue,
+            };
+            contacts[root(&mut parents, index[&n])] |= flag;
+        }
+        for (n, i) in index {
+            if contacts[root(&mut parents, i)] == 3 {
+                keep.insert(n);
+            }
+        }
+        keep
+    }
+}
+
 #[derive(Clone)]
 struct Queue {
     distance: f64,
@@ -259,9 +476,9 @@ pub(crate) fn shortest(
             return Ok(Some(first));
         }
         let adj = if direction == 0 {
-            &g.succ[&v]
+            g.successors(&v)
         } else {
-            &g.pred[&v]
+            g.predecessors(&v)
         };
         for &w in adj.iter().filter(|n| allowed.contains(n)) {
             let cost = if direction == 0 {
@@ -304,7 +521,7 @@ fn reachable(g: &Graph, starts: impl IntoIterator<Item = i64>, allowed: &HashSet
         }
     }
     while let Some(n) = queue.pop_front() {
-        let adj = if reverse { &g.pred[&n] } else { &g.succ[&n] };
+        let adj = if reverse { g.predecessors(&n) } else { g.successors(&n) };
         for &next in adj {
             if allowed.contains(&next) && found.insert(next) {
                 queue.push_back(next);
@@ -316,7 +533,7 @@ fn reachable(g: &Graph, starts: impl IntoIterator<Item = i64>, allowed: &HashSet
 fn acyclic(g: &Graph, inner: &HashSet<i64>) -> bool {
     let mut degree: HashMap<_, _> = inner
         .iter()
-        .map(|n| (*n, g.pred[n].iter().filter(|p| inner.contains(p)).count()))
+        .map(|n| (*n, g.predecessors(n).iter().filter(|p| inner.contains(p)).count()))
         .collect();
     let mut ready: VecDeque<_> = g
         .order
@@ -327,7 +544,7 @@ fn acyclic(g: &Graph, inner: &HashSet<i64>) -> bool {
     let mut count = 0;
     while let Some(n) = ready.pop_front() {
         count += 1;
-        for b in g.succ[&n].iter().filter(|n| inner.contains(n)) {
+        for b in g.successors(&n).iter().filter(|n| inner.contains(n)) {
             let d = degree.get_mut(b).unwrap();
             *d -= 1;
             if *d == 0 {
@@ -380,12 +597,12 @@ fn alternatives(
     }
     while let Some(index) = stack.last_mut() {
         let node = *path.last().unwrap();
-        if *index >= g.succ[&node].len() {
+        if *index >= g.successors(&node).len() {
             stack.pop();
             path.pop();
             continue;
         }
-        let next = g.succ[&node][*index];
+        let next = g.successors(&node)[*index];
         *index += 1;
         if !inner.contains(&next) {
             continue;
@@ -422,8 +639,8 @@ fn paths(r: Request) -> Result<Value, String> {
         g.node(*n);
     }
     for e in r.edges {
-        if !g.succ.contains_key(&e.a)
-            || !g.succ.contains_key(&e.b)
+        if !g.contains(&e.a)
+            || !g.contains(&e.b)
             || g.lookup.contains_key(&(e.a, e.b))
         {
             return Err("unknown or duplicate directed edge".into());
@@ -435,16 +652,22 @@ fn paths(r: Request) -> Result<Value, String> {
         if !audit.insert(a.node)
             || !unique(&a.successors)
             || !unique(&a.predecessors)
-            || !g.succ.contains_key(&a.node)
+            || !g.contains(&a.node)
             || a.successors.iter().copied().collect::<HashSet<_>>()
-                != g.succ[&a.node].iter().copied().collect()
+                != g.successors(&a.node).iter().copied().collect()
             || a.predecessors.iter().copied().collect::<HashSet<_>>()
-                != g.pred[&a.node].iter().copied().collect()
+                != g.predecessors(&a.node).iter().copied().collect()
         {
             return Err("invalid adjacency order".into());
         }
-        g.succ.insert(a.node, a.successors);
-        g.pred.insert(a.node, a.predecessors);
+        let links = g.links.get_mut(&a.node).unwrap();
+        *links = Links::default();
+        for n in a.successors {
+            links.succ.push(n);
+        }
+        for n in a.predecessors {
+            links.pred.push(n);
+        }
     }
     if audit.len() != g.order.len() {
         return Err("missing adjacency".into());
@@ -452,7 +675,7 @@ fn paths(r: Request) -> Result<Value, String> {
     find_paths(&g, r.main_nodes.into_iter().collect(), &HashSet::new())
 }
 pub(crate) fn retained_paths(graph: &Graph, main_nodes: &[i64], receiver_nodes: &HashSet<i64>) -> Result<Value, String> {
-    validate_edges(&graph.edges)?;
+    validate_edges(OriginalEdges::Supplied(&graph.edges))?;
     find_paths(graph, main_nodes.iter().copied().collect(), receiver_nodes)
 }
 fn find_paths(g: &Graph, main: HashSet<i64>, receiver_nodes: &HashSet<i64>) -> Result<Value, String> {
@@ -466,7 +689,7 @@ fn find_paths(g: &Graph, main: HashSet<i64>, receiver_nodes: &HashSet<i64>) -> R
     let mut inlets = vec![];
     let mut candidates = vec![];
     for &a in &g.order {
-        for &b in &g.succ[&a] {
+        for &b in g.successors(&a) {
             match (main.contains(&a), main.contains(&b)) {
                 (true, true) => candidates.push(candidate(g, vec![a, b])),
                 (true, false) if interior.contains(&b) => outlets.push((a, b)),
@@ -544,9 +767,9 @@ fn find_paths(g: &Graph, main: HashSet<i64>, receiver_nodes: &HashSet<i64>) -> R
         let starts_set: HashSet<_> = starts.iter().copied().collect();
         let ends_set: HashSet<_> = ends.iter().copied().collect();
         let branch_nodes = inner.iter().copied().filter(|n| {
-            g.pred[n].iter().filter(|p| inner.contains(p)).take(2).count()
+            g.predecessors(n).iter().filter(|p| inner.contains(p)).take(2).count()
                 + usize::from(starts_set.contains(n)) > 1
-                || g.succ[n].iter().filter(|p| inner.contains(p)).take(2).count()
+                || g.successors(n).iter().filter(|p| inner.contains(p)).take(2).count()
                     + usize::from(ends_set.contains(n)) > 1
         }).count();
         if branch_nodes > 80 {
@@ -592,7 +815,7 @@ fn build(r: Request) -> Result<Value, String> {
     if r.schema_version != 25 {
         return Err("invalid side paths schema".into());
     }
-    validate_edges(&r.edges)?;
+    validate_edges(OriginalEdges::Supplied(&r.edges))?;
     match r.mode.as_str() {
         "graph" => build_graph(r),
         "paths" => paths(r),
@@ -613,6 +836,75 @@ mod tests {
             graph.add(Edge { a, b, length_m: 1.0, way_ids: vec![a] });
         }
         graph
+    }
+
+    #[test]
+    fn component_filter_preserves_main_order_dead_ends_and_canal_edits() {
+        // The first edge establishes the order of main node 2, although
+        // its component has no return. Only the edit permits 1 -> 10 -> 3.
+        let segments = Segments(vec![
+            (2, 20, 1., 1),
+            (1, 10, 1., 2),
+            (3, 10, 1., 3),
+            (10, 11, 1., 4),
+            (2, 3, 1., 5),
+            (21, 2, 1., 6),
+            (30, 31, 1., 7),
+            (1, 40, 1., 8),
+            (40, 1, 1., 9),
+        ]);
+        let path = [1, 2, 3];
+        let edits = vec![Edge {
+            a: 10,
+            b: 3,
+            length_m: 1.,
+            way_ids: vec![3],
+        }];
+        let mut full = Segments(segments.0.clone()).graph(None, &edits);
+        let mut reduced = segments.graph(Some(&path), &edits);
+        assert_eq!(reduced.order, [2, 1, 10, 3, 11, 40]);
+        crate::model_canals::apply(&mut full, edits.clone());
+        crate::model_canals::apply(&mut reduced, edits);
+        assert_eq!(reduced.successors(&10), [11, 3]);
+        assert_eq!(
+            retained_paths(&full, &path, &HashSet::new()).unwrap(),
+            retained_paths(&reduced, &path, &HashSet::new()).unwrap()
+        );
+    }
+
+    #[test]
+    fn filtered_paths_match_all_small_directed_graphs() {
+        let pairs = [
+            (1, 3),
+            (3, 1),
+            (2, 4),
+            (4, 2),
+            (3, 4),
+            (4, 3),
+            (1, 2),
+            (4, 1),
+            (3, 2),
+            (5, 3),
+        ];
+        for mask in 0..(1 << pairs.len()) {
+            let segments = Segments(
+                pairs
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask & (1 << i) != 0)
+                    .map(|(i, &(a, b))| (a, b, 1., i as i64))
+                    .collect(),
+            );
+            let full = Segments(segments.0.clone()).graph(None, &[]);
+            let reduced = segments.graph(Some(&[1, 2]), &[]);
+            for receivers in [HashSet::new(), HashSet::from([4])] {
+                assert_eq!(
+                    retained_paths(&full, &[1, 2], &receivers).unwrap(),
+                    retained_paths(&reduced, &[1, 2], &receivers).unwrap(),
+                    "mask {mask}, receivers {receivers:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -679,6 +971,30 @@ mod tests {
         assert!(!acyclic(&g, &all));
     }
     #[test]
+    fn only_junctions_allocate_neighbor_lists() {
+        let mut g = graph([(1, 2), (2, 3), (2, 3)]);
+        assert!(matches!(g.links[&2].pred, Neighbors::One(1)));
+        assert!(matches!(g.links[&2].succ, Neighbors::One(3)));
+        for b in [5, 4, 6] {
+            g.add(Edge {
+                a: 2,
+                b,
+                length_m: 1.,
+                way_ids: vec![b],
+            });
+        }
+        assert_eq!(g.successors(&2), &[3, 5, 4, 6]);
+        for b in [5, 3, 6] {
+            g.remove(2, b);
+            assert!(g.predecessors(&b).is_empty());
+        }
+        assert!(matches!(g.links[&2].succ, Neighbors::One(4)));
+        g.remove(2, 4);
+        assert!(matches!(g.links[&2].succ, Neighbors::Empty));
+        assert_eq!(g.predecessors(&2), &[1]);
+    }
+
+    #[test]
     fn removed_edges_keep_node_and_neighbor_history() {
         let mut g = Graph::default();
         for (a, b) in [(1, 2), (1, 3), (2, 4), (3, 4)] {
@@ -699,17 +1015,22 @@ mod tests {
             length_m: 3.,
             way_ids: vec![12],
         });
-        assert_eq!(g.succ[&1], vec![3, 2]);
-        assert_eq!(g.pred[&4], vec![2, 3]);
+        assert_eq!(g.successors(&1), vec![3, 2]);
+        assert_eq!(g.predecessors(&4), vec![2, 3]);
         assert_eq!(
-            g.ordered_edges()
+            g.ordered_edges(|_, _| true)
                 .iter()
                 .map(|e| (e.a, e.b))
                 .collect::<Vec<_>>(),
             vec![(1, 3), (1, 2), (2, 4), (3, 4)]
         );
+        let selected = g.ordered_edges(|a, b| a == 1 || b == 3);
+        assert_eq!(
+            selected.iter().map(|e| (e.a, e.b)).collect::<Vec<_>>(),
+            vec![(1, 3), (1, 2)]
+        );
         assert!(g
-            .ordered_edges()
+            .ordered_edges(|_, _| true)
             .iter()
             .all(|e| e.way_ids == vec![e.a * 10 + e.b]));
     }

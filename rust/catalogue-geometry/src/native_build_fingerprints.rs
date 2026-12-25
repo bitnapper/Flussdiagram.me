@@ -35,11 +35,11 @@ impl Job {
 
 pub(super) struct Source {
     data: Arc<Imported>,
-    pub(super) links: Links,
+    links: Arc<Links>,
     context: String,
 }
 impl Source {
-    pub(super) fn new(data: Arc<Imported>, links: Links, context: String) -> Self {
+    pub(super) fn new(data: Arc<Imported>, links: Arc<Links>, context: String) -> Self {
         Self {
             data,
             links,
@@ -162,7 +162,7 @@ mod tests {
         });
         let source = Arc::new(Source::new(
             data,
-            Links::take(&mut configuration).unwrap(),
+            Arc::new(Links::take(&mut configuration).unwrap()),
             "test context".into(),
         ));
         let worker = source.start_worker().unwrap();
@@ -190,7 +190,9 @@ mod tests {
             let mut serial = make_jobs();
             let mut parallel = make_jobs();
             source.calculate_group(None, &mut serial).unwrap();
-            source.calculate_group(Some(&worker), &mut parallel).unwrap();
+            source
+                .calculate_group(Some(&worker), &mut parallel)
+                .unwrap();
             let digest_and_nodes = |jobs: [Option<Job>; GROUP_SIZE]| {
                 jobs.map(|job| {
                     job.map(|job| {

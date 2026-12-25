@@ -1,14 +1,156 @@
 //! Catalogue grouping from raw OSM records; no Python groups or metadata.
 use super::*;
+pub(crate) use smartstring::alias::String as TagText;
 use std::collections::BTreeMap;
-pub(super) type Tags = BTreeMap<String, String>;
+// Retain the PBF reader’s inline storage for short keys and values.
+// Most OSM records have only a few tags. Store the sorted pairs contiguously
+// while keeping map serialization and last-write-wins merge semantics.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct Tags(flat_map::FlatMap<TagText, TagText>);
+
+impl Tags {
+    pub(crate) fn from_pbf(tags: osmpbfreader::Tags) -> Self {
+        Self(tags.into_inner())
+    }
+
+    pub(crate) fn strings(&self) -> impl Iterator<Item = (String, String)> + '_ {
+        self.iter().map(|(k, v)| (k.to_string(), v.to_string()))
+    }
+
+    pub(super) fn new() -> Self {
+        Self::default()
+    }
+}
+impl std::ops::Deref for Tags {
+    type Target = flat_map::FlatMap<TagText, TagText>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl std::ops::DerefMut for Tags {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+impl<const N: usize> From<[(String, String); N]> for Tags {
+    fn from(pairs: [(String, String); N]) -> Self {
+        pairs.into_iter().collect()
+    }
+}
+impl FromIterator<(String, String)> for Tags {
+    fn from_iter<I: IntoIterator<Item = (String, String)>>(pairs: I) -> Self {
+        let pairs = pairs.into_iter();
+        let mut tags = flat_map::FlatMap::with_capacity(pairs.size_hint().0);
+        tags.extend(pairs.map(|(k, v)| (TagText::from(k), TagText::from(v))));
+        Self(tags)
+    }
+}
+impl FromIterator<(TagText, TagText)> for Tags {
+    fn from_iter<I: IntoIterator<Item = (TagText, TagText)>>(pairs: I) -> Self {
+        Self(pairs.into_iter().collect())
+    }
+}
+impl IntoIterator for Tags {
+    type Item = (TagText, TagText);
+    type IntoIter = <flat_map::FlatMap<TagText, TagText> as IntoIterator>::IntoIter;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+impl<'a> IntoIterator for &'a Tags {
+    type Item = (&'a TagText, &'a TagText);
+    type IntoIter = <&'a flat_map::FlatMap<TagText, TagText> as IntoIterator>::IntoIter;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+#[test]
+fn pbf_tags_preserve_inline_and_long_unicode_values() {
+    let mut source = osmpbfreader::Tags::new();
+    let long = "Donaudampfschifffahrtsgesellschaft – Österreich";
+    source.insert("name".into(), long.into());
+    source.insert("ref".into(), "Ä".into());
+    let tags = Tags::from_pbf(source);
+    assert!(tags["ref"].is_inline());
+    assert_eq!(tags["name"], long);
+    let restored: Tags = serde_json::from_slice(&serde_json::to_vec(&tags).unwrap()).unwrap();
+    assert_eq!(restored, tags);
+    assert!(restored["ref"].is_inline());
+}
+#[test]
+fn compact_tags_preserve_order_and_last_value() {
+    let tags = Tags::from([
+        ("z".into(), "first".into()),
+        ("a".into(), "Ä".into()),
+        ("z".into(), "last".into()),
+    ]);
+    let decoded: Tags = serde_json::from_str(r#"{"z":"first","a":"Ä","z":"last"}"#).unwrap();
+    assert_eq!(decoded, tags);
+    assert_eq!(
+        serde_json::to_string(&tags).unwrap(),
+        r#"{"a":"Ä","z":"last"}"#
+    );
+}
+
+// A regional hash table reserves space for every bucket, including empty
+// ones. Keep just one pointer per bucket and allocate only for named ways.
+#[derive(Clone, Default, Deserialize)]
+#[serde(from = "String")]
+pub(super) struct WayName(Option<Box<String>>);
+
+impl WayName {
+    pub(super) fn as_str(&self) -> &str {
+        self.0.as_deref().map_or("", String::as_str)
+    }
+
+    pub(super) fn allocated_bytes(&self) -> usize {
+        self.0
+            .as_ref()
+            .map_or(0, |name| size_of::<String>() + name.capacity())
+    }
+}
+impl From<String> for WayName {
+    fn from(name: String) -> Self {
+        Self((!name.is_empty()).then(|| Box::new(name)))
+    }
+}
+impl From<&str> for WayName {
+    fn from(name: &str) -> Self {
+        Self::from(name.to_owned())
+    }
+}
+impl std::ops::Deref for WayName {
+    type Target = str;
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+impl Serialize for WayName {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+#[test]
+fn way_names_allocate_only_for_nonempty_strings() {
+    assert_eq!(size_of::<WayName>(), size_of::<usize>());
+    for text in ["", "öker"] {
+        let json = serde_json::to_string(text).unwrap();
+        let name: WayName = serde_json::from_str(&json).unwrap();
+        assert_eq!(name.allocated_bytes() == 0, text.is_empty());
+        assert_eq!(name.as_str(), text);
+        assert_eq!(serde_json::to_string(&name).unwrap(), json);
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawWay {
     pub(super) id: i64,
-    pub(super) nodes: Vec<i64>,
-    pub(super) tags: Tags,
-    pub(super) name_key: String,
+    pub(super) nodes: crate::way_nodes::WayNodes,
+    pub(super) tags: std::sync::Arc<Tags>,
+    pub(super) name_key: WayName,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -41,13 +183,16 @@ pub(super) struct RawRequest {
     pub(super) measure_phases: bool,
 }
 pub(super) fn tag<'a>(tags: &'a Tags, key: &str) -> &'a str {
-    tags.get(key).map(String::as_str).unwrap_or("")
+    tags.get(key).map(TagText::as_str).unwrap_or("")
 }
 pub(super) fn flowing(value: &str) -> bool {
-    crate::shared_data::flowing_kind(value,true)
+    crate::shared_data::flowing_kind(value, true)
 }
 pub(super) fn catalogue(value: &str) -> bool {
-    flowing(value) && !crate::shared_data::WATER_RULES.catalogue_excluded.contains(value)
+    flowing(value)
+        && !crate::shared_data::WATER_RULES
+            .catalogue_excluded
+            .contains(value)
 }
 pub(super) fn marine(natural: &str, water: &str) -> bool {
     natural == "coastline" || matches!(water, "sea" | "ocean")
@@ -59,16 +204,27 @@ pub(super) fn flowing_area(water: &str, waterway: &str) -> bool {
     rules.flowing_areas.contains(water) || waterway == rules.riverbank
 }
 pub(super) fn area_event_kind(water: &str) -> Option<&'static str> {
-    crate::shared_data::WATER_RULES.area_events.get(water).map(String::as_str)
+    crate::shared_data::WATER_RULES
+        .area_events
+        .get(water)
+        .map(String::as_str)
 }
 pub(super) fn waterway(r: &Relation) -> bool {
     tag(&r.tags, "waterway") != "fairway"
-        && !crate::shared_data::WATER_RULES.structure_events.iter().any(|[key,value,_]|r.tags.get(key) == Some(value))
-        && (tag(&r.tags,"type") == "waterway" || r.tags.contains_key("waterway"))
+        && !crate::shared_data::WATER_RULES
+            .structure_events
+            .iter()
+            .any(|[key, value, _]| {
+                r.tags.get(key.as_str()).map(|v| v.as_str()) == Some(value.as_str())
+            })
+        && (tag(&r.tags, "type") == "waterway" || r.tags.contains_key("waterway"))
 }
 pub(super) fn untyped(tags: &Tags) -> bool {
-    tag(tags,"waterway").is_empty()
-        && !crate::shared_data::WATER_RULES.non_waterway_keys.iter().any(|key|tags.contains_key(key))
+    tag(tags, "waterway").is_empty()
+        && !crate::shared_data::WATER_RULES
+            .non_waterway_keys
+            .iter()
+            .any(|key| tags.contains_key(key.as_str()))
 }
 pub(super) fn walk(
     root: i64,
@@ -113,7 +269,11 @@ struct RawGroup {
     ways: BTreeSet<i64>,
     missing: BTreeSet<i64>,
 }
-fn renderable(r: &Relation, ways: &HashMap<i64, RawWay>, nodes: &HashSet<i64>) -> bool {
+fn renderable(
+    r: &Relation,
+    ways: &crate::way_map::WayMap,
+    contains: &impl Fn(&i64) -> bool,
+) -> bool {
     r.members.iter().any(|m| {
         if m.kind != "way" || !matches!(m.role.as_deref().unwrap_or(""), "" | "main_stream") {
             return false;
@@ -123,9 +283,16 @@ fn renderable(r: &Relation, ways: &HashMap<i64, RawWay>, nodes: &HashSet<i64>) -
         };
         (flowing(tag(&w.tags, "waterway"))
             || (untyped(&w.tags) && flowing(tag(&r.tags, "waterway"))))
-            && w.nodes
-                .windows(2)
-                .any(|p| p[0] != p[1] && nodes.contains(&p[0]) && nodes.contains(&p[1]))
+            && {
+                let mut ids = w.nodes.read_ids();
+                let Some(mut previous) = ids.next() else {
+                    return false;
+                };
+                ids.any(|next| {
+                    let first = std::mem::replace(&mut previous, next);
+                    first != next && contains(&first) && contains(&next)
+                })
+            }
     })
 }
 fn osm_only(id: &str) -> bool {
@@ -149,7 +316,7 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
         return Err("raw catalogue requires schema_version 3".into());
     }
     let nodes: HashSet<_> = raw.nodes.iter().map(|n| n.id).collect();
-    let mut ways = HashMap::new();
+    let mut ways = crate::way_map::WayMap::default();
     for w in raw.ways {
         if ways.insert(w.id, w).is_some() {
             return Err("duplicate way ID".into());
@@ -161,7 +328,14 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
             return Err("duplicate relation ID".into());
         }
     }
-    let (groups, _) = groups(&nodes, &ways, &relations, raw.diagram_ids.as_ref());
+    let (groups, _) = groups(
+        |id| nodes.contains(id),
+        &ways,
+        &relations,
+        raw.diagram_ids.as_ref(),
+        false,
+    );
+    let groups = groups.collect();
     Ok(Request {
         schema_version: 2,
         nodes: raw.nodes,
@@ -169,7 +343,7 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
             .into_values()
             .map(|w| Way {
                 id: w.id,
-                nodes: w.nodes,
+                nodes: w.nodes.into_vec(),
             })
             .collect(),
         groups,
@@ -180,12 +354,69 @@ pub(super) fn prepare(raw: RawRequest) -> Result<Request, String> {
 }
 
 /// Group retained records without cloning tags or node sequences.
-pub(super) fn groups(
-    nodes: &HashSet<i64>,
-    ways: &HashMap<i64, RawWay>,
-    relations: &HashMap<i64, Relation>,
-    diagram_ids: Option<&HashSet<String>>,
-) -> (Vec<Group>, BTreeMap<i64, String>) {
+pub(super) fn named_components(
+    ways: &crate::way_map::WayMap,
+    mut named: Vec<(&str, i64)>,
+) -> BTreeMap<i64, BTreeSet<i64>> {
+    let mut components: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
+    // Only ways of the same normalized name can be connected. Keep the
+    // original ID order inside each name, and release its node index immediately.
+    named.sort_unstable();
+    let mut scratch = [0i64; 512];
+    for group in named.chunk_by(|a, b| a.0 == b.0) {
+        let mut parent = HashMap::new();
+        let mut node_ways = HashMap::new();
+        for &(_, id) in group {
+            parent.insert(id, id);
+            if group.len() == 1 {
+                continue;
+            }
+            ways[&id].nodes.visit_buffered(&mut scratch, |node| {
+                let first = *node_ways.entry(node).or_insert(id);
+                if first != id {
+                    let a = find(&mut parent, id);
+                    let b = find(&mut parent, first);
+                    parent.insert(a, b);
+                }
+            });
+        }
+        for &(_, id) in group {
+            let root = find(&mut parent, id);
+            components.entry(root).or_default().insert(id);
+        }
+    }
+    components
+}
+
+// Each named way belongs to one component. Keep its target once and
+// sort the flat table by way ID for lookup and deterministic serialization.
+pub(crate) type WayLinks = Vec<(i64, std::sync::Arc<str>)>;
+
+pub(super) fn groups<'a>(
+    contains: impl Fn(&i64) -> bool,
+    ways: &'a crate::way_map::WayMap,
+    relations: &'a HashMap<i64, Relation>,
+    diagram_ids: Option<&'a HashSet<String>>,
+    include_identities: bool,
+) -> (impl Iterator<Item = Group> + 'a, WayLinks) {
+    groups_with_trace(
+        contains,
+        ways,
+        relations,
+        diagram_ids,
+        include_identities,
+        |_| {},
+    )
+}
+
+pub(super) fn groups_with_trace<'a>(
+    contains: impl Fn(&i64) -> bool,
+    ways: &'a crate::way_map::WayMap,
+    relations: &'a HashMap<i64, Relation>,
+    diagram_ids: Option<&'a HashSet<String>>,
+    include_identities: bool,
+    trace: impl Fn(&'static str),
+) -> (impl Iterator<Item = Group> + 'a, WayLinks) {
     let mut groups: BTreeMap<String, RawGroup> = BTreeMap::new();
     let mut relation_ids: Vec<_> = relations.keys().copied().collect();
     relation_ids.sort_unstable();
@@ -196,7 +427,7 @@ pub(super) fn groups(
             continue;
         }
         related.extend(walk(id, relations, false).0);
-        if tag(&r.tags, "wikidata").is_empty() && !renderable(r, ways, nodes) {
+        if tag(&r.tags, "wikidata").is_empty() && !renderable(r, ways, &contains) {
             continue;
         }
         let ident = if tag(&r.tags, "wikidata").is_empty() {
@@ -210,10 +441,10 @@ pub(super) fn groups(
         g.ways.extend(members);
         g.missing.extend(missing);
     }
+    trace("regional_relations_grouped");
     let mut way_ids: Vec<_> = ways.keys().copied().collect();
     way_ids.sort_unstable();
-    let mut parent = HashMap::new();
-    let mut node_ways: HashMap<(&str, i64), i64> = HashMap::new();
+    let mut named = Vec::new();
     for &id in &way_ids {
         let w = &ways[&id];
         if !catalogue(tag(&w.tags, "waterway")) {
@@ -229,32 +460,24 @@ pub(super) fn groups(
         if related.contains(&id) || w.name_key.is_empty() || w.nodes.len() < 2 {
             continue;
         }
-        parent.insert(id, id);
-        for &node in &w.nodes {
-            if let Some(&first) = node_ways.get(&(w.name_key.as_str(), node)) {
-                let a = find(&mut parent, id);
-                let b = find(&mut parent, first);
-                parent.insert(a, b);
-            } else {
-                node_ways.insert((w.name_key.as_str(), node), id);
-            }
-        }
+        named.push((w.name_key.as_str(), id));
     }
-    let mut components: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
-    for &id in &way_ids {
-        if parent.contains_key(&id) {
-            let root = find(&mut parent, id);
-            components.entry(root).or_default().insert(id);
-        }
-    }
-    let mut way_river_ids = BTreeMap::new();
+    trace("regional_ways_classified");
+    drop(way_ids);
+    drop(related);
+    trace("regional_named_components_start");
+    let link_count = if include_identities { named.len() } else { 0 };
+    let components = named_components(ways, named);
+    trace("regional_named_components_ready");
+    let mut way_river_ids = WayLinks::with_capacity(link_count);
     for ids in components.into_values() {
-        let first = ids.first().unwrap();
-        for id in &ids {
-            way_river_ids.insert(*id, format!("W{first}"));
+        let target = format!("W{}", ids.first().unwrap());
+        if include_identities {
+            let shared = std::sync::Arc::<str>::from(target.as_str());
+            way_river_ids.extend(ids.iter().map(|&id| (id, shared.clone())));
         }
         groups.insert(
-            format!("W{first}"),
+            target,
             RawGroup {
                 direct: ids.iter().copied().collect(),
                 ways: ids,
@@ -262,9 +485,10 @@ pub(super) fn groups(
             },
         );
     }
-    let groups = groups.into_iter().map(|(id,g)| {
+    way_river_ids.sort_unstable_by_key(|row| row.0);
+    let groups = groups.into_iter().map(move |(id,g)| {
         let mut names=Vec::new(); let mut types=BTreeSet::new();
-        for tags in g.relations.iter().map(|id| &relations[id].tags).chain(g.direct.iter().map(|id| &ways[id].tags)) {
+        for tags in g.relations.iter().map(|id| &relations[id].tags).chain(g.direct.iter().map(|id| ways[id].tags.as_ref())) {
             let name=tag(tags,"name"); if !name.is_empty() && !names.contains(&name) { names.push(name); }
             let kind=tag(tags,"waterway"); if !kind.is_empty() { types.insert(kind); }
         }
@@ -273,8 +497,8 @@ pub(super) fn groups(
             "osm_way_ids":g.ways, "geometry_complete":g.missing.is_empty()});
         if osm_only(&id) { properties["river_id"]=json!(id); }
         if let Some(diagrams)=diagram_ids { properties["diagram_available"]=json!(diagrams.contains(&id)); }
-        Group{id,way_ids:g.ways.into_iter().collect(),properties:Some(properties.as_object().unwrap().clone())}
-    }).collect();
+        Group{id,way_ids:g.ways.into_iter().collect(),properties:Some(std::mem::take(properties.as_object_mut().unwrap()))}
+    });
     (groups, way_river_ids)
 }
 
@@ -282,13 +506,75 @@ pub(super) fn retained_catalogue(
     data: &crate::pbf::Imported,
     generator: Value,
 ) -> Result<Value, String> {
-    let nodes = data.nodes.keys().copied().collect();
-    let (groups, identities) = groups(&nodes, &data.ways, &data.relations, None);
-    // Membership is only needed while forming groups, not while building geometry.
-    drop(nodes);
+    build_catalogue(data, generator, true, None, |_| true, |_| true, None)
+}
+
+// Both catalogue passes replay the same immutable groups, one at a time.
+#[derive(Debug)]
+pub(crate) struct SavedGroups {
+    pub(crate) file: std::fs::File,
+    pub(crate) offset: u64,
+    pub(crate) length: u64,
+}
+
+pub(super) fn visit_publication(
+    data: &crate::pbf::Imported,
+    saved: Option<&SavedGroups>,
+    include_id: impl Fn(&str) -> bool,
+    include_geometry: impl Fn(&[Vec<[f64; 2]>]) -> bool,
+    mut emit: impl FnMut(Value) -> Result<(), String>,
+) -> Result<(), String> {
+    build_catalogue(
+        data,
+        Value::Null,
+        false,
+        saved,
+        include_id,
+        include_geometry,
+        Some(&mut emit),
+    )?;
+    Ok(())
+}
+
+fn build_catalogue(
+    data: &crate::pbf::Imported,
+    generator: Value,
+    include_identities: bool,
+    saved: Option<&SavedGroups>,
+    include_id: impl Fn(&str) -> bool,
+    include_geometry: impl Fn(&[Vec<[f64; 2]>]) -> bool,
+    mut emit: Option<&mut dyn FnMut(Value) -> Result<(), String>>,
+) -> Result<Value, String> {
+    let identities;
+    let input: Box<dyn Iterator<Item = Result<Group, String>> + '_> = if let Some(saved) = saved {
+        use std::io::{BufReader, Read, Seek, SeekFrom};
+        let mut file = &saved.file;
+        file.seek(SeekFrom::Start(saved.offset))
+            .map_err(|e| e.to_string())?;
+        identities = WayLinks::new();
+        Box::new(
+            serde_json::Deserializer::from_reader(BufReader::new(file.take(saved.length)))
+                .into_iter::<Group>()
+                .map(|r| r.map_err(|e| format!("reading catalogue group: {e}"))),
+        )
+    } else {
+        let (groups, links) = groups(
+            |id| data.nodes.contains_key(id),
+            &data.ways,
+            &data.relations,
+            None,
+            include_identities,
+        );
+        identities = links;
+        Box::new(groups.map(Ok))
+    };
     let mut features = Vec::new();
     let mut overall: Option<[f64; 4]> = None;
-    for mut group in groups {
+    for group in input {
+        let mut group = group?;
+        if !include_id(&group.id) {
+            continue;
+        }
         let mut properties = group
             .properties
             .take()
@@ -298,6 +584,9 @@ pub(super) fn retained_catalogue(
             |id| data.nodes.get(id).map(|n| [n.lon, n.lat]),
             |id| data.ways.get(id).map(|w| w.nodes.as_slice()),
         )?;
+        if !include_geometry(&geometry.segments) {
+            continue;
+        }
         let complete = properties["geometry_complete"]
             .as_bool()
             .ok_or("invalid completeness")?
@@ -329,7 +618,11 @@ pub(super) fn retained_catalogue(
                 }
             }
         }
-        features.push(feature);
+        if let Some(write) = &mut emit {
+            write(feature)?;
+        } else {
+            features.push(feature);
+        }
     }
     let mut catalogue = json!({"type":"FeatureCollection", "schema_version":1,
         "generator":generator, "features":null});
@@ -341,4 +634,35 @@ pub(super) fn retained_catalogue(
         "way_river_ids":identities.into_iter().map(|(way_id,river_id)| json!({"way_id":way_id,"river_id":river_id})).collect::<Vec<_>>() });
     result["catalogue"] = catalogue;
     Ok(result)
+}
+
+#[test]
+fn named_components_join_transitively_but_never_cross_names() {
+    let ways = [
+        (4, "a", vec![8, 9]),
+        (3, "a", vec![3, 4]),
+        (2, "b", vec![2, 3]),
+        (1, "a", vec![1, 2, 2]),
+        (5, "a", vec![2, 3]),
+    ]
+    .into_iter()
+    .map(|(id, name, nodes)| {
+        (
+            id,
+            RawWay {
+                id,
+                nodes: nodes.into(),
+                name_key: name.into(),
+                tags: Default::default(),
+            },
+        )
+    })
+    .collect::<crate::way_map::WayMap>();
+    let named = ways.values().map(|w| (w.name_key.as_str(), w.id)).collect();
+    let mut groups = named_components(&ways, named)
+        .into_values()
+        .map(|ids| ids.into_iter().collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    groups.sort();
+    assert_eq!(groups, vec![vec![1, 3, 5], vec![2], vec![4]]);
 }

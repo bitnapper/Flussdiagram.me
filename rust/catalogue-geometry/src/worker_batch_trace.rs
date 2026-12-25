@@ -30,6 +30,7 @@ pub(crate) fn feature_step<T>(
     result
 }
 
+#[cfg(any(test, not(target_os = "macos")))]
 fn process(status: &str) -> Value {
     let mut values = serde_json::Map::new();
     for (field, name) in [
@@ -59,6 +60,18 @@ pub(crate) fn emit(event: &str, river_id: Option<&str>, details: Value) {
     }
     static EPOCH: OnceLock<Instant> = OnceLock::new();
     let elapsed = EPOCH.get_or_init(Instant::now).elapsed().as_secs_f64();
+    #[cfg(target_os = "macos")]
+    let memory = super::super::native_build::memory::resident_kib()
+        .map(|(rss, peak)| {
+            static HEAP: OnceLock<bool> = OnceLock::new();
+            if !*HEAP.get_or_init(|| std::env::var("FLUSSDIAGRAMME_TRACE_HEAP").as_deref() == Ok("1")) {
+                return json!({"rss_kib":rss,"peak_rss_kib":peak});
+            }
+            let (used, allocated) = super::super::native_build::memory::heap_bytes();
+            json!({"rss_kib":rss,"peak_rss_kib":peak,"heap_used_bytes":used,"heap_allocated_bytes":allocated})
+        })
+        .unwrap_or_else(|| json!({}));
+    #[cfg(not(target_os = "macos"))]
     let memory = std::fs::read_to_string("/proc/self/status")
         .map(|s| process(&s))
         .unwrap_or_else(|_| json!({}));

@@ -4,14 +4,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Node {
-    id: i64,
-    lon: f64,
-    lat: f64,
+use crate::Node;
+use std::borrow::Cow;
+mod archive;
+mod prepared;
+pub(crate) use archive::Archive;
+pub(crate) use prepared::prepare;
+
+struct BoundaryNodes {
+    map: memmap2::Mmap,
+    // Only unsorted extracts need a separate traversal order for signatures.
+    order: Vec<i64>,
 }
-#[derive(Deserialize, Serialize)]
+
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Way {
     key: i64,
@@ -19,14 +25,14 @@ struct Way {
     nodes: Vec<i64>,
     tags: HashMap<String, String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Member {
     object_type: Option<String>,
     reference: Option<Value>,
     role: Option<String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Relation {
     id: i64,
@@ -65,6 +71,12 @@ pub(crate) struct Request {
     geos_library: String,
     geos_version: String,
     nodes: Vec<Node>,
+    #[serde(skip)]
+    mapped_nodes: Option<BoundaryNodes>,
+    #[serde(skip)]
+    archive: Option<Archive>,
+    #[serde(skip)]
+    prepared: Option<prepared::Prepared>,
     ways: Vec<Way>,
     relations: Vec<Relation>,
     mode: Mode,
@@ -78,7 +90,72 @@ struct PbfSource {
     geos_library: String,
     geos_version: String,
 }
+impl From<crate::raw::RawWay> for Way {
+    fn from(w: crate::raw::RawWay) -> Self {
+        Self {
+            key: w.id,
+            id: w.id,
+            nodes: w.nodes.into_vec(),
+            tags: w.tags.strings().collect(),
+        }
+    }
+}
+impl From<crate::raw::Relation> for Relation {
+    fn from(r: crate::raw::Relation) -> Self {
+        Self {
+            id: r.id,
+            tags: r.tags.strings().collect(),
+            members: r
+                .members
+                .into_iter()
+                .map(|m| Member {
+                    object_type: Some(m.kind),
+                    reference: m.r#ref.map(Value::from),
+                    role: m.role,
+                })
+                .collect(),
+        }
+    }
+}
+
 impl Request {
+    fn way_records(&self) -> impl Iterator<Item = Result<Cow<'_, Way>, String>> {
+        self.ways
+            .iter()
+            .map(|way| Ok(Cow::Borrowed(way)))
+            .chain(self.archive.iter().flat_map(|archive| {
+                archive.way_order.iter().map(move |&id| {
+                    archive
+                        .way(id)?
+                        .map(Cow::Owned)
+                        .ok_or_else(|| "missing archived way".into())
+                })
+            }))
+    }
+
+    fn relation_records(&self) -> impl Iterator<Item = Result<Cow<'_, Relation>, String>> {
+        self.relations
+            .iter()
+            .map(|rel| Ok(Cow::Borrowed(rel)))
+            .chain(self.archive.iter().flat_map(|archive| {
+                archive
+                    .relation_order
+                    .iter()
+                    .map(move |&id| archive.relation(id).map(Cow::Owned))
+            }))
+    }
+
+    fn lookup_way<'a>(
+        &'a self,
+        ways: &HashMap<i64, &'a Way>,
+        id: i64,
+    ) -> Result<Option<Cow<'a, Way>>, String> {
+        match &self.archive {
+            Some(archive) => Ok(archive.way(id)?.map(Cow::Owned)),
+            None => Ok(ways.get(&id).copied().map(Cow::Borrowed)),
+        }
+    }
+
     // Estimate the retained polygons and compact records, not the transient
     // serialized boundary input. GEOS has no portable allocator-size API: allow
     // 128 bytes per contributing coordinate, 1024 per ring and 2048 per area,
@@ -88,7 +165,8 @@ impl Request {
         let ways: HashMap<_, _> = self.ways.iter().map(|w| (w.key, w)).collect();
         let mut relation_ways = HashSet::new();
         let mut bytes = 2 * 1024 * 1024usize;
-        for rel in &self.relations {
+        for rel in self.relation_records() {
+            let rel = rel?;
             let Some(cat) = category(&rel.tags) else {
                 continue;
             };
@@ -97,8 +175,8 @@ impl Request {
                 if member.object_type.as_deref() == Some("way") {
                     let id = member_id(member)?;
                     relation_ways.insert(id);
-                    if let Some(way) = ways.get(&id) {
-                        members.push(*way);
+                    if let Some(way) = self.lookup_way(&ways, id)? {
+                        members.push(way.nodes.len());
                     }
                 }
             }
@@ -115,14 +193,15 @@ impl Request {
                 &record("relation", rel.id, &rel.tags, cat),
             )?;
         }
-        for way in &self.ways {
+        for way in self.way_records() {
+            let way = way?;
             let Some(cat) = category(&way.tags) else {
                 continue;
             };
             if !relation_ways.contains(&way.id) {
                 add_retained_area_estimate(
                     &mut bytes,
-                    std::iter::once(way),
+                    std::iter::once(way.nodes.len()),
                     &record("way", way.id, &way.tags, cat),
                 )?;
             }
@@ -140,10 +219,18 @@ impl Request {
                 .capacity()
                 .saturating_mul(2 * (std::mem::size_of::<(String, String)>() + 1));
             tags.iter().fold(buckets, |bytes, (key, value)| {
-                bytes.saturating_add(key.capacity()).saturating_add(value.capacity())
+                bytes
+                    .saturating_add(key.capacity())
+                    .saturating_add(value.capacity())
             })
         }
         let mut bytes = vec_bytes(&self.nodes)
+            .saturating_add(self.archive.as_ref().map_or(0, Archive::estimated_bytes))
+            .saturating_add(
+                self.mapped_nodes
+                    .as_ref()
+                    .map_or(0, |m| m.map.len().saturating_add(vec_bytes(&m.order))),
+            )
             .saturating_add(vec_bytes(&self.ways))
             .saturating_add(vec_bytes(&self.relations))
             .saturating_add(self.geos_library.capacity())
@@ -171,14 +258,34 @@ impl Request {
         hash.add("native-area-source-v1")?;
         // The constructor uses source order. Canonicalize only HashMap keys,
         // not nodes, ways, relation members or their containing arrays.
-        for node in &self.nodes {
-            hash.add(("node", node.id, node.lon.to_bits(), node.lat.to_bits()))?;
+        let mut add_node =
+            |node: &Node| hash.add(("node", node.id, node.lon.to_bits(), node.lat.to_bits()));
+        if let Some(mapped) = &self.mapped_nodes {
+            let rows = crate::node_store::records(&mapped.map);
+            if mapped.order.is_empty() {
+                for node in rows {
+                    add_node(node)?;
+                }
+            } else {
+                for id in &mapped.order {
+                    let i = rows
+                        .binary_search_by_key(id, |n| n.id)
+                        .map_err(|_| "missing boundary node")?;
+                    add_node(&rows[i])?;
+                }
+            }
+        } else {
+            for node in &self.nodes {
+                add_node(node)?;
+            }
         }
-        for way in &self.ways {
+        for way in self.way_records() {
+            let way = way?;
             let tags: std::collections::BTreeMap<_, _> = way.tags.iter().collect();
             hash.add(("way", way.key, way.id, &way.nodes, tags))?;
         }
-        for relation in &self.relations {
+        for relation in self.relation_records() {
+            let relation = relation?;
             let tags: std::collections::BTreeMap<_, _> = relation.tags.iter().collect();
             hash.add(("relation", relation.id, &relation.members, tags))?;
         }
@@ -189,63 +296,59 @@ impl Request {
         let source: PbfSource = serde_json::from_value(value).map_err(|e| e.to_string())?;
         // The same separate boundary selection as the Python CLI. Input order
         // and overlapping-extract merge rules are provided by the PBF importer.
-        let mut data = crate::pbf::read(
+        let dir = (std::env::var("FLUSSDIAGRAMME_AREA_ARCHIVE").as_deref() == Ok("1"))
+            .then(std::env::temp_dir);
+        let mut archive = dir.as_ref().map(|_| Archive::new()).transpose()?;
+        let mut data = crate::pbf::read_boundaries(
             source.paths,
             &source.osmium_command,
-            &["wr/boundary=administrative,national_park,protected_area".into()],
-            true,
+            dir.as_deref(),
+            archive.as_mut(),
         )?;
+        if let Some(out) = &mut archive {
+            out.finish()?;
+        }
         let order = data.order.take().ok_or("missing boundary PBF order")?;
-        let nodes = order
-            .nodes
-            .into_iter()
-            .map(|id| {
-                let n = data.nodes.remove(&id).expect("imported node order");
-                Node {
-                    id,
-                    lon: n.lon,
-                    lat: n.lat,
-                }
-            })
-            .collect();
+        let (nodes, mapped_nodes) = match data.nodes {
+            crate::node_store::Nodes::Packed(_) | crate::node_store::Nodes::Deltas(_) => {
+                return Err("unexpected compact boundary dataset".into())
+            }
+            crate::node_store::Nodes::Mapped(map, _) => {
+                let order = if order.nodes.is_sorted() {
+                    Vec::new()
+                } else {
+                    order.nodes
+                };
+                eprintln!("Rust: mapped boundary nodes: {} bytes", map.len());
+                (Vec::new(), Some(BoundaryNodes { map, order }))
+            }
+            crate::node_store::Nodes::Heap(mut table) => {
+                let nodes = order
+                    .nodes
+                    .into_iter()
+                    .map(|id| table.remove(&id).expect("imported node order"))
+                    .collect();
+                (nodes, None)
+            }
+        };
         let ways = order
             .ways
             .into_iter()
-            .map(|key| {
-                let w = data.ways.remove(&key).expect("imported way order");
-                Way {
-                    key,
-                    id: w.id,
-                    nodes: w.nodes,
-                    tags: w.tags.into_iter().collect(),
-                }
-            })
+            .map(|id| Way::from(data.ways.remove(&id).expect("imported way order")))
             .collect();
         let relations = order
             .relations
             .into_iter()
-            .map(|id| {
-                let r = data.relations.remove(&id).expect("imported relation order");
-                Relation {
-                    id: r.id,
-                    tags: r.tags.into_iter().collect(),
-                    members: r
-                        .members
-                        .into_iter()
-                        .map(|m| Member {
-                            object_type: Some(m.kind),
-                            reference: m.r#ref.map(Value::from),
-                            role: m.role,
-                        })
-                        .collect(),
-                }
-            })
+            .map(|id| Relation::from(data.relations.remove(&id).expect("imported relation order")))
             .collect();
         Ok(Self {
             schema_version: 44,
             geos_library: source.geos_library,
             geos_version: source.geos_version,
             nodes,
+            mapped_nodes,
+            prepared: None,
+            archive,
             ways,
             relations,
             mode: Mode::Index,
@@ -253,10 +356,10 @@ impl Request {
         })
     }
 }
-fn add_retained_area_estimate<'a>(
+fn add_retained_area_estimate(
     bytes: &mut usize,
-    ways: impl Iterator<Item = &'a Way>,
-    record: &Value,
+    ways: impl Iterator<Item = usize>,
+    record: &impl Serialize,
 ) -> Result<(), String> {
     let overflow = "area index estimate overflow";
     let metadata = serde_json::to_vec(record).map_err(|e| e.to_string())?.len();
@@ -265,10 +368,8 @@ fn add_retained_area_estimate<'a>(
         .and_then(|n| n.checked_add(2048 + 256))
         .and_then(|n| bytes.checked_add(n))
         .ok_or(overflow)?;
-    for way in ways {
-        *bytes = way
-            .nodes
-            .len()
+    for count in ways {
+        *bytes = count
             .checked_mul(128)
             .and_then(|n| n.checked_add(1024))
             .and_then(|n| bytes.checked_add(n))
@@ -292,8 +393,8 @@ fn category(tags: &HashMap<String, String>) -> Option<&'static str> {
 }
 fn rings<'a>(
     context: &'a Context,
-    nodes: &HashMap<i64, [f64; 2]>,
-    ways: &[Option<&Way>],
+    nodes: &[Node],
+    ways: &[Option<Cow<'_, Way>>],
 ) -> Result<Option<Geometry<'a>>, String> {
     let mut lines = Vec::new();
     for way in ways {
@@ -304,7 +405,12 @@ fn rings<'a>(
         let Some(coords) = way
             .nodes
             .iter()
-            .map(|n| nodes.get(n).copied())
+            .map(|n| {
+                nodes
+                    .binary_search_by_key(n, |node| node.id)
+                    .ok()
+                    .map(|i| [nodes[i].lon, nodes[i].lat])
+            })
             .collect::<Option<Vec<_>>>()
         else {
             return Ok(None);
@@ -313,25 +419,107 @@ fn rings<'a>(
     }
     Ok(Some(context.polygonize(&lines)?))
 }
-fn record(kind: &str, id: i64, tags: &HashMap<String, String>, category: &str) -> Value {
-    json!({"object_type":kind,"osm_id":id,"category":category,"name":tags.get("name"),
-        "wikidata_id":tags.get("wikidata"),"admin_level":tags.get("admin_level"),"boundary":tags.get("boundary")})
+// Keep compact metadata in the spatial index. Only matches and the final
+// inventory need JSON objects with individually allocated field names.
+#[derive(Serialize, Deserialize)]
+struct AreaRecord {
+    admin_level: Option<String>,
+    boundary: Option<String>,
+    category: String,
+    name: Option<String>,
+    object_type: String,
+    osm_id: i64,
+    wikidata_id: Option<String>,
+}
+
+fn record(kind: &str, id: i64, tags: &HashMap<String, String>, category: &str) -> AreaRecord {
+    AreaRecord {
+        admin_level: tags.get("admin_level").cloned(),
+        boundary: tags.get("boundary").cloned(),
+        category: category.into(),
+        name: tags.get("name").cloned(),
+        object_type: kind.into(),
+        osm_id: id,
+        wikidata_id: tags.get("wikidata").cloned(),
+    }
+}
+// Keep only envelopes in the STRtree when streaming. Exact geometry lives
+// in an anonymous file and the decoded cache lasts for one query batch.
+struct Polygons<'a> {
+    shapes: Vec<Geometry<'a>>,
+    archive: Option<std::fs::File>,
+    offsets: Vec<u64>,
+}
+impl<'a> Polygons<'a> {
+    fn new(stream: bool) -> Result<Self, String> {
+        Ok(Self {
+            shapes: Vec::new(),
+            archive: stream
+                .then(tempfile::tempfile)
+                .transpose()
+                .map_err(|e| e.to_string())?,
+            offsets: vec![0],
+        })
+    }
+    fn push(&mut self, context: &'a Context, polygon: Geometry<'a>) -> Result<(), String> {
+        if let Some(file) = &mut self.archive {
+            let size = polygon.write_wkb(file)?;
+            self.offsets
+                .push(self.offsets.last().unwrap() + size as u64);
+            let [x, y, u, v] = polygon.bounds()?;
+            self.shapes.push(context.line(&[[x, y], [u, v]])?);
+        } else {
+            self.shapes.push(polygon);
+        }
+        Ok(())
+    }
+    fn get<'b>(
+        &'b self,
+        context: &'a Context,
+        id: usize,
+        cache: &'b mut HashMap<usize, Geometry<'a>>,
+    ) -> Result<&'b Geometry<'a>, String> {
+        use std::io::{Read, Seek, SeekFrom};
+        let Some(mut file) = self.archive.as_ref() else {
+            return Ok(&self.shapes[id]);
+        };
+        if let std::collections::hash_map::Entry::Vacant(slot) = cache.entry(id) {
+            let start = self.offsets[id];
+            let mut bytes = vec![0; (self.offsets[id + 1] - start) as usize];
+            file.seek(SeekFrom::Start(start))
+                .and_then(|_| file.read_exact(&mut bytes))
+                .map_err(|e| e.to_string())?;
+            slot.insert(context.read(&bytes)?);
+        }
+        Ok(&cache[&id])
+    }
 }
 fn with_index<T>(
-    r: Request,
-    run: impl for<'a> FnOnce(&'a Context, Vec<(Value, Geometry<'a>)>) -> Result<T, String>,
+    mut r: Request,
+    run: impl for<'a> FnOnce(&'a Context, Vec<AreaRecord>, Polygons<'a>) -> Result<T, String>,
 ) -> Result<T, String> {
     if r.schema_version != 44 {
         return Err("invalid area schema".into());
     }
     let context = Context::new(&r.geos_library, &r.geos_version)?;
-    let mut nodes = HashMap::new();
-    for n in &r.nodes {
-        if !n.lon.is_finite() || !n.lat.is_finite() || nodes.insert(n.id, [n.lon, n.lat]).is_some()
-        {
-            return Err("invalid area node".into());
-        }
+    if let Some(prepared) = r.prepared.take() {
+        let (records, polygons) = prepared.restore(&context)?;
+        return run(&context, records, polygons);
     }
+    r.nodes.sort_unstable_by_key(|n| n.id);
+    let nodes = match &r.mapped_nodes {
+        Some(mapped) => crate::node_store::records(&mapped.map),
+        None => &r.nodes[..],
+    };
+    if nodes
+        .iter()
+        .any(|n| !n.lon.is_finite() || !n.lat.is_finite())
+        || nodes.windows(2).any(|p| p[0].id == p[1].id)
+    {
+        return Err("invalid area node".into());
+    }
+    let mut polygons =
+        Polygons::new(std::env::var("FLUSSDIAGRAMME_AREA_ARCHIVE").as_deref() == Ok("1"))?;
     let mut ways = HashMap::new();
     for w in &r.ways {
         if ways.insert(w.key, w).is_some() {
@@ -340,7 +528,8 @@ fn with_index<T>(
     }
     let mut relation_ways = HashSet::new();
     let mut areas = Vec::new();
-    for rel in &r.relations {
+    for rel in r.relation_records() {
+        let rel = rel?;
         let Some(cat) = category(&rel.tags) else {
             continue;
         };
@@ -369,18 +558,18 @@ fn with_index<T>(
                 "inner" => &mut inner,
                 _ => continue,
             };
-            group.push(ways.get(&member_id(m)?).copied());
+            group.push(r.lookup_way(&ways, member_id(m)?)?);
         }
         if outer.is_empty() {
             continue;
         }
-        let Some(outer) = rings(&context, &nodes, &outer)? else {
+        let Some(outer) = rings(&context, nodes, &outer)? else {
             continue;
         };
         if outer.empty()? {
             continue;
         }
-        let Some(inner) = rings(&context, &nodes, &inner)? else {
+        let Some(inner) = rings(&context, nodes, &inner)? else {
             continue;
         };
         let mut polygon = outer.union()?;
@@ -388,17 +577,19 @@ fn with_index<T>(
             polygon = polygon.difference(&inner.union()?)?
         }
         if polygon.valid()? && !polygon.empty()? {
-            areas.push((record("relation", rel.id, &rel.tags, cat), polygon));
+            polygons.push(&context, polygon)?;
+            areas.push(record("relation", rel.id, &rel.tags, cat));
         }
     }
-    for way in &r.ways {
+    for way in r.way_records() {
+        let way = way?;
         let Some(cat) = category(&way.tags) else {
             continue;
         };
         if relation_ways.contains(&way.id) {
             continue;
         }
-        let Some(rings) = rings(&context, &nodes, &[Some(way)])? else {
+        let Some(rings) = rings(&context, nodes, &[Some(Cow::Borrowed(&way))])? else {
             continue;
         };
         if rings.empty()? || way.nodes.first() != way.nodes.last() {
@@ -406,18 +597,19 @@ fn with_index<T>(
         }
         let polygon = rings.union()?;
         if polygon.valid()? && !polygon.empty()? {
-            areas.push((record("way", way.id, &way.tags, cat), polygon));
+            polygons.push(&context, polygon)?;
+            areas.push(record("way", way.id, &way.tags, cat));
         }
     }
     drop(ways);
-    drop(nodes);
     drop(r);
-    run(&context, areas)
+    run(&context, areas, polygons)
 }
-fn query(
-    context: &Context,
-    records: &[Value],
-    polygons: &[Geometry<'_>],
+fn query<'a>(
+    context: &'a Context,
+    records: &[AreaRecord],
+    polygons: &Polygons<'a>,
+    cache: &mut HashMap<usize, Geometry<'a>>,
     index: &SpatialIndex<'_>,
     mode: Mode,
     coordinates: Vec<[f64; 2]>,
@@ -445,9 +637,9 @@ fn query(
         None => (0..records.len()).collect(),
     };
     for id in candidates {
-        let polygon = &polygons[id];
         let mut point_match = None;
         if let Some(target) = &target {
+            let polygon = polygons.get(context, id, cache)?;
             if mode == Mode::Intersect {
                 if polygon
                     .intersection(target)?
@@ -469,7 +661,7 @@ fn query(
             }
         }
         // Copy metadata only for actual matches, never for rejected candidates.
-        let mut area = records[id].clone();
+        let mut area = serde_json::to_value(&records[id]).map_err(|e| e.to_string())?;
         if let Some(point_match) = point_match {
             area["match"] = json!(point_match);
         }
@@ -489,16 +681,25 @@ fn query(
             a["osm_id"].as_i64().cmp(&b["osm_id"].as_i64())
         });
     }
-    Ok(json!({"schema_version":1,"areas":result}))
+    let mut reply = json!({"schema_version":1,"areas":null});
+    reply["areas"] = Value::Array(result);
+    Ok(reply)
 }
 pub fn run() -> Result<Value, String> {
     let request: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     let mode = request.mode;
     let coordinates = request.coordinates.clone();
-    with_index(request, |context, areas| {
-        let (records, polygons): (Vec<_>, Vec<_>) = areas.into_iter().unzip();
-        let index = context.spatial_index(&polygons)?;
-        query(context, &records, &polygons, &index, mode, coordinates)
+    with_index(request, |context, records, polygons| {
+        let index = context.spatial_index(&polygons.shapes)?;
+        query(
+            context,
+            &records,
+            &polygons,
+            &mut HashMap::new(),
+            &index,
+            mode,
+            coordinates,
+        )
     })
 }
 
@@ -531,7 +732,18 @@ struct Batch {
     queries: Vec<Query>,
 }
 impl Index {
-    pub(crate) fn from_request(request: Request, bytes: usize) -> Result<(Self, Value), String> {
+    pub(crate) fn report(&self, key: &str, schema: u32) -> Result<Value, String> {
+        let mut report =
+            json!({"schema_version":schema,"key":key,"estimated_bytes":self.bytes,"result":null});
+        report["result"] = self.send(Work::Single(Query {
+            schema_version: 102,
+            mode: Mode::Index,
+            coordinates: Vec::new(),
+        }))?;
+        Ok(report)
+    }
+
+    pub(crate) fn start(request: Request, bytes: usize) -> Result<Self, String> {
         if request.mode != Mode::Index || !request.coordinates.is_empty() {
             return Err("area creation requires index mode and no coordinates".into());
         }
@@ -540,25 +752,23 @@ impl Index {
         let thread = std::thread::Builder::new()
             .name("retained-areas".into())
             .spawn(move || {
-                let result = with_index(request, |context, areas| {
-                    let (records, polygons): (Vec<_>, Vec<_>) = areas.into_iter().unzip();
-                    let index = context.spatial_index(&polygons)?;
-                    let initial = query(
-                        context,
-                        &records,
-                        &polygons,
-                        &index,
-                        Mode::Index,
-                        Vec::new(),
-                    )?;
-                    if ready.send(Ok(initial)).is_err() {
+                let result = with_index(request, |context, records, polygons| {
+                    let index = context.spatial_index(&polygons.shapes)?;
+                    if ready.send(Ok(())).is_err() {
                         return Ok(());
                     }
                     while let Ok(job) = receiver.recv() {
+                        let mut cache = HashMap::new();
                         let result = match job.work {
-                            Work::Single(q) => {
-                                query(context, &records, &polygons, &index, q.mode, q.coordinates)
-                            }
+                            Work::Single(q) => query(
+                                context,
+                                &records,
+                                &polygons,
+                                &mut cache,
+                                &index,
+                                q.mode,
+                                q.coordinates,
+                            ),
                             Work::Batch(queries) => queries
                                 .into_iter()
                                 .map(|q| {
@@ -566,6 +776,7 @@ impl Index {
                                         context,
                                         &records,
                                         &polygons,
+                                        &mut cache,
                                         &index,
                                         q.mode,
                                         q.coordinates,
@@ -589,7 +800,7 @@ impl Index {
             bytes,
         };
         match started.recv() {
-            Ok(Ok(initial)) => Ok((index, initial)),
+            Ok(Ok(())) => Ok(index),
             Ok(Err(error)) => {
                 index.close();
                 Err(error)
@@ -656,6 +867,50 @@ mod estimate_tests {
     }
 
     #[test]
+    fn mapped_boundaries_preserve_source_order_and_last_coordinates() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut import = crate::node_store::Import::new(Some(dir.path())).unwrap();
+        let mut order = Vec::new();
+        for (id, lon) in [(7, 0.1), (2, 0.2), (7, 0.3)] {
+            if import.push(Node { id, lon, lat: -0.0 }).unwrap() {
+                order.push(id);
+            }
+        }
+        let crate::node_store::Nodes::Mapped(map, _) = import.finish().unwrap() else {
+            panic!("expected mapped coordinates")
+        };
+        let mut mapped = request();
+        mapped.mapped_nodes = Some(BoundaryNodes { map, order });
+        let mut original = request();
+        original.nodes = vec![
+            Node {
+                id: 7,
+                lon: 0.3,
+                lat: -0.0,
+            },
+            Node {
+                id: 2,
+                lon: 0.2,
+                lat: -0.0,
+            },
+        ];
+        assert_eq!(
+            mapped.source_signature().unwrap(),
+            original.source_signature().unwrap()
+        );
+        original.nodes.reverse();
+        assert_ne!(
+            mapped.source_signature().unwrap(),
+            original.source_signature().unwrap()
+        );
+        mapped.mapped_nodes.as_mut().unwrap().order.clear();
+        assert_eq!(
+            mapped.source_signature().unwrap(),
+            original.source_signature().unwrap()
+        );
+    }
+
+    #[test]
     fn unused_source_data_does_not_reserve_retained_polygon_memory() {
         let mut r = request();
         let expected = r.estimated_retained_bytes().unwrap();
@@ -716,6 +971,20 @@ mod estimate_tests {
             ]);
             assert_eq!(r.estimated_retained_bytes().unwrap(), 2 * 1024 * 1024);
         }
+    }
+
+    #[test]
+    fn area_record_preserves_report_keys_and_missing_tags() {
+        let tags = HashMap::from([
+            ("name".into(), "Wien".into()),
+            ("wikidata".into(), "Q1741".into()),
+        ]);
+        let area = record("relation", 42, &tags, "city");
+        assert_eq!(
+            serde_json::to_value(area).unwrap(),
+            json!({"object_type":"relation","osm_id":42,"category":"city","name":"Wien",
+                   "wikidata_id":"Q1741","admin_level":null,"boundary":null})
+        );
     }
 
     #[test]

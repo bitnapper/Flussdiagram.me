@@ -34,3 +34,64 @@ def test_missing_provenance_is_an_explicit_read_only_error(worker,osmium,tmp_pat
             session.dataset_records('source',node_ids=[1],preserve_tag_order=True)
         assert session.stats() == before
         assert session.dataset_records('source',node_ids=[1])['elements']
+
+
+def test_native_filter_keeps_nested_members_and_direct_nodes(worker, osmium, tmp_path, monkeypatch):
+    objects = [
+        {"type": "node", "id": n, "lat": 49, "lon": n,
+         "tags": {"natural": "spring"} if n == 3 else {}}
+        for n in range(1, 5)
+    ]
+    objects.extend([
+        {"type": "way", "id": 5, "nodes": [1, 2], "tags": {"z": "x", "a": "y"}},
+        {"type": "relation", "id": 6, "members": [{"type": "way", "ref": 5}]},
+        {"type": "relation", "id": 7, "tags": {"type": "waterway"},
+         "members": [{"type": "relation", "ref": 6}]},
+    ])
+    path = pbf_fixtures.make_pbf({"elements": objects}, tmp_path / "nested.pbf", osmium)
+    results = []
+    for mode in ("0", "1"):
+        monkeypatch.setenv("FLUSSDIAGRAMME_NATIVE_PBF", mode)
+        with RustWorkerSession(worker) as session:
+            result = session.import_pbf("source", [path, path], preserve_tag_order=True,
+                                        osmium_command=osmium if mode == "0" else "no-osmium")
+            records = session.dataset_records("source", node_ids=[1, 2, 3], way_ids=[5],
+                                              relation_ids=[6, 7], preserve_tag_order=True)
+            results.append((result["dataset_counts"], records))
+    assert results[0] == results[1]
+    assert results[1][0] == {"nodes": 3, "ways": 1, "relations": 2}
+
+
+def test_native_filter_delegates_wildcards_to_osmium(worker, osmium, tmp_path, monkeypatch):
+    path = pbf_fixtures.make_pbf(fixture(), tmp_path / "wildcard.pbf", osmium)
+    monkeypatch.setenv("FLUSSDIAGRAMME_NATIVE_PBF", "1")
+    with RustWorkerSession(worker) as session:
+        with pytest.raises(ValueError, match="osmium"):
+            session.import_pbf("source", [path], filters=["w/waterway=ri*"],
+                               osmium_command=tmp_path / "missing-osmium")
+        result = session.import_pbf("source", [path], filters=["w/waterway=ri*"],
+                                    osmium_command=osmium)
+        assert result["dataset_counts"]["ways"] > 0
+
+
+def test_native_way_index_preserves_direct_and_indirect_nodes(worker, osmium, tmp_path, monkeypatch):
+    objects = [{"type": "node", "id": n, "lat": 49, "lon": n} for n in range(1, 7)]
+    objects.extend([
+        {"type": "way", "id": 10, "nodes": [2, 1], "tags": {"waterway": "river"}},
+        {"type": "way", "id": 11, "nodes": [3, 4], "tags": {"highway": "track"}},
+        {"type": "way", "id": 12, "nodes": [6, 5], "tags": {"name": "Nebenarm"}},
+        {"type": "relation", "id": 20, "tags": {"type": "waterway"},
+         "members": [{"type": "way", "ref": n} for n in (10, 12, 999)]},
+    ])
+    path = pbf_fixtures.make_pbf({"elements": objects}, tmp_path / "indexed.pbf", osmium)
+    monkeypatch.setenv("FLUSSDIAGRAMME_NATIVE_PBF", "1")
+    with RustWorkerSession(worker) as session:
+        for key, filters, counts in [
+            ("direct", ["w/waterway=stream,river"], (2, 1, 0)),
+            ("mixed", ["w/waterway", "r/type=waterway"], (4, 2, 1)),
+            ("indirect", ["r/type=waterway"], (4, 2, 1)),
+        ]:
+            info = session.import_pbf(key, [path], filters=filters, osmium_command="no-osmium")
+            assert info["dataset_counts"] == dict(zip(("nodes", "ways", "relations"), counts))
+        records = session.dataset_records("mixed", node_ids=[1, 2, 5, 6], way_ids=[10, 12])
+        assert [e["nodes"] for e in records["elements"] if e["type"] == "way"] == [[2, 1], [6, 5]]

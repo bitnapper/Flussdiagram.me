@@ -2,6 +2,7 @@
 use crate::raw::{self, Tags};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,10 +21,10 @@ struct Relation {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Way {
+struct Way<'a> {
     key: i64,
-    nodes: Vec<i64>,
-    tags: Tags,
+    nodes: Cow<'a, [i64]>,
+    tags: Cow<'a, Tags>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,7 +63,7 @@ struct Model {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
+struct Request<'a> {
     schema_version: u32,
     node_ids: Vec<i64>,
     #[serde(default)]
@@ -70,7 +71,7 @@ struct Request {
     #[serde(default)]
     node_coordinates: HashMap<i64, [f64; 2]>,
     geos_runtime: Option<(String, String)>,
-    ways: Vec<Way>,
+    ways: Vec<Way<'a>>,
     relations: Vec<Relation>,
     main_way_ids: Vec<i64>,
     main_edges: Vec<[i64; 2]>,
@@ -149,7 +150,7 @@ fn destination_finding(
         return None;
     }
     let primary_name = receiver_tags
-        .and_then(|tags| tags.get("name").map(String::as_str))
+        .and_then(|tags| tags.get("name").map(|v| v.as_str()))
         .or(receiver.name.as_deref())?
         .trim();
     if primary_name.is_empty() {
@@ -189,6 +190,10 @@ fn destination_finding(
 }
 
 fn build(r: Request) -> Result<Value, String> {
+    build_with_nodes(r, None)
+}
+
+fn build_with_nodes(r: Request, retained: Option<&crate::node_store::Nodes>) -> Result<Value, String> {
     if r.schema_version != 46 {
         return Err("invalid model QA schema".into());
     }
@@ -196,6 +201,10 @@ fn build(r: Request) -> Result<Value, String> {
     if nodes.len() != r.node_ids.len() {
         return Err("duplicate model QA node".into());
     }
+    let exists = |id: &i64| match retained {
+        Some(data) => data.contains_key(id),
+        None => nodes.contains(id),
+    };
     let mut ways = HashMap::new();
     let mut relations = HashMap::new();
     for w in &r.ways {
@@ -212,7 +221,7 @@ fn build(r: Request) -> Result<Value, String> {
     let qid = &m.wikidata_id;
     let mut out = Vec::new();
     if let Some(mouth_id) = m.mouth_node_id.filter(|id| {
-        m.mouth_receiver.is_none() && m.main_path.first() == Some(id) && nodes.contains(id)
+        m.mouth_receiver.is_none() && m.main_path.first() == Some(id) && exists(id)
     }) {
         out.push(finding(
             "missing_mouth_receiver",
@@ -244,7 +253,7 @@ fn build(r: Request) -> Result<Value, String> {
         .relations
         .iter()
         .filter(|rel| {
-            rel.tags.get("wikidata") == Some(qid)
+            rel.tags.get("wikidata").map(|v| v.as_str()) == Some(qid.as_str())
                 && raw::waterway(&raw::Relation {
                     id: rel.id,
                     tags: rel.tags.clone(),
@@ -260,7 +269,7 @@ fn build(r: Request) -> Result<Value, String> {
     let role_relation = match target.as_slice() {
         [rel] => Some(*rel),
         [] if qid.starts_with('R') => r.relations.iter().find(|rel| {
-            rel.tags.get("wikidata").is_none_or(String::is_empty)
+            rel.tags.get("wikidata").is_none_or(|v| v.is_empty())
                 && *qid == format!("R{}", rel.id)
                 && raw::waterway(&raw::Relation {
                     id: rel.id,
@@ -278,7 +287,7 @@ fn build(r: Request) -> Result<Value, String> {
         .then_some((receiver, kind))
     }) {
         let receiver_tags = match receiver.object_type.as_str() {
-            "way" => ways.get(&receiver.osm_id).map(|object| &object.tags),
+            "way" => ways.get(&receiver.osm_id).map(|object| object.tags.as_ref()),
             "relation" => relations.get(&receiver.osm_id).map(|object| &object.tags),
             _ => None,
         };
@@ -290,7 +299,7 @@ fn build(r: Request) -> Result<Value, String> {
             let tagged_ways = main_ids.iter().copied().filter_map(|id| {
                     let way = ways.get(&id)?;
                     raw::catalogue(raw::tag(&way.tags, "waterway"))
-                        .then(|| ("way", id, &way.tags))
+                        .then(|| ("way", id, way.tags.as_ref()))
                 });
             let tagged_relation = role_relation.into_iter().map(|rel| ("relation", rel.id, &rel.tags));
             for (object_type, osm_id, tags) in tagged_relation.chain(tagged_ways) {
@@ -309,7 +318,7 @@ fn build(r: Request) -> Result<Value, String> {
     if let Some(rel) = role_relation {
         if let Some(receiver) = &m.mouth_receiver {
             let tags = match receiver.object_type.as_str() {
-                "way" => ways.get(&receiver.osm_id).map(|object| &object.tags),
+                "way" => ways.get(&receiver.osm_id).map(|object| object.tags.as_ref()),
                 "relation" => relations.get(&receiver.osm_id).map(|object| &object.tags),
                 _ => None,
             };
@@ -317,7 +326,7 @@ fn build(r: Request) -> Result<Value, String> {
                 out.push(result);
             }
         }
-        if let Some(mouth_id) = m.mouth_node_id.filter(|id| nodes.contains(id)) {
+        if let Some(mouth_id) = m.mouth_node_id.filter(|id| exists(id)) {
             let has_mouth = rel.members.iter().any(|member| {
                 member.kind.as_deref() == Some("node")
                     && member.role.as_deref() == Some("mouth")
@@ -352,7 +361,7 @@ fn build(r: Request) -> Result<Value, String> {
             .iter()
             .copied()
             .filter(|id| {
-                r.spring_node_ids.contains(id) && nodes.contains(id) && !spring_members.contains(id)
+                r.spring_node_ids.contains(id) && exists(id) && !spring_members.contains(id)
             })
             .collect();
         if !missing_springs.is_empty() {
@@ -424,7 +433,7 @@ fn build(r: Request) -> Result<Value, String> {
             let waterway = way
                 .tags
                 .get("waterway")
-                .map(String::as_str)
+                .map(|v| v.as_str())
                 .unwrap_or("<fehlt>");
             out.push(finding("unsupported_main_waterway_type",format!("OSM-Way {id} ist als Hauptlauf identifiziert, wird mit waterway={waterway} aber nicht als hydrologische Linie unterstützt; der Hauptlauf kann dadurch vorzeitig enden"),"error",qid,Some("way"),Some(*id),Value::Null));
         }
@@ -432,7 +441,7 @@ fn build(r: Request) -> Result<Value, String> {
             .nodes
             .iter()
             .copied()
-            .filter(|n| !nodes.contains(n))
+            .filter(|n| !exists(n))
             .collect();
         if !missing.is_empty() {
             out.push(finding(
@@ -621,7 +630,7 @@ fn build(r: Request) -> Result<Value, String> {
         let (Some(&start), Some(&end)) = (index.get(&downstream), index.get(&upstream)) else {
             continue;
         };
-        if start >= end || !nodes.contains(&downstream) || !nodes.contains(&upstream)
+        if start >= end || !exists(&downstream) || !exists(&upstream)
             || m.source_waterbody.iter().chain(&m.mouth_receiver).any(|terminal| {
                 terminal.object_type == passage.object_type && terminal.osm_id == passage.osm_id
             })
@@ -687,7 +696,7 @@ fn build(r: Request) -> Result<Value, String> {
                     continue;
                 }
                 let route = &m.main_path[lo..=hi];
-                if way.nodes.as_slice() == route || way.nodes.iter().rev().eq(route.iter()) {
+                if way.nodes.as_ref() == route || way.nodes.iter().rev().eq(route.iter()) {
                     flowline_edges[lo - start..hi - start].fill(true);
                 }
             }
@@ -716,8 +725,11 @@ fn build(r: Request) -> Result<Value, String> {
                 };
                 route_outside = crate::passage_polygons::route_leaves_water(
                     geos.as_ref().unwrap(), target, segment,
-                    |id| ways.get(&id).map(|way| way.nodes.clone()),
-                    |id| r.node_coordinates.get(&id).copied(),
+                    |id| ways.get(&id).map(|way| way.nodes.to_vec()),
+                    |id| match retained {
+                        Some(data) => data.get(&id).map(|n| [n.lon, n.lat]),
+                        None => r.node_coordinates.get(&id).copied(),
+                    },
                 ).ok().flatten();
                 if !confluence_overlap && route_outside == Some(true) {
                     out.push(finding(
@@ -899,14 +911,14 @@ fn build(r: Request) -> Result<Value, String> {
 // remain owned by the completed batch result. Only QA fields are copied.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct DatasetRequest {
+struct DatasetRequest<'a> {
     node_ids: Vec<i64>,
     #[serde(default)]
     spring_node_ids: HashSet<i64>,
     #[serde(default)]
     node_coordinates: HashMap<i64, [f64; 2]>,
     geos_runtime: Option<(String, String)>,
-    ways: Vec<Way>,
+    ways: Vec<Way<'a>>,
     relations: Vec<Relation>,
 }
 pub(crate) fn build_retained(
@@ -916,7 +928,7 @@ pub(crate) fn build_retained(
     river_id: &str,
 ) -> Result<Value, String> {
     let dataset = serde_json::from_value(dataset).map_err(|e| e.to_string())?;
-    build_dataset(dataset, graph, model, river_id)
+    build_dataset(dataset, graph, model, river_id, None)
 }
 /// Read the exact ordered batch subset before its owner releases it.
 pub(crate) fn build_native(
@@ -930,18 +942,11 @@ pub(crate) fn build_native(
         .order
         .as_ref()
         .ok_or("missing native QA dataset order")?;
-    let has_water_passage = model["passages"].as_array().is_some_and(|passages| {
-        passages.iter().any(|p| matches!(
-            p["kind"].as_str(), Some("lake" | "pond" | "reservoir" | "basin" | "water")
-        ))
-    });
+    // The native model owns a validated ID/coordinate index. Query it
+    // directly, including for the occasional polygon crossing check.
     let dataset = DatasetRequest {
-        node_ids: order.nodes.clone(),
-        node_coordinates: if has_water_passage {
-            data.nodes.iter().map(|(id, n)| (*id, [n.lon, n.lat])).collect()
-        } else {
-            HashMap::new()
-        },
+        node_ids: Vec::new(),
+        node_coordinates: HashMap::new(),
         geos_runtime,
         spring_node_ids: model["main_path"]
             .as_array()
@@ -961,8 +966,8 @@ pub(crate) fn build_native(
                 let w = &data.ways[id];
                 Way {
                     key: *id,
-                    nodes: w.nodes.clone(),
-                    tags: w.tags.clone(),
+                    nodes: Cow::Borrowed(w.nodes.as_slice()),
+                    tags: Cow::Borrowed(w.tags.as_ref()),
                 }
             })
             .collect(),
@@ -988,13 +993,14 @@ pub(crate) fn build_native(
             })
             .collect(),
     };
-    build_dataset(dataset, graph, model, river_id)
+    build_dataset(dataset, graph, model, river_id, Some(&data.nodes))
 }
 fn build_dataset(
     dataset: DatasetRequest,
     graph: &Value,
     model: &Value,
     river_id: &str,
+    retained: Option<&crate::node_store::Nodes>,
 ) -> Result<Value, String> {
     fn project(value: &Value, fields: &[&str]) -> Value {
         Value::Object(
@@ -1053,7 +1059,7 @@ fn build_dataset(
                 json!({"relation_ids":repair.relation_id.into_iter().collect::<Vec<_>>()})));
         }
     }
-    let mut result = build(Request {
+    let mut result = build_with_nodes(Request {
         schema_version: 46,
         node_ids: dataset.node_ids,
         spring_node_ids: dataset.spring_node_ids,
@@ -1100,7 +1106,7 @@ fn build_dataset(
                 .collect(),
             ),
         },
-    })?;
+    }, retained)?;
     result["findings"].as_array_mut().ok_or("invalid model QA findings")?.extend(repaired_findings);
     Ok(result)
 }

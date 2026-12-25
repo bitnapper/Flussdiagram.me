@@ -1,5 +1,7 @@
 //! Cheap structural waterway findings, preserving reference order and messages.
 use crate::raw::{self, Tags};
+use crate::way_nodes::WayNodes;
+use crate::worker_protocol::regional_checkpoint;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::borrow::Cow;
@@ -25,18 +27,35 @@ struct Relation<'a> {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Way<'a> {
+struct Way {
     key: i64,
-    nodes: Cow<'a, [i64]>,
-    tags: Cow<'a, Tags>,
+    nodes: WayNodes,
+    tags: Tags,
 }
+
+struct WayRef<'a> {
+    key: i64,
+    nodes: &'a WayNodes,
+    tags: &'a Tags,
+}
+
+impl Way {
+    fn view(&self) -> WayRef<'_> {
+        WayRef {
+            key: self.key,
+            nodes: &self.nodes,
+            tags: &self.tags,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request<'a> {
     schema_version: u32,
     node_ids: Vec<i64>,
     relation_keys: Vec<i64>,
-    ways: Vec<Way<'a>>,
+    ways: Vec<Way>,
     relations: Vec<Relation<'a>>,
     selected_ids: Option<HashSet<String>>,
 }
@@ -74,7 +93,7 @@ fn river(r: &Relation) -> String {
     r.tags
         .get("wikidata")
         .filter(|s| !s.is_empty())
-        .cloned()
+        .map(ToString::to_string)
         .unwrap_or_else(|| format!("R{}", r.id))
 }
 fn fgkz_codes(tags: &Tags) -> BTreeSet<&str> {
@@ -87,7 +106,7 @@ fn fgkz_codes(tags: &Tags) -> BTreeSet<&str> {
 type WayEndpoints<'a> = HashMap<(&'a str, i64), Vec<(i64, bool)>>;
 
 fn continuation_ways<'a>(
-    ways: &'a [Way<'_>],
+    ways: impl Iterator<Item = WayRef<'a>>,
     waterway_relations: &[&Relation<'_>],
     names: &HashSet<&str>,
 ) -> WayEndpoints<'a> {
@@ -102,25 +121,32 @@ fn continuation_ways<'a>(
         .collect();
     let mut endpoints = WayEndpoints::new();
     for way in ways {
-        let name = raw::tag(&way.tags, "name").trim();
-        if !names.contains(name) || members.contains(&way.key)
-            || !raw::catalogue(raw::tag(&way.tags, "waterway"))
+        let name = raw::tag(way.tags, "name").trim();
+        if !names.contains(name)
+            || members.contains(&way.key)
+            || !raw::catalogue(raw::tag(way.tags, "waterway"))
         {
             continue;
         }
-        if let (Some(&start), Some(&end)) = (way.nodes.first(), way.nodes.last()) {
+        if let Some((start, end)) = way.nodes.endpoints() {
             if start != end {
-                endpoints.entry((name, start)).or_default().push((way.key, true));
-                endpoints.entry((name, end)).or_default().push((way.key, false));
+                endpoints
+                    .entry((name, start))
+                    .or_default()
+                    .push((way.key, true));
+                endpoints
+                    .entry((name, end))
+                    .or_default()
+                    .push((way.key, false));
             }
         }
     }
     endpoints
 }
 
-fn continuation_findings(
-    ways: &HashMap<i64, &Way<'_>>,
-    nodes: &HashSet<i64>,
+fn continuation_findings<'a>(
+    get_way: &impl Fn(&i64) -> Option<WayRef<'a>>,
+    contains_node: &impl Fn(&i64) -> bool,
     main_ids: &BTreeSet<i64>,
     rel: &Relation<'_>,
     qid: &str,
@@ -131,32 +157,43 @@ fn continuation_findings(
     if name.is_empty() || endpoints.is_empty() {
         return;
     }
-    let Some(main_ways) = main_ids.iter().map(|id| {
-        ways.get(id).copied().filter(|way| way.nodes.len() >= 2)
-    }).collect::<Option<Vec<_>>>() else {
+    let Some(main_ways) = main_ids
+        .iter()
+        .map(|id| get_way(id).filter(|way| way.nodes.len() >= 2))
+        .collect::<Option<Vec<_>>>()
+    else {
         return;
     };
     let mut counts = HashMap::new();
     for way in &main_ways {
-        for &node in way.nodes.iter() {
+        for node in way.nodes.read_ids() {
             *counts.entry(node).or_insert(0usize) += 1;
         }
     }
     let mut connections = BTreeMap::<i64, BTreeSet<i64>>::new();
     for way in main_ways {
-        for (at_start, node) in [(true, way.nodes[0]), (false, way.nodes[way.nodes.len() - 1])] {
-            if counts[&node] != 1 || !nodes.contains(&node) {
+        let (start, end) = way
+            .nodes
+            .endpoints()
+            .expect("main way has at least two nodes");
+        for (at_start, node) in [(true, start), (false, end)] {
+            if counts[&node] != 1 || !contains_node(&node) {
                 continue;
             }
             let Some(at_node) = endpoints.get(&(name, node)) else {
                 continue;
             };
             let mut candidates = at_node.iter().filter(|&&(id, candidate_at_start)| {
-                let candidate = ways[&id];
-                let wikidata = raw::tag(&candidate.tags, "wikidata");
+                let Some(candidate) = get_way(&id) else {
+                    return false;
+                };
+                let wikidata = raw::tag(candidate.tags, "wikidata");
                 candidate_at_start != at_start
                     && (wikidata.is_empty() || wikidata == qid)
-                    && candidate.nodes.iter().all(|n| *n == node || !counts.contains_key(n))
+                    && candidate
+                        .nodes
+                        .read_ids()
+                        .all(|n| n == node || !counts.contains_key(&n))
             });
             if let Some(&(id, _)) = candidates.next() {
                 if candidates.next().is_none() {
@@ -192,13 +229,36 @@ fn build(r: Request) -> Result<Value, String> {
             return Err("duplicate QA way".into());
         }
     }
-    let relation_keys: HashSet<_> = r.relation_keys.iter().copied().collect();
-    if relation_keys.len() != r.relation_keys.len() {
+    check(
+        &r.relation_keys,
+        &r.relations,
+        r.selected_ids.as_ref(),
+        r.ways.iter().map(Way::view),
+        |id| ways.get(id).map(|w| w.view()),
+        |id| nodes.contains(id),
+    )
+}
+
+// Iterate in source order for continuation candidates. Only the standalone
+// JSON request needs a new lookup table and duplicate-key validation.
+fn check<'a>(
+    keys: &[i64],
+    input: &[Relation<'_>],
+    selected_ids: Option<&HashSet<String>>,
+    ordered_ways: impl ExactSizeIterator<Item = WayRef<'a>>,
+    get_way: impl Fn(&i64) -> Option<WayRef<'a>>,
+    contains_node: impl Fn(&i64) -> bool,
+) -> Result<Value, String> {
+    regional_checkpoint(
+        "structural_qa_input_ready",
+        || json!({"ways": ordered_ways.len(), "relations": input.len()}),
+    );
+    let relation_keys: HashSet<_> = keys.iter().copied().collect();
+    if relation_keys.len() != keys.len() {
         return Err("duplicate QA relation key".into());
     }
-    let relation_tags: HashMap<_, _> = r.relations.iter().map(|rel| (rel.id, &rel.tags)).collect();
-    let waterway_relations: Vec<_> = r
-        .relations
+    let relation_tags: HashMap<_, _> = input.iter().map(|rel| (rel.id, &rel.tags)).collect();
+    let waterway_relations: Vec<_> = input
         .iter()
         .filter(|rel| {
             raw::waterway(&raw::Relation {
@@ -208,12 +268,21 @@ fn build(r: Request) -> Result<Value, String> {
             })
         })
         .collect();
-    let mut relations: Vec<_> = waterway_relations.iter().copied()
-        .filter(|rel| r.selected_ids.as_ref().is_none_or(|selected| selected.contains(&river(rel))))
+    let mut relations: Vec<_> = waterway_relations
+        .iter()
+        .copied()
+        .filter(|rel| selected_ids.is_none_or(|selected| selected.contains(&river(rel))))
         .collect();
-    let names = relations.iter().map(|rel| raw::tag(&rel.tags, "name").trim())
-        .filter(|name| !name.is_empty()).collect();
-    let continuations = continuation_ways(&r.ways, &waterway_relations, &names);
+    let names = relations
+        .iter()
+        .map(|rel| raw::tag(&rel.tags, "name").trim())
+        .filter(|name| !name.is_empty())
+        .collect();
+    let continuations = continuation_ways(ordered_ways, &waterway_relations, &names);
+    regional_checkpoint(
+        "structural_qa_continuations_ready",
+        || json!({"endpoints": continuations.len(), "selected_relations": relations.len()}),
+    );
     let mut grouped: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     for rel in &relations {
         grouped.entry(river(rel)).or_default().push(rel.id)
@@ -377,8 +446,8 @@ fn build(r: Request) -> Result<Value, String> {
             .keys()
             .copied()
             .filter(|(kind, id)| match kind {
-                Some("node") => !nodes.contains(id),
-                Some("way") => !ways.contains_key(id),
+                Some("node") => !contains_node(id),
+                Some("way") => get_way(id).is_none(),
                 Some("relation") => !relation_keys.contains(id),
                 _ => false,
             })
@@ -405,15 +474,23 @@ fn build(r: Request) -> Result<Value, String> {
         }
         let main_ids: BTreeSet<_> = main.iter().map(|m| m.reference.unwrap()).collect();
         if nested.is_empty() {
-            continuation_findings(&ways, &nodes, &main_ids, rel, &qid, &continuations, &mut out);
+            continuation_findings(
+                &get_way,
+                &contains_node,
+                &main_ids,
+                rel,
+                &qid,
+                &continuations,
+                &mut out,
+            );
         }
         let relation_codes = fgkz_codes(&rel.tags);
         if relation_codes.is_empty() && nested.is_empty() {
-            if let Some(first_way) = main_ids.first().and_then(|id| ways.get(id)) {
-                let common_codes = fgkz_codes(&first_way.tags);
+            if let Some(first_way) = main_ids.first().and_then(&get_way) {
+                let common_codes = fgkz_codes(first_way.tags);
                 if common_codes.len() == 1
                     && main_ids.iter().all(|id| {
-                        ways.get(id).is_some_and(|way| fgkz_codes(&way.tags) == common_codes)
+                        get_way(id).is_some_and(|way| fgkz_codes(way.tags) == common_codes)
                     })
                 {
                     let code = common_codes.first().unwrap();
@@ -432,10 +509,10 @@ fn build(r: Request) -> Result<Value, String> {
             }
         }
         for way_id in main_ids {
-            let Some(way) = ways.get(&way_id) else {
+            let Some(way) = get_way(&way_id) else {
                 continue;
             };
-            if !relation_codes.is_empty() && fgkz_codes(&way.tags) == relation_codes {
+            if !relation_codes.is_empty() && fgkz_codes(way.tags) == relation_codes {
                 let codes: Vec<_> = relation_codes.iter().copied().collect();
                 out.push(finding(
                     "redundant_main_way_fgkz",
@@ -453,7 +530,7 @@ fn build(r: Request) -> Result<Value, String> {
             let metadata: BTreeMap<_, _> = ["image", "wikimedia_commons", "wikipedia"]
                 .into_iter()
                 .filter_map(|key| {
-                    let value = raw::tag(&way.tags, key).trim();
+                    let value = raw::tag(way.tags, key).trim();
                     let relation_value = raw::tag(&rel.tags, key).trim();
                     (!value.is_empty() && (relation_value.is_empty() || relation_value == value))
                         .then_some((key, value))
@@ -473,22 +550,17 @@ fn build(r: Request) -> Result<Value, String> {
                     json!({"relation_id":id,"tags":metadata}),
                 ));
             }
-            if !raw::flowing(raw::tag(&way.tags, "waterway"))
-                && !(raw::untyped(&way.tags) && raw::flowing(raw::tag(&rel.tags, "waterway")))
+            if !raw::flowing(raw::tag(way.tags, "waterway"))
+                && !(raw::untyped(way.tags) && raw::flowing(raw::tag(&rel.tags, "waterway")))
             {
                 let waterway = way.tags.get("waterway");
                 let display = waterway
                     .filter(|s| !s.is_empty())
-                    .map(String::as_str)
+                    .map(|v| v.as_str())
                     .unwrap_or("<fehlt>");
                 out.push(finding("unsupported_main_waterway_type",format!("OSM-Way {way_id} ist Hauptlauf-Mitglied von Relation {id}, wird mit waterway={display} aber nicht als hydrologische Linie unterstützt"),"error",&qid,Some("way"),Some(way_id),json!({"relation_id":id,"waterway":waterway})));
             }
-            let missing: BTreeSet<_> = way
-                .nodes
-                .iter()
-                .copied()
-                .filter(|n| !nodes.contains(n))
-                .collect();
+            let missing: BTreeSet<_> = way.nodes.read_ids().filter(|n| !contains_node(n)).collect();
             if !missing.is_empty() {
                 out.push(finding(
                     "missing_main_way_nodes",
@@ -505,6 +577,10 @@ fn build(r: Request) -> Result<Value, String> {
             }
         }
     }
+    regional_checkpoint(
+        "structural_qa_findings_ready",
+        || json!({"findings": out.len()}),
+    );
     Ok(json!({"schema_version":1,"findings":out}))
 }
 pub fn run() -> Result<Value, String> {
@@ -521,42 +597,50 @@ pub(super) fn retained(
         .order
         .as_ref()
         .ok_or("missing dataset insertion order")?;
-    build(Request {
-        schema_version: 45,
-        node_ids: order.nodes.clone(),
-        relation_keys: order.relations.clone(),
-        ways: order
-            .ways
-            .iter()
-            .map(|id| {
-                let way = &data.ways[id];
-                Way {
-                    key: *id,
-                    nodes: Cow::Borrowed(&way.nodes),
-                    tags: Cow::Borrowed(&way.tags),
-                }
-            })
-            .collect(),
-        relations: order
-            .relations
-            .iter()
-            .map(|id| {
-                let rel = &data.relations[id];
-                Relation {
-                    id: *id,
-                    tags: Cow::Borrowed(&rel.tags),
-                    members: rel
-                        .members
-                        .iter()
-                        .map(|m| RawMember {
-                            kind: Some(m.kind.clone()),
-                            reference: m.r#ref.map(|id| json!(id)),
-                            role: m.role.clone(),
-                        })
-                        .collect(),
-                }
-            })
-            .collect(),
-        selected_ids,
-    })
+    let relations: Vec<_> = order
+        .relations
+        .iter()
+        .map(|id| {
+            let rel = &data.relations[id];
+            Relation {
+                id: *id,
+                tags: Cow::Borrowed(&rel.tags),
+                members: rel
+                    .members
+                    .iter()
+                    .map(|m| RawMember {
+                        kind: Some(m.kind.clone()),
+                        reference: m.r#ref.map(|id| json!(id)),
+                        role: m.role.clone(),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    fn view(key: i64, way: &raw::RawWay) -> WayRef<'_> {
+        WayRef {
+            key,
+            nodes: &way.nodes,
+            tags: &way.tags,
+        }
+    }
+    check(
+        &order.relations,
+        &relations,
+        selected_ids.as_ref(),
+        order.ways.iter().map(|id| view(*id, &data.ways[id])),
+        |id| data.ways.get(id).map(|way| view(*id, way)),
+        |id| data.nodes.contains_key(id),
+    )
+}
+
+#[test]
+fn standalone_request_rejects_duplicate_way_keys() {
+    let way = json!({"key": 7, "nodes": [1, 2], "tags": {}});
+    let request = serde_json::from_value(json!({
+        "schema_version": 45, "node_ids": [1, 2], "relation_keys": [],
+        "ways": [way, way], "relations": [], "selected_ids": null
+    }))
+    .unwrap();
+    assert_eq!(build(request).unwrap_err(), "duplicate QA way");
 }

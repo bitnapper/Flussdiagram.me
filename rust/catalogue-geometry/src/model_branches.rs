@@ -100,44 +100,79 @@ pub(crate) fn memberships(data: &pbf::Imported) -> Result<BTreeMap<i64, Vec<i64>
 // Preserve the connector between a tributary of a side stream and its
 // separately mapped downstream reach at the main stem.
 fn retain_culvert_connections(data: &pbf::Imported, branches: &mut [Value]) {
-    let contacts: HashSet<_> = branches.iter()
+    let contacts: HashSet<_> = branches
+        .iter()
         .filter(|branch| branch["kind"] == "side_stream")
         .filter_map(|branch| branch["side_tributaries"].as_array())
         .flatten()
         .filter(|child| child["kind"] == "tributary")
-        .filter_map(|child| Some((child["relation_id"].as_i64()?, child["junction_node_id"].as_i64()?)))
+        .filter_map(|child| {
+            Some((
+                child["relation_id"].as_i64()?,
+                child["junction_node_id"].as_i64()?,
+            ))
+        })
         .collect();
     if contacts.is_empty() {
         return;
     }
-    for branch in branches.iter_mut().filter(|branch| branch["kind"] == "tributary") {
-        let Some(relation_id) = branch["relation_id"].as_i64() else { continue };
-        let Some(relation) = data.relations.get(&relation_id) else { continue };
-        let Some(path) = branch["path_node_ids"].as_array() else { continue };
-        let Some(mouth) = branch["junction_node_id"].as_i64() else { continue };
+    for branch in branches
+        .iter_mut()
+        .filter(|branch| branch["kind"] == "tributary")
+    {
+        let Some(relation_id) = branch["relation_id"].as_i64() else {
+            continue;
+        };
+        let Some(relation) = data.relations.get(&relation_id) else {
+            continue;
+        };
+        let Some(path) = branch["path_node_ids"].as_array() else {
+            continue;
+        };
+        let Some(mouth) = branch["junction_node_id"].as_i64() else {
+            continue;
+        };
         let mut path = path.clone();
         if path.first().and_then(Value::as_i64) == Some(mouth) {
             path.reverse();
         }
-        let Some(upstream) = path.first().and_then(Value::as_i64) else { continue };
+        let Some(upstream) = path.first().and_then(Value::as_i64) else {
+            continue;
+        };
         if path.last().and_then(Value::as_i64) != Some(mouth) || upstream == mouth {
             continue;
         }
-        let candidates: std::collections::BTreeSet<_> = relation.members.iter()
-            .filter(|member| member.kind == "way" && matches!(member.role.as_deref().unwrap_or(""), "" | "main_stream"))
+        let candidates: std::collections::BTreeSet<_> = relation
+            .members
+            .iter()
+            .filter(|member| {
+                member.kind == "way"
+                    && matches!(member.role.as_deref().unwrap_or(""), "" | "main_stream")
+            })
             .filter_map(|member| member.r#ref)
-            .filter(|id| data.ways.get(id).is_some_and(|way| {
-                raw::tag(&way.tags, "tunnel") == "culvert"
-                    && way.nodes.first().is_some_and(|node| contacts.contains(&(relation_id, *node)))
-                    && way.nodes.last() == Some(&upstream)
-            }))
+            .filter(|id| {
+                data.ways.get(id).is_some_and(|way| {
+                    raw::tag(&way.tags, "tunnel") == "culvert"
+                        && way
+                            .nodes
+                            .first()
+                            .is_some_and(|node| contacts.contains(&(relation_id, *node)))
+                        && way.nodes.last() == Some(&upstream)
+                })
+            })
             .collect();
         if let Some(connector) = candidates.first().filter(|_| candidates.len() == 1) {
             let prefix = &data.ways[connector].nodes;
-            if prefix[..prefix.len() - 1].iter().any(|node| path.contains(&json!(node))) {
+            if prefix[..prefix.len() - 1]
+                .iter()
+                .any(|node| path.contains(&json!(node)))
+            {
                 continue;
             }
-            let mut extended: Vec<_> = prefix[..prefix.len() - 1].iter().map(|node| json!(node)).collect();
+            let mut extended: Vec<_> = prefix[..prefix.len() - 1]
+                .iter()
+                .map(|node| json!(node))
+                .collect();
             extended.extend(path);
             branch["path_node_ids"] = json!(extended);
             if let Some(ways) = branch["way_ids"].as_array_mut() {
@@ -157,6 +192,7 @@ pub(crate) fn build(
     state: &Value,
     c: Configuration,
     input: ModelInput,
+    native: Option<&crate::graph::GraphResponse>,
 ) -> Result<Value, String> {
     if c.schema_version != 80
         || c.ordering != "cpython_64_networkx_filtered_v1"
@@ -201,19 +237,21 @@ pub(crate) fn build(
                 (*source_branches
                     .get(index)
                     .ok_or("unknown publication index")?)
-                    .clone(),
+                .clone(),
             )
         })
         .collect::<Result<Vec<_>, String>>()?;
     let prepared = c
         .reuse_underground
-        .then(|| crate::underground_runs::Prepared::native(data, &state["graph"], &c.whitespace))
+        .then(|| {
+            crate::underground_runs::Prepared::native(data, &state["graph"], &c.whitespace, native)
+        })
         .transpose()?;
     let underground = |branch: Option<&Value>| {
         if let Some(prepared) = &prepared {
             prepared.run(crate::model_underground::run_request(state, &c, branch)?)
         } else {
-            crate::model_underground::runs(data, state, &c, branch)
+            crate::model_underground::runs(data, state, &c, branch, native)
         }
     };
     for b in &mut branches {
@@ -221,28 +259,16 @@ pub(crate) fn build(
         b["underground_sections"] = runs["sections"].take();
         b["underground"] = runs["full"].take();
     }
-    let edges: Vec<_> = array(&state["graph"]["edges"])?
-        .iter()
-        .map(|e| json!({"a":e["nodes"][0],"b":e["nodes"][1],"way_ids":e["way_ids"]}))
-        .collect();
-    let context = &state["terminal_context"];
-    let parent_ids = if context.is_null() {
-        json!([])
-    } else {
-        context
-            .get("all_parent_way_ids")
-            .unwrap_or(&context["way_ids"])
-            .clone()
-    };
-    let mut direct_request = json!({"memberships":memberships(data)?,
-        "path":path,"main_nodes":path,"main_index":path.iter().enumerate().map(|(index,node)|json!({"node":node,"index":index})).collect::<Vec<_>>(),
-        "distances":path.iter().zip(distances).map(|(node,distance_m)|json!({"node":node,"distance_m":distance_m})).collect::<Vec<_>>(),"mouth":path[0],"main_name":state["river_name"],
-        "main_way_ids":state["graph"]["main_way_ids"],"parent_way_ids":parent_ids,"side_way_ids":state["side_stream_way_ids"],"transfer_way_ids":state["transfer_way_ids"]});
-    direct_request["edges"] = Value::Array(edges);
-    let mut direct = crate::direct_branches::retained(data, direct_request)?;
+    let mut main_runs = underground(None)?;
+    drop(prepared);
+    crate::worker_protocol::graph_checkpoint("direct_branches_begin", state);
+    let mut direct = crate::direct_branches::retained(data, state, path, distances, native)?;
+    crate::worker_protocol::graph_checkpoint("direct_branches_end", state);
     let mut flagger = crate::model_underground::Flagger::new(data, state, &c)?;
     array(&direct["branches"])?;
-    let Value::Array(direct_branches) = direct["branches"].take() else { unreachable!() };
+    let Value::Array(direct_branches) = direct["branches"].take() else {
+        unreachable!()
+    };
     for raw in direct_branches {
         let mut b = complete(raw)?;
         b["underground"] = json!(flagger.branch(id(&b["way_id"])?, b["relation_id"].as_i64())?);
@@ -262,10 +288,11 @@ pub(crate) fn build(
             serde_json::from_value(c.feature_specs.clone()).map_err(|e| e.to_string())?;
         crate::path_events::validate_specs(&specs)?;
     } else {
-        crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger)?;
+        crate::model_side_features::attach(data, state, &c, &mut branches, &mut flagger, native)?;
     }
+    drop(flagger);
+    crate::worker_protocol::graph_checkpoint("side_features_end", state);
     retain_culvert_connections(data, &mut branches);
-    let mut main_runs = underground(None)?;
     Ok(crate::worker_protocol::model_fields([
         ("branches", Value::Array(branches)),
         (
@@ -279,7 +306,6 @@ pub(crate) fn build(
         ("underground_main_sections", main_runs["sections"].take()),
     ]))
 }
-
 
 #[cfg(test)]
 mod tests {
