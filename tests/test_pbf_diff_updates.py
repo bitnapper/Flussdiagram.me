@@ -1,6 +1,7 @@
 """Exercise update transactions and replication progress without external downloads."""
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,8 @@ def setup_update(tmp_path, mode="success", feed=FEED, sequence=1):
 from pathlib import Path
 value=json.loads(Path(sys.argv[-1]).read_text())
 field=sys.argv[sys.argv.index('-g')+1]
-print(value['url'] if field.endswith('base_url') else value['seq'])
+if field.endswith('timestamp'):print('2026-12-23T21:21:27Z')
+else:print(value['url'] if field.endswith('base_url') else value['seq'])
 ''')
     fake_command(bin_dir, "pyosmium-up-to-date", '''import sys,json,os
 from pathlib import Path
@@ -52,6 +54,12 @@ sys.exit(1 if mode in ('chunks','laterfail','stuck') and value['seq']<3 else 0)
 ''')
     fake_command(bin_dir, "curl", '''import sys,os
 from pathlib import Path
+assert '--silent' in sys.argv and '--show-error' in sys.argv
+if sys.argv[-1].endswith('/state.txt'):
+    seq = 1 if os.environ['DIFF_MODE']=='nochange' else 2
+    print('sequenceNumber='+str(seq))
+    print(r'timestamp=2026-12-2'+str(2+seq)+r'T21\\:21\\:27Z')
+    sys.exit(0)
 assert '--header' not in sys.argv
 Path(os.environ['COMMAND_LOG']+'.curl').write_text(sys.argv[-1])
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'full snapshot')
@@ -92,6 +100,7 @@ def test_diffs_publish_only_complete_update_and_invalidate_http_headers(tmp_path
     repo, _, env, pbf = setup_update(tmp_path, mode)
     result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "Aktueller Stand: 2026-12-23T21:21:27Z (Sequenz 1)\nNeuer Stand:     2026-12-24T21:21:27Z (Sequenz 2)" in result.stdout
     assert json.loads(pbf.read_text())["seq"] == sequence
     assert len(Path(env["COMMAND_LOG"]).read_text().splitlines()) == calls
     assert not pbf.with_name(pbf.name + ".http-headers").exists()
@@ -113,11 +122,27 @@ def test_current_and_legacy_geofabrik_feed_urls_use_diffs(tmp_path, feed):
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()
 
 
+def test_make_update_prefers_project_osmium_without_venv_activation(tmp_path):
+    repo, bin_dir, env, _ = setup_update(tmp_path, "nochange")
+    local = repo / ".venv/bin"
+    local.mkdir(parents=True)
+    (bin_dir / "osmium").rename(local / "osmium")
+    fake_command(bin_dir, "osmium", "import sys; sys.exit(127)")
+    result = subprocess.run(["make", "update-pbf"], cwd=repo, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Unverändert: dach-latest.osm.pbf" in result.stdout
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()
+
+
 def test_noop_preserves_pbf_mtime_bytes_and_http_headers(tmp_path):
     repo, _, env, pbf = setup_update(tmp_path, "nochange")
     previous = pbf.read_bytes(), pbf.stat().st_mtime_ns
     result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("2026-12-23T21:21:27Z (Sequenz 1)") == 2
+    assert not Path(env["COMMAND_LOG"]).exists()
+    assert "Lade Änderungen" not in result.stdout
     assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
     assert '"old"' in pbf.with_name(pbf.name + ".http-headers").read_text()
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()

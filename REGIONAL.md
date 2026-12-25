@@ -37,7 +37,11 @@ make build
 ```
 
 `make update-pbf` nutzt vorhandene PBFs und Geofabrik-Replikationsdaten, soweit
-deren Zustand ein inkrementelles Update zulässt. Ein vollständiger Download
+deren Zustand ein inkrementelles Update zulässt. Bei gültigen Replikationsdaten
+zeigt es den lokalen und den verfügbaren Stand mit UTC-Zeit und Sequenznummer
+untereinander an. Ist die lokale Sequenz aktuell, endet die Prüfung für diese
+Region ohne PBF-Download. Andernfalls lädt das Skript die Änderungen.
+Ein vollständiger Download
 bleibt für fehlende oder unbrauchbare Ausgangsdateien erforderlich.
 
 `make build` ersetzt den ausgewählten `dist-*`-Build nach den vorhandenen

@@ -10,6 +10,9 @@ if [ "${1-}" != "--download" ]; then
 fi
 
 shift
+# Use the same local tools for direct, admin and Make invocations.
+PATH="$repo_root/.venv/bin:$PATH"
+export PATH
 require_regions=0
 if [ "${1-}" = "--require-regions" ]; then
     require_regions=1
@@ -48,12 +51,29 @@ update_with_diffs() {
     esac
     sequence=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$name" 2>/dev/null) || return 1
     case "$sequence" in ''|*[!0-9]*) return 1 ;; esac
+    stamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$name" 2>/dev/null) || stamp=
+    printf 'Aktueller Stand: %s (Sequenz %s)\n' "${stamp:-unbekannt}" "$sequence"
+    # Look up only the validated regional feed. If the preview fails, let
+    # pyosmium make its normal replication check before falling back.
+    state=$(curl --silent --show-error --fail --location --max-time 20 "${replication%/}/state.txt") || state=
+    remote_sequence=$(printf '%s\n' "$state" | awk -F= '/^sequenceNumber=[0-9]+$/ {print $2; exit}')
+    remote_stamp=$(printf '%s\n' "$state" | awk -F= '/^timestamp=/ {gsub(/\\/, "", $2); print $2; exit}')
+    if [ -n "$remote_sequence" ]; then
+        printf 'Neuer Stand:     %s (Sequenz %s)\n' "${remote_stamp:-unbekannt}" "$remote_sequence"
+        if [ "$sequence" -ge "$remote_sequence" ]; then
+            printf 'Unverändert: %s\n' "$name"
+            return 0
+        fi
+    else
+        printf 'Neuer Stand:     wird durch pyosmium geprüft\n'
+    fi
+    printf 'Lade Änderungen für %s und aktualisiere die PBF …\n' "$name"
     update_dir=$(mktemp -d "./$name.update.part.XXXXXX") || exit 1
     diff_input="$name"
     diff_output="$update_dir/next.osm.pbf"
     while :; do
         diff_status=0
-        pyosmium-up-to-date -v --server "$replication" --format pbf \
+        pyosmium-up-to-date --server "$replication" --format pbf \
             --outfile "$diff_output" "$diff_input" || diff_status=$?
         case "$diff_status" in
             0|1) ;;
@@ -125,7 +145,8 @@ for region in $PBF_REGIONS; do
             set -- --header "If-Modified-Since: $modified"
         fi
     fi
-    status=$(curl --fail --location --retry 3 --dump-header "$headers" \
+    printf 'Prüfe vollständigen Download für %s …\n' "$name"
+    status=$(curl --silent --show-error --fail --location --retry 3 --dump-header "$headers" \
         --write-out '%{http_code}' "$@" --output "$partial" "$url")
     if [ "$status" = 304 ] && [ "$#" -gt 0 ] && [ -s "$name" ]; then
         rm -f -- "$partial" "$headers"
