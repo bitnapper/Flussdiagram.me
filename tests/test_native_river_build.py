@@ -49,8 +49,10 @@ def test_mapped_coordinates_match_heap(worker, osmium, tmp_path, overlap):
     if overlap:
         args += ["--pbf-input", source]
     snapshots = []
-    for mode, archive, isolated, region in ("0000", "1000", "1100", "1110", "1101", "1111"):
-        output = tmp_path / (mode + archive + isolated + region)
+    for mode, archive, isolated, region, shared in (
+        "00000", "10000", "11000", "11101", "11010", "11110", "11111"
+    ):
+        output = tmp_path / (mode + archive + isolated + region + shared)
         native = mode == "1" and isolated == "1"
         handoff = archive == "1" and (region == "1" or isolated == "0")
         staged = mode == "1" and not native and (archive, isolated, region) != ("1", "0", "0")
@@ -61,6 +63,7 @@ def test_mapped_coordinates_match_heap(worker, osmium, tmp_path, overlap):
                  "FLUSSDIAGRAMME_FINALIZATION_ARCHIVE": "1" if handoff else "0",
                  "FLUSSDIAGRAMME_STAGE_PBF": "1" if staged else "0",
                  "FLUSSDIAGRAMME_NATIVE_PBF": "1" if native else "0",
+                 "FLUSSDIAGRAMME_SHARED_PBF": shared,
                  "FLUSSDIAGRAMME_REGIONAL_ARCHIVE": archive,
                  "FLUSSDIAGRAMME_NATIVE_TRACE_MEMORY": region,
                  "FLUSSDIAGRAMME_TRACE_ARCHIVE_TARGETS": isolated,
@@ -108,7 +111,16 @@ def test_mapped_coordinates_match_heap(worker, osmium, tmp_path, overlap):
         assert result.stderr.count("regional node table:") == (imports if mode == "1" else 0)
         files = imports * (2 if overlap else 1)
         assert result.stderr.count("osmium filter exited; decoding staged PBF") == (files if staged else 0)
-        assert result.stderr.count("native PBF selection:") == (files if native else 0)
+        prefiltered = region == shared == "1"
+        assert ("isolated shared-pbf process exited" in result.stderr) == prefiltered
+        if prefiltered:
+            assert (result.stderr.index("isolated shared-pbf process exited")
+                    < result.stderr.index("isolated region-import process started"))
+            assert "isolated areas process started" not in result.stderr
+        scans = files if native else 0
+        if prefiltered:
+            scans += 2 if overlap else 1
+        assert result.stderr.count("native PBF selection:") == scans
         catalogue = json.loads((output / "site/catalogue.geojson").read_text())
         ids = {f["properties"].get("wikidata_id") for f in catalogue["features"]}
         assert "QTEST" in ids and "QOTHER" not in ids
@@ -166,3 +178,110 @@ def test_area_archive_matches_resident_polygons(worker, osmium, tmp_path, case):
     assert snapshots[0] and all(item == snapshots[0] for item in snapshots[1:])
     if case == "relation":
         assert b"Q20" in (tmp_path / "11/rivers/QTEST/river.json").read_bytes()
+
+
+def test_main_edge_failure_categories(worker, osmium, tmp_path):
+    import sys
+
+    config = tmp_path / 'runtime.json'
+    script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
+    subprocess.run([sys.executable, script, config], check=True)
+    elements = data().to_overpass_json()['elements']
+    elements.extend([
+        dict(type='node', id=800001, lon=11, lat=50),
+        dict(type='node', id=800002, lon=11.2, lat=50),
+        dict(type='way', id=800012, nodes=[800001, 800002],
+             tags={'man_made': 'pipeline', 'substance': 'water'}),
+        dict(type='way', id=800013, nodes=[800001, 800001], tags={'waterway': 'stream'}),
+        dict(type='way', id=800014, nodes=[800002, 899999], tags={'waterway': 'river'}),
+    ])
+    for i in range(1, 5):
+        elements.append(dict(type='relation', id=800020 + i,
+                             tags={'type': 'waterway', 'wikidata': f'Q{i}', 'name': f'Test {i}'},
+                             members=[dict(type='way', ref=800010 + i, role='main_stream')]))
+    source = pbf_fixtures.make_pbf({'elements': elements}, tmp_path / 'input.pbf', osmium)
+    out = tmp_path / 'out'
+    ids = ['QTEST', 'Q1', 'Q2', 'Q3', 'Q4']
+    args = [worker, '--native-build', '--runtime-config', config, '--osmium-command', osmium,
+            '--workers', '2', '--pbf-input', source, '--output', out, '--cli-report', 'summary']
+    for river in ids:
+        args.extend(['--river-id', river])
+    result = subprocess.run(args, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 2, result.stderr
+    report = json.loads((out / 'build-report.json').read_text())
+    assert report['summary']['rendered'] == 1
+    assert report['summary']['failed'] == 4
+    for view in (report, json.loads(result.stdout)):
+        assert view['failure_counts'] == {
+            'incomplete_extract': 2, 'unsupported_waterway': 1, 'processing_error': 1}
+        errors = {r['river_id']: r['error'] for r in view['rivers'] if r['status'] == 'error'}
+        assert {k: v['category'] for k, v in errors.items()} == {
+            'Q1': 'incomplete_extract', 'Q2': 'unsupported_waterway',
+            'Q3': 'processing_error', 'Q4': 'incomplete_extract'}
+        assert all(e['message'] == 'No main-river edges were found' for e in errors.values())
+
+
+def test_direct_build_releases_regional_data_before_model_batches(worker, osmium, tmp_path):
+    import sys
+
+    config = tmp_path / 'runtime.json'
+    script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
+    subprocess.run([sys.executable, script, config], check=True)
+    source = pbf_fixtures.make_pbf(data().to_overpass_json(), tmp_path / 'input.pbf', osmium)
+    args = [worker, '--native-build', '--runtime-config', config, '--osmium-command', osmium,
+            '--pbf-input', source, '--river-id', 'QTEST', '--river-id', 'QOTHER', '--workers', '2']
+    snapshots = []
+    for archive, region, batch in ('000', '100', '110', '111'):
+        out = tmp_path / (archive + region + batch)
+        env = {**os.environ, 'FLUSSDIAGRAMME_REGIONAL_ARCHIVE': archive,
+               'FLUSSDIAGRAMME_REGION_PROCESS': region, 'FLUSSDIAGRAMME_BATCH_PROCESS': batch,
+               'FLUSSDIAGRAMME_NATIVE_PBF': '1', 'FLUSSDIAGRAMME_SHARED_PBF': '1',
+               'FLUSSDIAGRAMME_MAPPED_NODES': '1'}
+        result = subprocess.run([*args, '--output', out], env=env, capture_output=True,
+                                text=True, timeout=120)
+        report = checked(result, out)
+        assert report['summary']['rendered'] == 2
+        assert 'finalization_pending' not in report
+        assert 'isolated finalize process started' not in result.stderr
+        assert ('regional archive ready:' in result.stderr) == (archive == '1')
+        assert ('isolated shared-pbf process exited' in result.stderr) == (region == '1')
+        if batch == '1':
+            assert (result.stderr.index('isolated region process exited')
+                    < result.stderr.index('isolated batch process started'))
+        snapshots.append((report['dataset_counts'], report['structural_qa'],
+                          [(r['river_id'], r['files']) for r in report['rivers']]))
+    assert all(snapshot == snapshots[0] for snapshot in snapshots)
+
+
+def test_native_memory_defaults_match_explicit_modes(worker, osmium, tmp_path):
+    import sys
+    from test_native_river_areas import dataset
+
+    config = tmp_path / 'runtime.json'
+    script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
+    subprocess.run([sys.executable, script, config], check=True)
+    source = pbf_fixtures.make_pbf(dataset().to_overpass_json(), tmp_path / 'input.pbf', osmium)
+    args = [worker, '--native-build', '--runtime-config', config, '--osmium-command', osmium,
+            '--pbf-input', source, '--areas', '--publication', '--waterbodies', '--river-id', 'QTEST']
+    flags = ('NATIVE_PBF', 'SHARED_PBF', 'FINALIZATION_ARCHIVE', 'REGION_PROCESS',
+             'BATCH_PROCESS', 'AREA_PROCESS', 'AREA_ARCHIVE', 'MAPPED_NODES', 'REGIONAL_ARCHIVE')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('FLUSSDIAGRAMME_')}
+    snapshots = []
+    for mode in ('default', '1', '0'):
+        out = tmp_path / mode
+        overrides = {} if mode == 'default' else {'FLUSSDIAGRAMME_' + k: mode for k in flags}
+        result = subprocess.run([*args, '--output', out], env={**env, **overrides},
+                                text=True, capture_output=True, timeout=120)
+        assert result.returncode == 0, result.stderr
+        for marker in ('native PBF selection:', 'isolated shared-pbf process exited',
+                       'isolated areas process exited', 'boundary archive:', 'regional node table:',
+                       'isolated region process exited', 'regional archive ready:',
+                       'isolated batch process exited', 'regional snapshot restored'):
+            assert (marker in result.stderr) == (mode != '0'), (mode, marker)
+        report = json.loads((out / 'build-report.json').read_text())
+        assert not any(report['retained_after'].values())
+        assert not list(out.glob('.flussdiagramme-build-*'))
+        assert not list(tmp_path.glob('.regional-snapshot-*'))
+        snapshots.append((report['dataset_counts'], report['rivers'][0]['files'],
+                          (out / 'site/catalogue.geojson').read_bytes()))
+    assert snapshots[0] == snapshots[1] == snapshots[2]

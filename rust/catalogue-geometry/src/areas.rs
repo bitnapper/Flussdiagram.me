@@ -296,7 +296,7 @@ impl Request {
         let source: PbfSource = serde_json::from_value(value).map_err(|e| e.to_string())?;
         // The same separate boundary selection as the Python CLI. Input order
         // and overlapping-extract merge rules are provided by the PBF importer.
-        let dir = (std::env::var("FLUSSDIAGRAMME_AREA_ARCHIVE").as_deref() == Ok("1"))
+        let dir = (crate::runtime_profile::memory_option("FLUSSDIAGRAMME_AREA_ARCHIVE"))
             .then(std::env::temp_dir);
         let mut archive = dir.as_ref().map(|_| Archive::new()).transpose()?;
         let mut data = crate::pbf::read_boundaries(
@@ -518,8 +518,9 @@ fn with_index<T>(
     {
         return Err("invalid area node".into());
     }
-    let mut polygons =
-        Polygons::new(std::env::var("FLUSSDIAGRAMME_AREA_ARCHIVE").as_deref() == Ok("1"))?;
+    let mut polygons = Polygons::new(crate::runtime_profile::memory_option(
+        "FLUSSDIAGRAMME_AREA_ARCHIVE",
+    ))?;
     let mut ways = HashMap::new();
     for w in &r.ways {
         if ways.insert(w.key, w).is_some() {

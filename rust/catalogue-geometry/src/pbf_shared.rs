@@ -6,7 +6,7 @@ use protobuf::Message;
 use std::io::{BufWriter, Write};
 
 pub(crate) fn supported(paths: &[String], filters: &[String]) -> bool {
-    std::env::var("FLUSSDIAGRAMME_NATIVE_PBF").as_deref() == Ok("1")
+    crate::runtime_profile::memory_option("FLUSSDIAGRAMME_NATIVE_PBF")
         && paths
             .iter()
             .all(|p| p.ends_with(".pbf") && !p.ends_with(".osh.pbf"))
@@ -17,13 +17,16 @@ pub(crate) fn prepare(
     paths: &[String],
     filters: &[String],
     targets: &[String],
+    boundaries: bool,
 ) -> Result<(), String> {
     if paths.len() != targets.len() || !supported(paths, filters) {
         return Err("invalid shared PBF input".into());
     }
     let started = std::time::Instant::now();
     let mut combined = filters.to_vec();
-    combined.push(BOUNDARY_FILTER.into());
+    if boundaries {
+        combined.push(BOUNDARY_FILTER.into());
+    }
     let mut total = 0;
     for (path, target) in paths.iter().zip(targets) {
         let mut input = File::open(path).map_err(|e| e.to_string())?;

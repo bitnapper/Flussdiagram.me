@@ -329,6 +329,7 @@ class AdminProject:
                     facts = row.get('facts') or {}
                     previous = rows.get('object:' + key, {})
                     error = row.get('error') or row.get('message') or row.get('reason') or ''
+                    category = error.get('category') if isinstance(error, dict) else None
                     if isinstance(error, dict):
                         error = error.get('message') or json.dumps(error, ensure_ascii=False)
                     status = row.get('status') or 'unknown'
@@ -338,7 +339,7 @@ class AdminProject:
                         row.get('name') or facts.get('name') or previous.get('name'), status, 'Build', str(error),
                         row.get('bbox') or facts.get('bbox') or previous.get('bbox'), entry_id=key,
                         entity_kind=previous.get('entity_kind') or row.get('entity_kind') or 'river',
-                        osm=osm_ids(previous.get('osm'), row, facts, ident=ident))
+                        category=category, osm=osm_ids(previous.get('osm'), row, facts, ident=ident))
                     if status in PROBLEMS or row.get('diagnostics'):
                         rows['object:' + key]['details'] = row
             if paths[3].is_file():
@@ -420,10 +421,18 @@ class AdminProject:
             self.stamp = stamp
 
     @staticmethod
-    def record(key, ident, name, status, source, reason, bbox, *, entry_id=None, entity_kind=None, osm=None):
+    def record(key, ident, name, status, source, reason, bbox, *, entry_id=None, entity_kind=None, osm=None, category=None):
         technical_reason = reason
         explanation = None
-        if reason.strip().rstrip('.') == 'No main-river edges were found':
+        if category == 'incomplete_extract':
+            reason = 'Unvollständiger Datenausschnitt'
+            explanation = ('Für den Hauptlauf fehlen Ways oder Knoten. Bitte die Abdeckung der '
+                           'PBF-Dateien und die Verweise auf die OSM-Objekte prüfen.')
+        elif category == 'unsupported_waterway':
+            reason = 'Nicht unterstützter Gewässertyp'
+            explanation = ('Die ausgewählten Ways sind vorhanden. Für keinen davon lässt sich '
+                           'ein unterstützter Gewässertyp aus den Ways oder der Relation ableiten.')
+        elif reason.strip().rstrip('.') == 'No main-river edges were found':
             reason = 'Kein nutzbarer Hauptlauf gefunden'
             explanation = ('In den geladenen Daten wurde für dieses Gewässer kein nutzbarer Linienabschnitt '
                            'des Hauptlaufs gefunden. Bitte die OSM-Ways, ihre Rollen in der Relation und '

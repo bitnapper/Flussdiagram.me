@@ -218,3 +218,22 @@ def test_cleanup_summary():
     from flussdiagramme.native_build_output import overview
     report = {'cleanup': {'removed': 2, 'freed_bytes': 12288, 'skipped': 1}}
     assert '2 Verzeichnisse entfernt, 12.0 KiB freigegeben, 1 ungeprüfte' in '\n'.join(overview(report))
+
+
+def test_failure_categories_keep_original_diagnostics_and_legacy_errors():
+    from flussdiagramme.native_build_output import completion
+
+    counts = {'incomplete_extract': 2, 'unsupported_waterway': 1, 'processing_error': 1}
+    rows = [dict(river_id=f'Q{i}', status='error',
+                 error=dict(category=key, phase='start', message='original'))
+            for i, key in enumerate(counts)]
+    text = '\n'.join(completion(dict(rivers=rows, failure_counts=counts), 1, 'out'))
+    assert 'Unvollständiger Datenausschnitt (2)' in text
+    assert 'Q0 (Unvollständiger Datenausschnitt, start)' in text
+    assert 'Nicht unterstützter Gewässertyp, start' in text
+    assert 'Verarbeitungsfehler, start' in text
+    assert text.count('original') == 3
+    del rows[0]['error']['category']
+    legacy = '\n'.join(completion(dict(rivers=rows[:1]), 1, 'out'))
+    assert 'Fehler nach Ursache' not in legacy
+    assert '(Fehler, start): original' in legacy

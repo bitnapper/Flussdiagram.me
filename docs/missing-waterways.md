@@ -48,3 +48,21 @@ python3 scripts/audit-missing-members.py \
 ```
 
 Die Zusammenfassung nennt die Anzahl unterschiedlicher fehlender Objekte. In `rivers` stehen pro Gewässer die Objekte unter `present_in_source` (möglicher Lade- oder Filterfehler, auch bei inzwischen aktualisierten PBFs) und `absent_from_sources` (außerhalb der Eingabe oder veralteter Relationsverweis). Für die weitere Untersuchung von #164 ist die erzeugte JSON-Datei ausreichend; die PBFs müssen nicht hochgeladen werden.
+
+### Fehlerursachen im nativen Regional-Build
+
+Im abgeschlossenen `build-report.json` enthält jeder fehlgeschlagene Fluss unter
+`error.category` eine Kategorie. `failure_counts` zählt die Fälle je Kategorie.
+Fehlende Zähler entsprechen null. Ältere Berichte können beide Felder weglassen.
+
+| Kategorie | Bedeutung |
+| --- | --- |
+| `incomplete_extract` | Der Hauptlauf hat keine nutzbare Kante. Mindestens ein ausgewählter Way oder ein benötigter Knoten fehlt in den geladenen Daten. |
+| `unsupported_waterway` | Alle ausgewählten Hauptlauf-Ways sind vorhanden, aber keiner hat einen unterstützten oder aus der Relation ableitbaren Gewässertyp. Das kann etwa bei einer Trinkwasserleitung vorkommen. |
+| `processing_error` | Der Build scheiterte aus einem anderen Grund, etwa an degenerierter Geometrie, bei der Modellberechnung oder beim Schreiben der Ausgabe. |
+
+Wenn Ways fehlen, hat der unvollständige Ausschnitt Vorrang vor der Typprüfung.
+Ein fehlender Verweis im geladenen Datensatz belegt für sich allein keinen
+Fehler in OSM. Sobald eine nutzbare Hauptlaufkante existiert, greift die normale
+Modellberechnung. Status, Fehlerphase, Originalmeldung, Gesamtzahl unter
+`summary.failed` und Exitcode bleiben unverändert.

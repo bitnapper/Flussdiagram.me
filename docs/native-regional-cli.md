@@ -225,7 +225,32 @@ Duplikate und Ausschlüsse. Das ist kein vollständiger DACH-Build und keine
 keinen RAM-Peak oder OOM. Ein höheres `--native-cache-mib` beseitigt diese
 Anzahlgrenze in einem alten Binary nicht.
 
-## Dateibasierte Knotenkoordinaten (experimentell)
+## Speicheroptionen im nativen Build
+
+Bei `--native-build`, `--build-rivers` und ihren Unterprozessen gelten
+die folgenden Optionen standardmäßig als eingeschaltet. Ein normaler
+Build benötigt dafür keine Umgebungsvariablen. Mit dem Wert `0` lässt
+sich jede Option abschalten, mit `1` ausdrücklich einschalten. Die
+Beispiele mit expliziten Werten dokumentieren die jeweilige Kombination.
+Separate Worker-Sitzungen und Konverter behalten ihre bisherigen Vorgaben.
+
+| Variable | Funktion |
+| --- | --- |
+| `FLUSSDIAGRAMME_NATIVE_PBF` | Native Auswahl bei unterstützten Snapshots und Filtern |
+| `FLUSSDIAGRAMME_SHARED_PBF` | Vorfilterung vor dem Regionalimport oder dem Grenzprozess |
+| `FLUSSDIAGRAMME_MAPPED_NODES` | Dateibasierte Koordinatentabellen |
+| `FLUSSDIAGRAMME_REGIONAL_ARCHIVE` | Temporäre Teilnetze für die Modellberechnung |
+| `FLUSSDIAGRAMME_REGION_PROCESS` | Separate Regionalvorbereitung bei aktivem Regionalarchiv |
+| `FLUSSDIAGRAMME_BATCH_PROCESS` | Eigener Prozess für jede offene Modellgruppe |
+| `FLUSSDIAGRAMME_AREA_ARCHIVE` | Dateibasierter Gebietsindex bei Flächenanreicherung |
+| `FLUSSDIAGRAMME_AREA_PROCESS` | Separater Grenzprozess bei aktivem Flächenarchiv |
+| `FLUSSDIAGRAMME_FINALIZATION_ARCHIVE` | Übergabe an die separate Finalisierung ohne zweiten Quellimport |
+
+Die Archive benötigen freien Platz im temporären Verzeichnis und im
+Ausgabeverzeichnis. Die Optionen aktivieren keine zusätzlichen Ausgaben.
+Sie legen keine feste Obergrenze für den Arbeitsspeicher fest.
+
+## Dateibasierte Knotenkoordinaten
 
 Mit `FLUSSDIAGRAMME_MAPPED_NODES=1` schreiben Modellprozess,
 Finalisierung und Replay Koordinaten jeweils in eine temporäre Datei unterhalb des Build-Verzeichnisses.
@@ -261,10 +286,11 @@ Es gibt keinen dauerhaften Cache zwischen Builds.
 
 Knotenreihenfolge, Tags, Ways, Relationen und räumliche Indizes bleiben im
 RAM. Die ausgewählten Flussdaten werden wie bisher separat materialisiert.
-Externe Worker-Anfragen verwenden weiter den bisherigen Import. Ohne die
-Umgebungsvariable bleibt die bisherige Hash-Tabelle aktiv.
+Externe Worker-Anfragen verwenden weiter den bisherigen Import. Mit
+`FLUSSDIAGRAMME_MAPPED_NODES=0` lässt sich die Hash-Tabelle für den
+Import außerhalb der isolierten Regionalvorbereitung und der Archivübergabe verwenden.
 
-Die Finalisierung importiert die PBF bei fehlendem Cache-Treffer erneut.
+Ohne Übergabearchiv importiert die Finalisierung die PBF bei fehlendem Cache-Treffer erneut.
 Für Gewässerflächen erzeugt sie Kataloggeometrien nur für erfolgreiche
 Flüsse. Für die Veröffentlichung prüft sie einen gesetzten Gebietsausschnitt
 direkt an den Liniensegmenten vor der JSON-Erzeugung. Danach wird der
@@ -273,7 +299,8 @@ Regionaldatensatz vor der Erstellung der Kacheln und der Website freigegeben.
 ## Regionale Vorbereitung in zwei Prozessen
 
 `FLUSSDIAGRAMME_REGION_PROCESS=1` verlagert bei aktiviertem Regionalarchiv
-und separater Finalisierung die regionale Vorbereitung in zwei Prozesse.
+die regionale Vorbereitung in zwei Prozesse. Das gilt auch für direkte
+Fluss-Builds ohne `--waterbodies` und ohne `--publication` oder `--website`.
 Der Prozess `region-import` importiert die PBF-Dateien, wählt die Ziele
 aus, prüft die Struktur und partitioniert die Quelldaten. Er schreibt
 Koordinaten, Originaldatensätze, reduzierte Indexdaten und Prüfergebnisse
@@ -330,15 +357,15 @@ Speicherbudget wird weiterhin je Welle geprüft. Eine feste RSS-Obergrenze
 ergibt sich daraus nicht. Ohne isolierten Gruppenprozess bleibt die
 bisherige Aufteilung nach Workerzahl bestehen.
 
-Der Modus ist experimentell. Er benötigt zusätzlichen Plattenplatz und
+Der Modus benötigt zusätzlichen Plattenplatz und
 Zeit für die Übergabe. Der Koordinator hält die regionale Auswahl während
 der Kindlaufzeit weiter vor. Die protokollierten Prozessspitzen sind keine
-Messung der gleichzeitigen RAM-Belegung. Ohne Schalter bleiben die Jobs im
+Messung der gleichzeitigen RAM-Belegung. Mit `FLUSSDIAGRAMME_BATCH_PROCESS=0` bleiben die Jobs im
 bisherigen Modellprozess.
 
 ## Temporäres Archiv für regionale Teilnetze
 
-Mit `FLUSSDIAGRAMME_REGIONAL_ARCHIVE=1` trennt der isolierte Modellprozess
+Mit `FLUSSDIAGRAMME_REGIONAL_ARCHIVE=1` trennt der Modellprozess
 die regionale Auswahl von der Modellberechnung. Der Modus lässt sich mit
 der dateibasierten Knotentabelle kombinieren.
 
@@ -398,8 +425,10 @@ vollständigen Way- und Relationstabellen freigegeben. Koordinaten, Knoten-Tags
 und die Reihenfolge der Tags bleiben verfügbar. Der Koordinator liest nur
 die Teilnetze der aktuellen Jobs. Nach der Modellphase wird die Archivdatei
 geschlossen und entfernt. Weder der anfängliche Import noch die getrennte
-Finalisierung sind damit speicherbegrenzt. Der Modus ist experimentell und
-bleibt bei direkten Builds ohne separaten Finalisierungsprozess inaktiv.
+Finalisierung sind damit speicherbegrenzt.
+Bei direkten Fluss-Builds schreibt der Koordinator den vollständigen
+Bericht nach der Modellphase. Dafür benötigt er weder einen separaten
+Finalisierungsprozess noch einen weiteren PBF-Import.
 
 ## Temporäres Flächenarchiv
 
@@ -777,15 +806,17 @@ Bei mehreren Eingaben bleiben die schon importierten Daten für die
 Zusammenführung erhalten. Der zusätzliche Platzbedarf entspricht höchstens
 einer gefilterten PBF-Datei pro gleichzeitig laufendem Import.
 
-Standardmäßig liest Rust direkt aus der Pipe. Im Bayern-Vergleich senkte
+Beim osmium-Import ohne Zwischendatei liest Rust direkt aus der Pipe. Im Bayern-Vergleich senkte
 die temporäre Datei zwar die gleichzeitige Belegung durch Rust, aber nicht
 die gemessene Spitze des gesamten Prozessbaums.
 
 ## Nativer PBF-Filter für Snapshots
 
 `FLUSSDIAGRAMME_NATIVE_PBF=1` aktiviert die Rust-Auswahl für gewöhnliche
-PBF-Snapshots. Der Standard bleibt `osmium tags-filter`. Die native Auswahl
-hat Vorrang vor `FLUSSDIAGRAMME_STAGE_PBF`. Andere Verwendungen von osmium,
+PBF-Snapshots. Das ist bei nativen Builds der Standard. Bei
+`FLUSSDIAGRAMME_NATIVE_PBF=0` verwendet der Import `osmium tags-filter`.
+Auch `FLUSSDIAGRAMME_STAGE_PBF=1` wählt osmium, sofern die native
+Auswahl nicht ausdrücklich mit `FLUSSDIAGRAMME_NATIVE_PBF=1` gesetzt ist. Andere Verwendungen von osmium,
 etwa zum Lesen von Quelldaten für die Website, bleiben bestehen.
 
 Unterstützt werden explizite Objekttypen n, w und r, auch kombiniert,
@@ -871,6 +902,22 @@ Auszügen bleibt erhalten. Die Zeit der Vorfilterung zählt zu
 entfernt. Für nicht unterstützte Filter oder Eingabetypen bleiben die
 getrennten Importwege aktiv.
 
-Für die anschließende Finalisierung kann zusätzlich
-`FLUSSDIAGRAMME_FINALIZATION_ARCHIVE=1` gesetzt werden. Andernfalls
-liest der Katalogprozess weiterhin die ursprünglichen Quelldateien.
+Auch ohne `--areas` lässt sich die Vorfilterung bei einem isolierten
+Regionalimport nutzen. Das gilt auch bei direkter Auswahl mit `--river-id`.
+
+```sh
+export FLUSSDIAGRAMME_NATIVE_PBF=1
+export FLUSSDIAGRAMME_SHARED_PBF=1
+export FLUSSDIAGRAMME_REGIONAL_ARCHIVE=1
+export FLUSSDIAGRAMME_REGION_PROCESS=1
+```
+
+Der Vorfilter verwendet dann nur die Gewässerfilter. Er beendet sich,
+bevor der Regionalimport die temporären Dateien öffnet. Damit fällt der
+Speicher für die Auswahl aus den Originaldateien vor dem Aufbau der
+regionalen Tabellen wieder frei. Die Vorfilterzeit zählt in diesem Fall
+zu `import_seconds`. Der zusätzliche Durchlauf benötigt temporären
+Plattenplatz. Mit `FLUSSDIAGRAMME_SHARED_PBF=0` entfällt er.
+
+Mit `FLUSSDIAGRAMME_FINALIZATION_ARCHIVE=0` liest der Katalogprozess
+bei der anschließenden Finalisierung wieder die ursprünglichen Quelldateien.

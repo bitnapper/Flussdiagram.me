@@ -166,7 +166,7 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
     }
     let _run_lock = lock(&r.output_path)?;
     if !(r.waterbodies || r.publication) {
-        return super::run(r).map(BuildOutput::Json);
+        return super::run_stage(r, plan, None, false).map(BuildOutput::Json);
     }
     let started = Instant::now();
     let profile_cache = std::env::var("FLUSSDIAGRAMME_NATIVE_PROFILE_CACHE").as_deref() == Ok("1");
@@ -192,7 +192,7 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
     } else {
         noop::input(&r, &plan).ok()
     };
-    let snapshot = (std::env::var("FLUSSDIAGRAMME_FINALIZATION_ARCHIVE").as_deref() == Ok("1"))
+    let snapshot = (crate::runtime_profile::memory_option("FLUSSDIAGRAMME_FINALIZATION_ARCHIVE"))
         .then(|| {
             tempfile::Builder::new()
                 .prefix(".regional-snapshot-")
@@ -324,7 +324,7 @@ pub(crate) fn stage(stage: &str, value: Value) -> Result<(), String> {
             if r.finalize_from.is_some() {
                 return Err("replay cannot be a model stage".into());
             }
-            super::run_stage(r, Some(value), snapshot)?;
+            super::run_stage(r, value, snapshot, true)?;
             Ok(())
         }
         "batch" => run_batch(value),
@@ -334,9 +334,15 @@ pub(crate) fn stage(stage: &str, value: Value) -> Result<(), String> {
                 paths: Vec<String>,
                 filters: Vec<String>,
                 targets: Vec<String>,
+                boundaries: bool,
             }
             let input: SharedPbf = serde_json::from_value(value).map_err(|e| e.to_string())?;
-            crate::pbf::shared::prepare(&input.paths, &input.filters, &input.targets)
+            crate::pbf::shared::prepare(
+                &input.paths,
+                &input.filters,
+                &input.targets,
+                input.boundaries,
+            )
         }
         "river-svg" => {
             let (id, model, svg): (String, Value, Value) =
