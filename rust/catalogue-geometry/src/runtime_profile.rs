@@ -6,6 +6,30 @@ use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+/// Native builds and their child stages share the low-memory defaults.
+/// Standalone converters and worker sessions retain their opt-in behavior.
+pub(crate) fn memory_option(key: &str) -> bool {
+    static BUILD: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        matches!(
+            std::env::args_os()
+                .nth(1)
+                .as_deref()
+                .and_then(|arg| arg.to_str()),
+            Some("--native-build" | "--build-rivers" | "--native-build-stage")
+        )
+    });
+    if let Some(value) = std::env::var_os(key) {
+        return value == "1";
+    }
+    // Explicit osmium staging takes precedence over the default native scanner.
+    if key == "FLUSSDIAGRAMME_NATIVE_PBF"
+        && std::env::var("FLUSSDIAGRAMME_STAGE_PBF").as_deref() == Ok("1")
+    {
+        return false;
+    }
+    *BUILD
+}
+
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Runtime {
@@ -280,6 +304,7 @@ pub(crate) fn compact_report(report: &mut Value, timings: bool) {
         &[
             "completed",
             "summary",
+            "failure_counts",
             "cache",
             "waterbodies",
             "publication",

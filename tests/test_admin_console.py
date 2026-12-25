@@ -607,3 +607,19 @@ def test_new_export_replaces_old_review_and_keeps_archive(manager, monkeypatch):
     assert manager.file(old, 'review.json').is_file()
     rows = manager.project.filtered({'status': 'all'})
     assert [row['name'] for row in rows if row['source'].endswith('/review.json')] == [latest]
+
+
+@pytest.mark.parametrize('category,label', [
+    ('incomplete_extract', 'Unvollständiger Datenausschnitt'),
+    ('unsupported_waterway', 'Nicht unterstützter Gewässertyp'),
+])
+def test_main_course_category_in_admin_report(project, category, label):
+    message = 'No main-river edges were found'
+    write(project.root / 'build-report.json', {'rivers': [{
+        'river_id': 'Q1644', 'status': 'error',
+        'error': {'phase': 'start', 'category': category, 'message': message}}]})
+    project.reload()
+    detail = project.detail('object:Q1644')
+    assert detail['reason'] == label
+    assert detail['technical_reason'] == message
+    assert project.filtered({'q': label, 'status': 'problems'})

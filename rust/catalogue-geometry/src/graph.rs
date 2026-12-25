@@ -67,6 +67,9 @@ pub(super) struct GraphResponse {
     pub(super) main_way_parts: Option<MainWayParts>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     main_course_repairs: Vec<repair::Repair>,
+    // Only the local model builder needs this. Keep the graph protocol unchanged.
+    #[serde(skip)]
+    pub(super) empty_main_reason: Option<&'static str>,
 }
 impl GraphResponse {
     // Only the small metadata used by the remaining JSON adapters is retained.
@@ -238,7 +241,10 @@ pub(super) fn build(
         main_edge_order: Vec::new(),
         main_way_parts,
         main_course_repairs,
+        empty_main_reason: None,
     };
+    let mut supported_main = false;
+    let mut missing_main_nodes = false;
     let (mut edge_indices, mut vote_indices) = (
         HashMap::<[i64; 2], usize>::new(),
         HashMap::<[i64; 2], usize>::new(),
@@ -253,12 +259,14 @@ pub(super) fn build(
         if !(crate::shared_data::flowing_kind(waterway, main) || (main && inferred.contains(wid))) {
             continue;
         }
+        supported_main |= main;
         for pair in w.nodes.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             if a == b {
                 continue;
             }
             let (Some(start), Some(end)) = (data.nodes.get(&a), data.nodes.get(&b)) else {
+                missing_main_nodes |= main;
                 continue;
             };
             let length: f64 = if let Some(exact) = &exact {
@@ -304,6 +312,22 @@ pub(super) fn build(
                 result.main_edge_order.push(k);
             }
         }
+    }
+    if result.main_edge_keys.is_empty() {
+        // A missing member can itself be the only supported way. Never infer
+        // an unsupported waterway from a partial set of relation members.
+        result.empty_main_reason = if missing_main_nodes
+            || result
+                .main_way_ids
+                .iter()
+                .any(|id| !data.ways.contains_key(id))
+        {
+            Some("incomplete_extract")
+        } else if !supported_main && !result.main_way_ids.is_empty() {
+            Some("unsupported_waterway")
+        } else {
+            None
+        };
     }
     Ok(result)
 }

@@ -293,7 +293,15 @@ gestartet.
 
 ## Fehlermeldungen verstehen
 
-„Kein nutzbarer Hauptlauf gefunden“ erläutert die technische Meldung
+Bei fehlenden Hauptlaufkanten zeigt die Konsole „Unvollständiger Datenausschnitt“,
+wenn Ways oder benötigte Knoten fehlen. „Nicht unterstützter Gewässertyp“ bedeutet,
+dass alle ausgewählten Ways vorhanden sind und keiner als Hauptlauf verwendet
+werden kann, weil sich kein unterstützter Gewässertyp ableiten lässt.
+Die [Fehlerkategorien](missing-waterways.md#fehlerursachen-im-nativen-regional-build)
+sind auch im Build-Bericht verfügbar.
+
+Bei älteren Berichten oder unklarer Ursache erläutert „Kein nutzbarer Hauptlauf
+gefunden“ die technische Meldung
 `No main-river edges were found`: In den geladenen Daten gibt es keinen nutzbaren
 Linienabschnitt des Hauptlaufs. Zu prüfen sind die zugeordneten Ways, ihre Rollen
 in der Relation und die Vollständigkeit der Ways und Knoten im verwendeten PBF.

@@ -1445,6 +1445,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                                     data,
                                                     configuration,
                                                     crate::model_start::ModelInput::CallerSupplied,
+                                                    &mut None,
                                                 )?;
                                                 state["dataset_snapshot"] =
                                                     json!({"key":key,"revision":revision});

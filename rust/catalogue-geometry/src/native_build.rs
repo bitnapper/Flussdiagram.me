@@ -260,7 +260,7 @@ fn publish(
     // Rendering expands the model into a document and a layout plan.
     // Keep these temporary allocations out of subsequent isolated batches.
     if written["bytes"].as_u64().unwrap_or(0) >= 256 * 1024
-        && std::env::var("FLUSSDIAGRAMME_BATCH_PROCESS").as_deref() == Ok("1")
+        && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_BATCH_PROCESS")
     {
         processes::child_output("river-svg", (id, model, svg), std::process::Stdio::null())?;
     } else {
@@ -354,25 +354,11 @@ impl BuildAreas {
         r: &Request,
         root: &std::path::Path,
         shared: Option<&[String]>,
-    ) -> Result<Option<(tempfile::NamedTempFile, f64)>, String> {
-        if !r.areas
-            || (r.selection.is_none() && r.river_ids.is_empty())
-            || std::env::var("FLUSSDIAGRAMME_AREA_ARCHIVE").as_deref() != Ok("1")
-            || std::env::var("FLUSSDIAGRAMME_AREA_PROCESS").as_deref() != Ok("1")
-        {
-            return Ok(None);
-        }
-        let started = Instant::now();
+        started: Instant,
+    ) -> Result<(tempfile::NamedTempFile, f64), String> {
         let file = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
         let mut source = Self::source(r);
         if let Some(paths) = shared {
-            // Exit the PBF scanner before mapping boundary nodes. Both
-            // consumers reuse the same files in the build's staging directory.
-            processes::child_output(
-                "shared-pbf",
-                json!({"paths": r.paths, "filters": r.filters, "targets": paths}),
-                std::process::Stdio::null(),
-            )?;
             source["paths"] = json!(paths);
         }
         processes::child_output(
@@ -380,7 +366,7 @@ impl BuildAreas {
             &source,
             file.reopen().map_err(|e| e.to_string())?.into(),
         )?;
-        Ok(Some((file, started.elapsed().as_secs_f64())))
+        Ok((file, started.elapsed().as_secs_f64()))
     }
 
     fn import(
@@ -460,15 +446,12 @@ impl BuildAreas {
     }
 }
 
-pub(super) fn run(r: Request) -> Result<Value, String> {
-    run_stage(r, None, None)
-}
 pub(super) fn run_stage(
     mut r: Request,
-    plan: Option<Value>,
+    plan: Value,
     snapshot: Option<PathBuf>,
+    defer_finalization: bool,
 ) -> Result<Value, String> {
-    let defer_finalization = plan.is_some();
     validate(&r)?;
     if r.finalize_from.is_some() {
         return Err("replay requires the native build supervisor".into());
@@ -512,15 +495,19 @@ pub(super) fn run_stage(
     let work = staging.path().join("work");
     fs::create_dir(&rivers).map_err(|e| e.to_string())?;
     fs::create_dir(&work).map_err(|e| e.to_string())?;
-    let shared = (r.areas
-        && (r.selection.is_some() || !r.river_ids.is_empty())
-        && [
-            "FLUSSDIAGRAMME_AREA_ARCHIVE",
-            "FLUSSDIAGRAMME_AREA_PROCESS",
-            "FLUSSDIAGRAMME_SHARED_PBF",
-        ]
-        .iter()
-        .all(|key| std::env::var(key).as_deref() == Ok("1"))
+    // Only an in-process finalizer needs the complete regional dataset.
+    // River-only builds can release it as soon as the archive is ready.
+    let archive_enabled = (defer_finalization || !(r.waterbodies || r.publication))
+        && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_REGIONAL_ARCHIVE");
+    let isolated_region =
+        archive_enabled && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_REGION_PROCESS");
+    let has_targets = r.selection.is_some() || !r.river_ids.is_empty();
+    let prepare_boundaries = has_targets
+        && r.areas
+        && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_AREA_ARCHIVE")
+        && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_AREA_PROCESS");
+    let shared = ((prepare_boundaries || (has_targets && !r.areas && isolated_region))
+        && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_SHARED_PBF")
         && crate::pbf::shared::supported(&r.paths, &r.filters))
     .then(|| {
         (0..r.paths.len())
@@ -533,14 +520,28 @@ pub(super) fn run_stage(
             })
             .collect::<Vec<_>>()
     });
-    let prepared_areas = BuildAreas::prepare(&r, staging.path(), shared.as_deref())?;
+    let source_started = Instant::now();
+    // Finish scanning the original sources before mapping regional nodes.
+    // Without an area consumer the temporary files need only river filters.
+    if let Some(paths) = &shared {
+        processes::child_output(
+            "shared-pbf",
+            json!({"paths": r.paths, "filters": r.filters, "targets": paths,
+                   "boundaries": prepare_boundaries}),
+            std::process::Stdio::null(),
+        )?;
+    }
+    let prefilter_seconds = if shared.is_some() && !prepare_boundaries {
+        source_started.elapsed().as_secs_f64()
+    } else {
+        0.0
+    };
+    let prepared_areas = prepare_boundaries
+        .then(|| BuildAreas::prepare(&r, staging.path(), shared.as_deref(), source_started))
+        .transpose()?;
     let mut store = Store::empty(r.retained_limit_bytes);
     store.model_pool = Some(batch::parallel::Pool::default());
-    let archive_enabled = defer_finalization
-        && std::env::var("FLUSSDIAGRAMME_REGIONAL_ARCHIVE").as_deref() == Ok("1");
-    let region = if archive_enabled
-        && std::env::var("FLUSSDIAGRAMME_REGION_PROCESS").as_deref() == Ok("1")
-    {
+    let region = if isolated_region {
         use std::io::Seek;
         let mut file = tempfile::tempfile_in(staging.path()).map_err(|e| e.to_string())?;
         processes::child_output(
@@ -569,6 +570,7 @@ pub(super) fn run_stage(
         index_region(&mut store, &r, staging.path(), &mut region, originals)?;
         region
     };
+    drop(plan);
     for path in shared.into_iter().flatten() {
         fs::remove_file(path).map_err(|e| e.to_string())?;
     }
@@ -596,6 +598,7 @@ pub(super) fn run_stage(
         .transpose()?;
     let (mut processed, mut failed, mut deferred, mut review_required) =
         (0usize, 0usize, 0usize, 0usize);
+    let mut failure_counts = std::collections::BTreeMap::<String, usize>::new();
     let mut batches = Vec::new();
     let mut areas = BuildAreas::import(&mut store, &r, prepared_areas)?;
     // Archived signatures are already complete. A second Arc here would
@@ -728,7 +731,7 @@ pub(super) fn run_stage(
                 );
                 batch::trace::snapshot("batch_store_before", None, &store);
             }
-            let batch = if std::env::var("FLUSSDIAGRAMME_BATCH_PROCESS").as_deref() == Ok("1") {
+            let batch = if crate::runtime_profile::memory_option("FLUSSDIAGRAMME_BATCH_PROCESS") {
                 processes::isolated_batch(&mut store, jobs, configuration, r.workers, &work)?
             } else {
                 store.regional_model_batch(
@@ -855,7 +858,22 @@ pub(super) fn run_stage(
             row["cache_check_seconds"] = json!(checks[i].1);
             live_timings.row(&row);
             match row["status"].as_str() {
-                Some("error") => failed += 1,
+                Some("error") => {
+                    failed += 1;
+                    let category = row["error"]
+                        .as_object_mut()
+                        .ok_or("missing river error")?
+                        .entry("category")
+                        .or_insert_with(|| json!("processing_error"));
+                    *failure_counts
+                        .entry(
+                            category
+                                .as_str()
+                                .ok_or("invalid error category")?
+                                .to_owned(),
+                        )
+                        .or_default() += 1;
+                }
                 Some("deferred") => deferred += 1,
                 Some("review_required") => review_required += 1,
                 _ => {}
@@ -981,10 +999,11 @@ pub(super) fn run_stage(
         "cache":{"incremental":r.incremental,"reused":reused_count,"rebuilt":rendered-reused_count,
                     "areas_rechecked":areas_rechecked,"area_models_updated":area_models_updated},
         "summary":{"requested":processed,"rendered":rendered,"failed":failed},
+        "failure_counts":failure_counts,
         "dataset_counts":imported["dataset_counts"],"workers":r.workers,"batch_size":r.batch_size,
         "structural_qa":null,
         "live_timings":live_timings.report(),
-        "timings":{"import_seconds":import_seconds,"index_seconds":index_seconds,
+        "timings":{"import_seconds":import_seconds + prefilter_seconds,"index_seconds":index_seconds,
             "structural_qa_seconds":structural_qa_seconds,
             "area_index_seconds":areas.source_seconds + areas.index_seconds,
             "area_source_seconds":areas.source_seconds,"area_geos_seconds":areas.index_seconds,
@@ -1074,7 +1093,7 @@ mod area_index_tests {
 }
 
 fn mapped_node_dir(staging: &std::path::Path) -> Option<&std::path::Path> {
-    (std::env::var("FLUSSDIAGRAMME_MAPPED_NODES").as_deref() == Ok("1")).then_some(staging)
+    (crate::runtime_profile::memory_option("FLUSSDIAGRAMME_MAPPED_NODES")).then_some(staging)
 }
 
 #[derive(serde::Serialize, Deserialize)]

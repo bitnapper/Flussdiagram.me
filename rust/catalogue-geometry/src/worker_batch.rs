@@ -190,6 +190,7 @@ impl Store {
         config["start"]["river_id"] = json!(job.river_id);
         let config: Configuration = serde_json::from_value(config).map_err(|e| e.to_string())?;
         let mut phase = "start";
+        let mut empty_main_reason = None;
         let mut timings = serde_json::Map::new();
         timings.insert("selection".into(), json!(selection_seconds));
         let mut started = Instant::now();
@@ -208,6 +209,7 @@ impl Store {
                 } else {
                     crate::model_start::ModelInput::BuildBatch
                 },
+                &mut empty_main_reason,
             )?;
             state["dataset_snapshot"] = json!({"key":dataset_key,"revision":revision});
             // Charge the same serialized size as the full worker graph without
@@ -408,8 +410,12 @@ impl Store {
                 timings.insert(phase.into(), json!(started.elapsed().as_secs_f64()));
                 trace::snapshot(phase, Some(&job.river_id), self);
                 self.discard_batch_key(&job.save_as);
+                let mut error = json!({"phase":phase,"message":message});
+                if let Some(reason) = empty_main_reason {
+                    error["category"] = json!(reason);
+                }
                 Ok(json!({"river_id":job.river_id,"status":"error",
-                        "error":{"phase":phase,"message":message},"phase_seconds":timings}))
+                        "error":error,"phase_seconds":timings}))
             }
         }
     }

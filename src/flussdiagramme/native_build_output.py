@@ -5,6 +5,13 @@ import re
 import time
 
 
+FAILURE_LABELS = {
+    'incomplete_extract': 'Unvollständiger Datenausschnitt',
+    'unsupported_waterway': 'Nicht unterstützter Gewässertyp',
+    'processing_error': 'Verarbeitungsfehler',
+}
+
+
 class Progress:
     def __init__(self, quiet=False, verbose=False, clock=time.monotonic):
         self.quiet, self.verbose, self.clock = quiet, verbose, clock
@@ -64,6 +71,10 @@ def overview(report):
            f"{rebuilt} neu gerendert, {reused} wiederverwendet, "
            f"{summary.get('failed', 0)} Fehler, {summary.get('deferred', 0)} zurückgestellt, "
            f"{summary.get('review_required', 0)} erneut prüfen")
+    counts = report.get('failure_counts') or {}
+    if counts:
+        yield 'Fehler nach Ursache: ' + ', '.join(
+            f'{label} ({counts.get(key, 0)})' for key, label in FAILURE_LABELS.items())
     cleanup = report.get('cleanup')
     if cleanup:
         yield (f"Fluss-Cache: {cleanup['removed']} Verzeichnisse entfernt, "
@@ -100,8 +111,13 @@ def problems(report):
         phase = error.get('phase') if isinstance(error, dict) else None
         message = (error.get('message') if isinstance(error, dict) else error)
         message = message or row.get('message') or row.get('reason') or 'keine Begründung im Bericht'
-        label = labels[status] + (f', {text(phase, 80)}' if phase else '')
-        yield f'  {identity} – {name} ({label}): {text(message)}'
+        label = labels[status]
+        if status == 'error' and isinstance(error, dict):
+            label = FAILURE_LABELS.get(error.get('category'), label)
+        if phase:
+            label += f', {text(phase, 80)}'
+        title = identity if name == identity else f'{identity} – {name}'
+        yield f'  {title} ({label}): {text(message)}'
     if count > 20:
         yield f'  … {count - 20} weitere Einträge; Details in build-report.json.'
 

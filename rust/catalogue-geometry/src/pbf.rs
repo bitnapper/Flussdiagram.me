@@ -248,7 +248,7 @@ fn read_objects(
                 .map_err(|e| format!("merging node tables: {e}"))?;
         }
         let mut input = File::open(&path).map_err(|e| format!("PBF {path}: {e}"))?;
-        let mut selection = if std::env::var("FLUSSDIAGRAMME_NATIVE_PBF").as_deref() == Ok("1")
+        let mut selection = if crate::runtime_profile::memory_option("FLUSSDIAGRAMME_NATIVE_PBF")
             && path.ends_with(".pbf")
             && !path.ends_with(".osh.pbf")
         {

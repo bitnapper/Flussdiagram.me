@@ -161,12 +161,14 @@ pub(super) fn build(
     data: &pbf::Imported,
     config: Configuration,
     input: ModelInput,
+    empty_main_reason: &mut Option<&'static str>,
 ) -> Result<(Value, Option<graph::GraphResponse>), String> {
     if config.schema_version != 75 {
         return Err("dataset model start requires schema_version 75".into());
     }
     let graph = graph::build(data, &config.river_id, Some(&config.geodesic_runtime))?;
     crate::worker_protocol::start_checkpoint("graph_built", &config.river_id);
+    *empty_main_reason = graph.empty_main_reason;
     let main = main_path::from_graph(&graph, config.ordering, config.sum_mode)?;
     crate::worker_protocol::start_checkpoint("main_selected", &config.river_id);
     let path = main.path().to_vec();
