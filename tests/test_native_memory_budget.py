@@ -86,9 +86,10 @@ def test_regional_cli_passes_budget_to_worker_and_explains_limit(budget, expecte
                                'summary': {'rendered': 0, 'failed': 0, 'deferred': 0, 'review_required': 0}}))
     monkeypatch.setattr(regional_native_cli, '_run_native', worker)
     monkeypatch.setattr(sys, 'argv', ['regional', '--pbf-input', 'input.pbf', '--output', str(output),
-                                    '--rust-command', 'worker', '--runtime-config', 'runtime.json', *budget])
+                                    '--rust-command', 'worker', '--runtime-config', 'runtime.json', '--publication-limit-mib', '3072', *budget])
     assert regional_cli.main() == int(failed)
     assert calls[0][calls[0].index('--native-cache-mib')+1] == str(expected)
+    assert calls[0][calls[0].index('--publication-limit-mib')+1] == '3072'
     assert (output/'keep').read_text() == 'existing'
     captured = capsys.readouterr()
     assert f'{expected} MiB' in captured.out

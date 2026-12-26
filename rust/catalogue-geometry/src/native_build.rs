@@ -77,6 +77,8 @@ pub(super) struct Request {
     batch_size: usize,
     retained_limit_bytes: usize,
     file_limit_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    publication_limit_bytes: Option<u64>,
     output_path: PathBuf,
 }
 
@@ -138,6 +140,7 @@ pub(super) fn validate(r: &Request) -> Result<(), String> {
         || r.retained_limit_bytes == 0
         || r.file_limit_bytes == 0
         || r.file_limit_bytes == u64::MAX
+        || matches!(r.publication_limit_bytes, Some(0 | u64::MAX))
         || !r.output_path.is_absolute()
     {
         return Err("invalid schema-127 native build plan or limits".into());

@@ -99,6 +99,17 @@ geprüften Ausgabedateien (Standard 512 MiB je Datei). Es ist kein Heap-Limit
 für die interne Serialisierung. Das Verzeichnis enthält nach Erfolg keine
 internen Record-/Metadatendateien oder Stagingreste.
 
+Das optionale Planfeld `publication_limit_bytes` legt eine eigene Grenze
+für die beiden Dateien `site/catalogue.geojson` und `site/manifest.json`
+sowie die HTML-Gesamtausgabe fest (HTML höchstens 8 GiB). Fehlt das Feld,
+gelten für die Dateien weiterhin `file_limit_bytes` und für die HTML-Summe
+512 MiB. Die Inventarisierung prüft dieselben Dateigrenzen auch bei
+Wiederverwendung. Einzelne Flussdateien behalten ihre bisherige Grenze.
+
+Der Objektindex verarbeitet die Manifesteinträge nacheinander. Nur die für
+die sortierte HTML-Ausgabe benötigten Felder werden gesammelt. Speicher für
+Sortierung, Seiten und Sitemap wächst weiterhin mit der Anzahl der Gewässer.
+
 ## Abnahme
 
 Die [Prüfnachweise](migration-proofs/native-river-build-validation-20261020.json)

@@ -263,6 +263,24 @@
     return response.text();
   }
 
+  // The XML stylesheet applies to direct SVG views. Inline SVGs need the
+  // same rules inside the diagram, with the original cascade and lifetime.
+  const diagramStyles = new Map();
+  async function fetchDiagram(url) {
+    const text = await fetchText(url);
+    const match = text.match(/^<\?xml-stylesheet type="text\/css" href="(\.\.\/\.\.\/diagram-[a-f0-9]{16}\.css)"\?>$/m);
+    if (!match) return text;
+    const stylesheet = new URL(match[1], url).href;
+    if (!diagramStyles.has(stylesheet)) {
+      diagramStyles.set(stylesheet, fetchText(stylesheet).catch(error => {
+        diagramStyles.delete(stylesheet);
+        throw error;
+      }));
+    }
+    const css = await diagramStyles.get(stylesheet);
+    return text.replace("<!--diagram-style-->", () => `<style>${css}</style>`);
+  }
+
   async function fetchJson(url, options = {}) {
     return JSON.parse(await fetchText(url, options));
   }
@@ -3204,7 +3222,7 @@
       const [geometry, river, svgText] = await Promise.all([
         loadRiverGeometry(entry),
         fetchJson(resolveFromManifest(entry.artifacts.river_json)),
-        entry.artifacts.svg ? fetchText(resolveFromManifest(entry.artifacts.svg)) : Promise.resolve(null)
+        entry.artifacts.svg ? fetchDiagram(resolveFromManifest(entry.artifacts.svg)) : Promise.resolve(null)
       ]);
       if (requestId !== state.requestId) {
         return;

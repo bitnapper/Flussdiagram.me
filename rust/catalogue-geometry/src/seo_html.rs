@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
+pub(crate) const NATIVE_LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 const LIMIT: u64 = 512 * 1024 * 1024;
 const INPUT_LIMIT: u64 = 16 * 1024 * 1024;
 const ORIGIN: &str = "https://flussdiagram.me/";
@@ -370,14 +371,18 @@ fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {
     };
     i64::try_from(ns).map_err(|e| e.to_string())
 }
-fn build(r: Request, mut written: impl FnMut(&str, &str)) -> Result<(usize, usize), String> {
+fn build(
+    r: Request,
+    max_output: u64,
+    mut written: impl FnMut(&str, &str),
+) -> Result<(usize, usize), String> {
     if r.schema_version != 116
         || !r.root.is_absolute()
         || !r.staging_root.is_absolute()
         || r.input_limit_bytes == 0
         || r.input_limit_bytes > INPUT_LIMIT
         || r.output_limit_bytes == 0
-        || r.output_limit_bytes > LIMIT
+        || r.output_limit_bytes > max_output
         || r.records.len() > 1_000_000
     {
         return Err("invalid SEO HTML schema/path/limit".into());
@@ -514,7 +519,7 @@ fn build(r: Request, mut written: impl FnMut(&str, &str)) -> Result<(usize, usiz
 // keep the paths needed to adopt the staged pages here.
 pub(crate) fn publish(request: Request) -> Result<Vec<String>, String> {
     let mut paths = Vec::with_capacity(request.records.len() + 5);
-    build(request, |name, _| paths.push(name.to_owned()))?;
+    build(request, NATIVE_LIMIT, |name, _| paths.push(name.to_owned()))?;
     paths.sort_unstable();
     Ok(paths)
 }
@@ -522,7 +527,7 @@ pub(crate) fn publish(request: Request) -> Result<Vec<String>, String> {
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     let mut files = Vec::new();
-    let (records, pages) = build(request, |name, text| {
+    let (records, pages) = build(request, LIMIT, |name, text| {
         files.push(json!({"path":name,"bytes":text.len(),"sha256":format!("{:x}",Sha256::digest(text.as_bytes()))}));
     })?;
     files.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
