@@ -407,6 +407,10 @@ impl<'a> Selection<'a> {
     }
 }
 
+pub(super) fn supported(filters: &[String]) -> bool {
+    !filters.is_empty() && filters.iter().all(|s| Rule::parse(s).is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -496,8 +500,4 @@ mod tests {
         group.dense.mut_or_insert_default().lon.clear();
         assert!(selection().prune(&mut group, &[]).is_err());
     }
-}
-
-pub(super) fn supported(filters: &[String]) -> bool {
-    !filters.is_empty() && filters.iter().all(|s| Rule::parse(s).is_some())
 }

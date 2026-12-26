@@ -114,7 +114,7 @@ pub(super) fn prepare_retained(data: &crate::pbf::Imported, value: Value) -> Res
 pub(crate) struct CompactGeometry {
     file: std::cell::RefCell<std::fs::File>,
     spans: HashMap<String, (u64, usize)>,
-    entry_bytes: usize,
+    peak_geometry: usize,
 }
 
 impl CompactGeometry {
@@ -124,7 +124,7 @@ impl CompactGeometry {
         Ok(Self {
             file: file.into(),
             spans: HashMap::new(),
-            entry_bytes: 0,
+            peak_geometry: 0,
         })
     }
 
@@ -134,26 +134,40 @@ impl CompactGeometry {
             return Err("duplicate native river geometry".into());
         }
         let bytes = serde_json::to_vec(geometry).map_err(|e| e.to_string())?;
-        // The plan already contains the empty braces. Count each escaped key,
-        // colon, raw geometry, and the comma before each subsequent entry.
-        let key = serde_json::to_vec(&id).map_err(|e| e.to_string())?;
-        let total = self
-            .entry_bytes
-            .checked_add(key.len())
-            .and_then(|n| n.checked_add(1 + usize::from(!self.spans.is_empty())))
-            .and_then(|n| n.checked_add(bytes.len()))
-            .ok_or("river geometry size overflow")?;
         let file = self.file.get_mut();
         let start = file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
         file.write_all(&bytes)
             .map_err(|e| format!("write river geometry {id}: {e}"))?;
         self.spans.insert(id, (start, bytes.len()));
-        self.entry_bytes = total;
+        self.peak_geometry = self.peak_geometry.max(bytes.len());
         Ok(())
     }
 
-    pub(crate) fn entry_bytes(&self) -> usize {
-        self.entry_bytes
+    fn connection_bytes(&self, record: &Value) -> Result<usize, String> {
+        let connections = record["model"]["connections"]
+            .as_array()
+            .ok_or("missing waterbody connections")?;
+        connections.iter().try_fold(0usize, |total, connection| {
+            let id = connection["river_id"]
+                .as_str()
+                .ok_or("missing connection identity")?;
+            total
+                .checked_add(self.spans.get(id).map_or(0, |span| span.1))
+                .ok_or_else(|| "waterbody geometry size overflow".to_string())
+        })
+    }
+
+    pub(crate) fn working_bytes(&self) -> Option<usize> {
+        // Include spare buckets, key allocations and the largest set of
+        // geometries held while resolving one waterbody’s ports.
+        // The remaining coordinates live in the scratch file.
+        let bucket = std::mem::size_of::<(String, (u64, usize))>() + 1;
+        let table = self.spans.capacity().checked_mul(bucket * 2)?;
+        let index = self
+            .spans
+            .keys()
+            .try_fold(table, |n, id| n.checked_add(id.capacity()))?;
+        index.checked_add(self.peak_geometry.checked_mul(16)?)
     }
 
     pub(crate) fn get(&self, id: &str) -> Result<Option<Value>, String> {
@@ -297,7 +311,20 @@ pub(super) fn prepare_native(
     )?;
     phase.complete();
     drop(selected);
-    prepare_inputs(data, r, Some((fallback, rivers, bounds)), Some(emit))
+    // Unresolved connections can retain several fallback geometries until
+    // the last river of the current waterbody has been inspected.
+    let mut peak = fallback.peak_geometry;
+    let prepared = prepare_inputs(
+        data,
+        r,
+        Some((fallback, rivers, bounds)),
+        Some(&mut |record| {
+            peak = peak.max(fallback.connection_bytes(record)?);
+            emit(record)
+        }),
+    )?;
+    fallback.peak_geometry = peak;
+    Ok(prepared)
 }
 
 type NativeRivers<'a> = (&'a CompactGeometry, Vec<ConnectedRiver>, Vec<[f64; 4]>);
@@ -1228,10 +1255,10 @@ mod retained_tests {
     use super::*;
 
     #[test]
-    fn scratch_geometry_random_access_and_wire_size() {
+    fn scratch_geometry_random_access_and_working_set() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = CompactGeometry::new(dir.path()).unwrap();
-        assert_eq!(store.entry_bytes(), 0);
+        assert_eq!(store.working_bytes(), Some(0));
         let a = json!({"type":"LineString","coordinates":[[0.1234567890123456,2],[3,4]]});
         let b = json!({"type":"MultiLineString","coordinates":[[[4,5],[6,7]]]});
         let id = "Q\"ä";
@@ -1242,10 +1269,17 @@ mod retained_tests {
         assert_eq!(store.get("missing").unwrap(), None);
         assert!(store.insert(id.into(), &b).is_err());
         assert_eq!(store.get(id).unwrap(), Some(a.clone()));
-        let wire = json!({(id):a,"W2":b});
+        let large = json!({"coordinates":vec![12345; 10000]});
+        store.insert("W3".into(), &large).unwrap();
+        let before = store.working_bytes().unwrap();
+        assert!(before >= 16 * serde_json::to_vec(&large).unwrap().len());
+        store.insert("W4".into(), &large).unwrap();
+        let after = store.working_bytes().unwrap();
+        assert!(after > before && after - before < 4096);
+        let record = json!({"model":{"connections":[{"river_id":"W3"},{"river_id":"W4"}]}});
         assert_eq!(
-            store.entry_bytes() + 2,
-            serde_json::to_vec(&wire).unwrap().len()
+            store.connection_bytes(&record).unwrap(),
+            2 * serde_json::to_vec(&large).unwrap().len()
         );
         drop(store);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);

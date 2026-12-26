@@ -336,9 +336,12 @@ fn pbf_source_dates(paths: &[String], osmium: &str) -> Vec<(String, Option<Strin
 }
 
 // Ignore the large OSM ID arrays and other fields used only by the catalogue.
-#[derive(Deserialize)]
-struct WebManifest {
-    rivers: Vec<WebEntry>,
+struct PageEntry {
+    id: String,
+    name: String,
+    wikidata: bool,
+    waterbody: bool,
+    length_km: Option<f64>,
 }
 #[derive(Deserialize)]
 struct WebEntry {
@@ -421,24 +424,45 @@ pub(super) fn publish(
         fs::write(target, bytes).map_err(|e| e.to_string())?;
     }
     drop(prepared);
-    use std::io::{BufReader, Read, Seek};
-    manifest.rewind().map_err(|e| e.to_string())?;
-    let entries = serde_json::from_reader::<_, WebManifest>(BufReader::new(manifest.take(limit)))
-        .map_err(|e| e.to_string())?
-        .rivers;
-    let count = entries.len();
+    let publication_limit = request.publication_limit_bytes.unwrap_or(limit);
     let phase = memory::Phase::start("website_objects");
-    let inputs = entries.iter().map(|entry| {
-        let path = root.join(&entry.artifacts.river_json);
-        let file = crate::object_index::File {
-            mtime_ns: stamp(&path)?,
-            bytes: fs::metadata(&path).map_err(|e| e.to_string())?.len(),
-            path,
-        };
-        Ok((entry.id(), file))
-    });
     let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
-    let objects = crate::object_publication::publish(root, stage.path(), limit, inputs)?;
+    // Feed the object index directly. Keep only the fields needed for the
+    // sorted HTML pages, dropping each artifact path before the next row.
+    let mut sorted = Vec::new();
+    let objects = crate::object_publication::publish(root, stage.path(), limit, |emit| {
+        publication::visit_typed_array(
+            &mut manifest,
+            publication_limit,
+            "rivers",
+            &mut |entry: WebEntry| {
+                let path = root.join(&entry.artifacts.river_json);
+                emit(
+                    entry.id(),
+                    crate::object_index::File {
+                        mtime_ns: stamp(&path)?,
+                        bytes: fs::metadata(&path).map_err(|e| e.to_string())?.len(),
+                        path,
+                    },
+                )?;
+                let wikidata = entry.wikidata_id.as_deref().is_some_and(|s| !s.is_empty());
+                sorted.push(PageEntry {
+                    id: entry
+                        .river_id
+                        .or(entry.wikidata_id)
+                        .ok_or("missing website identity")?,
+                    name: entry.name,
+                    waterbody: entry.entity_kind.as_deref() == Some("waterbody"),
+                    wikidata,
+                    length_km: entry.length_km,
+                });
+                Ok(())
+            },
+        )
+        .map(|_| ())
+    })?;
+    drop(manifest);
+    let count = sorted.len();
     adopt(
         stage.path(),
         &root.join("object-index"),
@@ -446,13 +470,12 @@ pub(super) fn publish(
     )?;
     phase.complete();
     let phase = memory::Phase::start("website_html");
-    let mut sorted = entries;
     let fold = |s: &str| {
         s.chars()
             .map(|c| folds.get(&c).cloned().unwrap_or_else(|| c.to_string()))
             .collect::<String>()
     };
-    sorted.sort_by_cached_key(|e| (fold(&e.name), e.id().to_owned()));
+    sorted.sort_by_cached_key(|e| (fold(&e.name), e.id.clone()));
     let mut urls = vec![
         r.site_url.clone(),
         format!("{}rivers.html", r.site_url),
@@ -463,12 +486,11 @@ pub(super) fn publish(
     let records = sorted
         .into_iter()
         .map(|entry| {
-            let id = entry.id().to_owned();
+            let id = entry.id;
             let relative = format!("rivers/{id}.html");
             let canonical = format!("{}{relative}", r.site_url);
             urls.push(canonical.clone());
-            let wikidata = entry.wikidata_id.as_deref().is_some_and(|s| !s.is_empty());
-            let app_url = if wikidata {
+            let app_url = if entry.wikidata {
                 format!("{}#wikidata={id}", r.site_url)
             } else {
                 format!(
@@ -482,7 +504,7 @@ pub(super) fn publish(
                     &id[1..]
                 )
             };
-            let waterbody = entry.entity_kind.as_deref() == Some("waterbody");
+            let waterbody = entry.waterbody;
             let area = if waterbody {
                 let model = root.join(format!("waterbodies/{id}/waterbody.json"));
                 fs::metadata(&model)
@@ -495,7 +517,9 @@ pub(super) fn publish(
                 None
             };
             crate::seo_html::Record {
-                wikidata_url: wikidata.then(|| format!("https://www.wikidata.org/wiki/{id}")),
+                wikidata_url: entry
+                    .wikidata
+                    .then(|| format!("https://www.wikidata.org/wiki/{id}")),
                 river_id: id,
                 name: entry.name,
                 waterbody,
@@ -528,7 +552,10 @@ pub(super) fn publish(
         root: root.to_owned(),
         staging_root: stage.path().to_owned(),
         input_limit_bytes: limit.min(16 * 1024 * 1024),
-        output_limit_bytes: 512 * 1024 * 1024,
+        output_limit_bytes: request
+            .publication_limit_bytes
+            .unwrap_or(512 * 1024 * 1024)
+            .min(crate::seo_html::NATIVE_LIMIT),
         site_url: r.site_url.clone(),
         index_url: format!("{}rivers.html", r.site_url),
         stylesheet: format!("../app.css?v={}", versions["app.css"]),

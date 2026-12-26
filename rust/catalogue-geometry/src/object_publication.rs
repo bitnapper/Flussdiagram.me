@@ -104,7 +104,7 @@ fn build(
     stage: &Path,
     input_limit: u64,
     output_limit: u64,
-    records: impl Iterator<Item = Result<Record, String>>,
+    visit: impl FnOnce(&mut dyn FnMut(Record) -> Result<(), String>) -> Result<(), String>,
     include_cache: bool,
 ) -> Result<Value, String> {
     if !root.is_absolute()
@@ -130,13 +130,13 @@ fn build(
     let owned = tempfile::tempdir_in(&stage).map_err(|e| e.to_string())?;
     let mut spool = tempfile::tempfile_in(&stage).map_err(|e| e.to_string())?;
     let mut shards: Vec<Shard> = (0..256).map(|_| Shard::default()).collect();
-    let mut rivers = Vec::with_capacity(records.size_hint().0);
+    let mut rivers = Vec::new();
     let mut cache: Vec<(String, String)> = Vec::new();
     let mut cache_positions: HashMap<String, (usize, usize)> = HashMap::new();
     let mut history: BTreeMap<usize, Value> = BTreeMap::new();
     let mut scans = 0;
-    for (record_position, record) in records.enumerate() {
-        let record = record?;
+    visit(&mut |record| {
+        let record_position = rivers.len();
         if record.river_id.is_empty() {
             return Err("empty object publication river identity".into());
         }
@@ -168,8 +168,7 @@ fn build(
         rivers.push(record.river_id);
         let river_id = &rivers[record_position];
         if !include_cache {
-            add_keys(keys)?;
-            continue;
+            return add_keys(keys);
         }
         let content = crate::artifact_json::named_raw([
             (
@@ -194,7 +193,8 @@ fn build(
             cache_positions.insert(river_id.clone(), (cache.len(), record_position));
             cache.push((river_id.clone(), content));
         }
-    }
+        Ok(())
+    })?;
     let mut files = Vec::new();
     let mut total = 0_u64;
     let mut write = |name: String, text: String| -> Result<(), String> {
@@ -239,22 +239,29 @@ fn build(
     std::fs::rename(owned.path(), stage.join("result")).map_err(|e| e.to_string())?;
     Ok(json!({"schema_version":114,"files":files,"records":rivers.len(),"scanned":scans}))
 }
-pub(crate) fn publish<'a>(
+pub(crate) fn publish(
     root: &Path,
     stage: &Path,
     limit: u64,
-    inputs: impl Iterator<Item = Result<(&'a str, File), String>>,
+    visit: impl FnOnce(&mut dyn FnMut(&str, File) -> Result<(), String>) -> Result<(), String>,
 ) -> Result<Value, String> {
-    let records = inputs.map(|input| {
-        let (id, file) = input?;
-        Ok(Record {
-            river_id: id.to_owned(),
-            stamp: (String::new(), file.mtime_ns, file.bytes),
-            path: file.path,
-            keys: None,
-        })
-    });
-    build(root, stage, limit.min(LIMIT), LIMIT, records, false)
+    build(
+        root,
+        stage,
+        limit.min(LIMIT),
+        LIMIT,
+        |emit| {
+            visit(&mut |id, file| {
+                emit(Record {
+                    river_id: id.to_owned(),
+                    stamp: (String::new(), file.mtime_ns, file.bytes),
+                    path: file.path,
+                    keys: None,
+                })
+            })
+        },
+        false,
+    )
 }
 pub fn run() -> Result<Value, String> {
     let r: Request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
@@ -266,7 +273,7 @@ pub fn run() -> Result<Value, String> {
         &r.staging_root,
         r.input_limit_bytes,
         r.output_limit_bytes,
-        r.records.into_iter().map(Ok),
+        |emit| r.records.into_iter().try_for_each(emit),
         true,
     )
 }
@@ -278,7 +285,7 @@ mod tests {
     fn native_website_only_stages_public_shards() {
         let root = tempfile::tempdir().unwrap();
         let stage = tempfile::tempdir_in(root.path()).unwrap();
-        let result = publish(root.path(), stage.path(), LIMIT, std::iter::empty()).unwrap();
+        let result = publish(root.path(), stage.path(), LIMIT, |_| Ok(())).unwrap();
         assert_eq!(result["files"].as_array().unwrap().len(), 256);
         let output = stage.path().join("result");
         assert!(output.join("255.json").is_file());

@@ -84,20 +84,26 @@ fn feature(v: &Value) -> String {
 // The target directory stays private until all files and limits are checked.
 struct ArrayFile {
     out: BufWriter<fs::File>,
-    empty: bool,
+    count: usize,
+    largest_entry: usize,
 }
 impl ArrayFile {
     fn new(path: &Path, mut header: String, key: &str) -> Result<Self, String> {
         let mut out = BufWriter::new(fs::File::create_new(path).map_err(|e| e.to_string())?);
         header.pop(); // reopen the compact object emitted by named_raw
         write!(out, r#"{header},"{key}":["#).map_err(|e| e.to_string())?;
-        Ok(Self { out, empty: true })
+        Ok(Self {
+            out,
+            count: 0,
+            largest_entry: 0,
+        })
     }
     fn push(&mut self, text: &str) -> Result<(), String> {
-        if !self.empty {
+        if self.count != 0 {
             self.out.write_all(b",").map_err(|e| e.to_string())?;
         }
-        self.empty = false;
+        self.count += 1;
+        self.largest_entry = self.largest_entry.max(text.len());
         self.out
             .write_all(text.as_bytes())
             .map_err(|e| e.to_string())
@@ -169,11 +175,28 @@ fn link(source: &Path, target: &Path, limit: u64) -> Result<(), String> {
     }
     Ok(())
 }
+#[derive(Clone, Copy)]
+struct Limits {
+    file: u64,
+    publication: u64,
+}
+
+impl From<&Request> for Limits {
+    fn from(request: &Request) -> Self {
+        Self {
+            file: request.file_limit_bytes,
+            publication: request
+                .publication_limit_bytes
+                .unwrap_or(request.file_limit_bytes),
+        }
+    }
+}
+
 fn files(
     root: &Path,
     directory: &Path,
     depth: usize,
-    limit: u64,
+    limits: Limits,
     emit: &mut impl FnMut(Value) -> Result<(), String>,
 ) -> Result<(), String> {
     if depth > 4 {
@@ -193,10 +216,18 @@ fn files(
         }
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_dir() {
-            files(root, &entry.path(), depth + 1, limit, emit)?;
+            files(root, &entry.path(), depth + 1, limits, emit)?;
         } else if kind.is_file() {
             let path = entry.path();
             let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
+            let limit = if matches!(
+                relative.to_str(),
+                Some("manifest.json" | "catalogue.geojson")
+            ) {
+                limits.publication
+            } else {
+                limits.file
+            };
             emit(file(
                 &path,
                 &format!("site/{}", relative.to_string_lossy()),
@@ -217,7 +248,7 @@ struct FileList {
 }
 
 impl FileList {
-    fn capture(root: &Path, limit: u64) -> Result<Self, String> {
+    fn capture(root: &Path, limit: Limits) -> Result<Self, String> {
         let file = tempfile::tempfile().map_err(|e| e.to_string())?;
         let mut writer = BufWriter::with_capacity(256 * 1024, file);
         let mut count = 0;
@@ -275,14 +306,14 @@ impl serde::Serialize for Publication {
     }
 }
 
-fn reused(root: &Path, signature: &str, limit: u64) -> Option<Value> {
+fn reused(root: &Path, signature: &str, limit: Limits) -> Option<Value> {
     let root = root.join("site");
     cache::directory(&root).ok()?;
     let state = root.join(STATE);
     if !fs::symlink_metadata(&state).ok()?.file_type().is_file() {
         return None;
     }
-    let text = read(&state, limit).ok()?;
+    let text = read(&state, limit.file).ok()?;
     let mut state: Value = serde_json::from_str(&text).ok()?;
     drop(text);
     let mut result = state["result"].take();
@@ -330,6 +361,8 @@ fn prepare(
     #[derive(serde::Serialize)]
     struct Signature<'a, T> {
         base: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        publication_limit_bytes: Option<u64>,
         region_bbox: Value,
         rivers: &'a BTreeMap<String, T>,
         schema_version: u32,
@@ -339,6 +372,7 @@ fn prepare(
     }
     let signature = hash(&Signature {
         base,
+        publication_limit_bytes: r.publication_limit_bytes,
         region_bbox: json!(r
             .publication_bbox
             .or(r.selection.as_ref().and_then(|s| s.region_bbox))),
@@ -365,11 +399,7 @@ pub(super) fn cached(
         return Ok(None);
     }
     let prepared = prepare(r, rows, base, water)?;
-    Ok(reused(
-        &r.output_path,
-        &prepared.signature,
-        r.file_limit_bytes,
-    ))
+    Ok(reused(&r.output_path, &prepared.signature, r.into()))
 }
 
 fn visit_rivers(
@@ -447,7 +477,7 @@ pub(super) fn build(
         signature,
     } = prepare(r, rows, base, water)?;
     if r.incremental {
-        if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
+        if let Some(result) = reused(&r.output_path, &signature, r.into()) {
             return Ok(result);
         }
     }
@@ -501,7 +531,10 @@ pub(super) fn build(
     } else {
         None
     };
-    let manifest_len = manifest.finish(None, r.file_limit_bytes)?;
+    let page_count = manifest.count;
+    let largest_entry = manifest.largest_entry;
+    let publication_limit = Limits::from(r).publication;
+    let manifest_len = manifest.finish(None, publication_limit)?;
     phase.complete();
     memory::release_unused("manifest");
     let phase = memory::Phase::start("catalogue");
@@ -513,10 +546,7 @@ pub(super) fn build(
         ("schema_version", "1".into()),
         ("generator", generator_json),
     ];
-    let mut metadata =
-        json!({"type":"FeatureCollection","schema_version":1,"generator":generator,"features":[]});
     if let Some(b) = region {
-        metadata["region_bbox"] = json!(b);
         fields.push(("region_bbox", encode(&json!(b))));
     }
     let mut catalogue = ArrayFile::new(
@@ -525,13 +555,7 @@ pub(super) fn build(
         "features",
     )?;
     let mut bbox: Option<[f64; 4]> = None;
-    let mut bytes = SerializedBytes::default();
     let mut emit = |f: Value| -> Result<(), String> {
-        // Preserve the plan estimate based on serde_json's compact spelling.
-        if !catalogue.empty {
-            bytes.write_all(b",").map_err(|e| e.to_string())?;
-        }
-        serde_json::to_writer(&mut bytes, &f).map_err(|e| e.to_string())?;
         if let Some(b) = f.get("bbox") {
             let b: [f64; 4] = serde_json::from_value(b.clone()).map_err(|e| e.to_string())?;
             match &mut bbox {
@@ -575,15 +599,26 @@ pub(super) fn build(
     } else {
         0
     };
-    catalogue.finish(bbox, r.file_limit_bytes)?;
-    if let Some(b) = bbox {
-        metadata["bbox"] = json!(b);
-    }
-    serde_json::to_writer(&mut bytes, &metadata).map_err(|e| e.to_string())?;
-    let estimate = bytes
-        .0
-        .checked_add(manifest_len)
-        .and_then(|n| n.checked_mul(16))
+    // Both arrays are streamed. Allow for one decoded item and for the
+    // retained names, sorted SEO records and URLs when producing the website.
+    let peak_item = catalogue.largest_entry.max(largest_entry);
+    catalogue.finish(bbox, publication_limit)?;
+    // Reserve the encoded manifest size for variable strings, plus page
+    // records, sort keys, index links and copies of the configured URL.
+    let pages = if let Some(site) = &r.website {
+        site.site_url
+            .len()
+            .checked_mul(6)
+            .and_then(|n| n.checked_add(1024))
+            .and_then(|n| n.checked_mul(page_count))
+            .and_then(|n| n.checked_add(manifest_len))
+            .ok_or("website plan estimate overflow")?
+    } else {
+        0
+    };
+    let estimate = peak_item
+        .checked_mul(16)
+        .and_then(|n| n.checked_add(pages))
         .and_then(|n| n.checked_add(web.as_ref().map_or(0, |w| w.estimated_bytes)))
         .ok_or("publication plan estimate overflow")?;
     let held = store
@@ -661,14 +696,15 @@ fn finish_pending(
     let runtime = &r.model_configuration["features"];
     let tile_request = json!({"schema_version":53,"catalogue":{"bbox":bbox},"manifest":null,
         "geos_library":runtime["geos_library"],"geos_version":runtime["geos_version"],"output_dir":target});
+    let publication_limit = Limits::from(r).publication;
     let mut catalogue_count = 0;
     let tile_count = crate::catalogue_tiles::publish(
         tile_request,
         |emit| {
-            catalogue_count = visit_index_array(&mut file, r.file_limit_bytes, "features", emit)?;
+            catalogue_count = visit_index_array(&mut file, publication_limit, "features", emit)?;
             Ok(())
         },
-        |emit| visit_index_array(&mut manifest, r.file_limit_bytes, "rivers", emit).map(|_| ()),
+        |emit| visit_index_array(&mut manifest, publication_limit, "rivers", emit).map(|_| ()),
     )?;
     drop(file);
     phase.complete();
@@ -687,7 +723,7 @@ fn finish_pending(
         "catalogue_features":catalogue_count,"tiles":tile_count,
         "estimated_plan_bytes":estimate});
     result["files"] = Value::Null;
-    let files = FileList::capture(&target, r.file_limit_bytes)?;
+    let files = FileList::capture(&target, r.into())?;
     result["phase_seconds"] = json!({"total":elapsed+started.elapsed().as_secs_f64()});
     let result = Publication {
         fields: result,
@@ -708,8 +744,83 @@ fn finish_pending(
     Ok(result)
 }
 
+// Manifest and catalogue are produced in different phases. Rewind the same
+// file and skip the other array without building its JSON tree.
+fn visit_index_array(
+    file: &mut fs::File,
+    limit: u64,
+    field: &str,
+    mut emit: impl FnMut(Value) -> Result<(), String>,
+) -> Result<usize, String> {
+    visit_typed_array(file, limit, field, &mut emit)
+}
+
+pub(super) fn visit_typed_array<T: serde::de::DeserializeOwned>(
+    file: &mut fs::File,
+    limit: u64,
+    field: &str,
+    emit: &mut dyn FnMut(T) -> Result<(), String>,
+) -> Result<usize, String> {
+    use serde::de::{
+        DeserializeSeed, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor,
+    };
+    use std::io::{BufReader, Seek};
+    struct Items<'a, T>(&'a str, &'a mut dyn FnMut(T) -> Result<(), String>);
+    impl<'de, T: Deserialize<'de>> DeserializeSeed<'de> for Items<'_, T> {
+        type Value = usize;
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<usize, D::Error> {
+            d.deserialize_seq(self)
+        }
+    }
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Items<'_, T> {
+        type Value = usize;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "index field {}", self.0)
+        }
+        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<usize, M::Error> {
+            let mut count = None;
+            while let Some(key) = map.next_key::<String>()? {
+                if key == self.0 {
+                    if count.is_some() {
+                        return Err(M::Error::custom("duplicate index field"));
+                    }
+                    count = Some(map.next_value_seed(Items(self.0, self.1))?);
+                } else {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+            count.ok_or_else(|| M::Error::custom(format!("missing index field {}", self.0)))
+        }
+        fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Result<usize, S::Error> {
+            let mut count = 0;
+            while let Some(item) = seq.next_element::<T>()? {
+                (self.1)(item).map_err(S::Error::custom)?;
+                count += 1;
+            }
+            Ok(count)
+        }
+    }
+    if file.metadata().map_err(|e| e.to_string())?.len() > limit {
+        return Err("publication input byte limit exceeded".into());
+    }
+    file.rewind().map_err(|e| e.to_string())?;
+    let mut decoder = serde_json::Deserializer::from_reader(BufReader::new(file.take(limit)));
+    let count = (&mut decoder)
+        .deserialize_map(Items(field, emit))
+        .map_err(|e| e.to_string())?;
+    decoder.end().map_err(|e| e.to_string())?;
+    Ok(count)
+}
+
 #[cfg(test)]
 mod cache_tests {
+    fn limits(file: u64) -> Limits {
+        Limits {
+            file,
+            publication: file,
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -752,6 +863,66 @@ mod cache_tests {
             file.write_all(data.as_bytes()).unwrap();
             assert!(visit_index_array(&mut file, 1024, "features", |_| Ok(())).is_err());
         }
+    }
+
+    #[test]
+    fn only_root_streams_use_the_publication_limit() {
+        let root = tempfile::tempdir().unwrap();
+        let site = root.path();
+        let split = Limits {
+            file: 4,
+            publication: 8,
+        };
+        for name in ["manifest.json", "catalogue.geojson"] {
+            fs::write(site.join(name), b"12345678").unwrap();
+        }
+        assert_eq!(FileList::capture(site, split).unwrap().count, 2);
+        assert!(FileList::capture(site, limits(4)).is_err());
+        fs::create_dir(site.join("rivers")).unwrap();
+        fs::write(site.join("rivers/manifest.json"), b"12345").unwrap();
+        assert!(FileList::capture(site, split).is_err());
+        fs::remove_file(site.join("rivers/manifest.json")).unwrap();
+        fs::write(site.join("catalogue.geojson"), b"123456789").unwrap();
+        assert!(FileList::capture(site, split).is_err());
+    }
+
+    #[test]
+    fn typed_manifest_can_stop_before_later_invalid_rows() {
+        #[derive(Deserialize)]
+        struct Row {
+            name: String,
+        }
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(br#"{"rivers":[{"name":"Main","ignored":[1,2]},{}]}"#)
+            .unwrap();
+        let mut seen = Vec::new();
+        let result = visit_typed_array(&mut file, 1024, "rivers", &mut |row: Row| {
+            seen.push(row.name);
+            Ok(())
+        });
+        assert!(result.unwrap_err().contains("missing field"));
+        assert_eq!(seen, ["Main"]);
+        let stopped =
+            visit_typed_array(&mut file, 1024, "rivers", &mut |_: Row| Err("stop".into()));
+        assert!(stopped.unwrap_err().contains("stop"));
+    }
+
+    #[test]
+    fn streamed_catalogue_tracks_peak_entry_but_limits_the_whole_file() {
+        let root = tempfile::tempdir().unwrap();
+        let mut out = ArrayFile::new(
+            &root.path().join("catalogue.geojson"),
+            r#"{"version":1}"#.into(),
+            "features",
+        )
+        .unwrap();
+        assert_eq!(out.largest_entry, 0);
+        out.push("12345").unwrap();
+        for _ in 0..1000 {
+            out.push("1").unwrap();
+        }
+        assert_eq!(out.largest_entry, 5);
+        assert!(out.finish(None, 1024).is_err());
     }
 
     #[test]
@@ -800,7 +971,7 @@ mod cache_tests {
             }
             let result = Publication {
                 fields: json!({"enabled":true,"files":null,"tiles":5}),
-                files: Some(FileList::capture(site, 4096).unwrap()),
+                files: Some(FileList::capture(site, limits(4096)).unwrap()),
             };
             assert_eq!(hash(&result), hash(&expected));
             assert_eq!(
@@ -809,7 +980,7 @@ mod cache_tests {
             );
             assert_eq!(serde_json::to_value(&result).unwrap(), expected);
         }
-        assert!(FileList::capture(site, 1).is_err());
+        assert!(FileList::capture(site, limits(1)).is_err());
     }
 
     fn snapshot(root: &Path) -> Value {
@@ -818,7 +989,7 @@ mod cache_tests {
         fs::write(site.join("index.html"), "native page").unwrap();
         fs::write(site.join("catchments.js"), "native script").unwrap();
         let result = json!({"enabled":true,"cache_status":"published",
-            "files":FileList::capture(&site, 4096).unwrap(),
+            "files":FileList::capture(&site, limits(4096)).unwrap(),
             "phase_seconds":{"total":12.0},"estimated_plan_bytes":123});
         let state = json!({"schema_version":1,"signature":"fixture",
             "result_sha256":hash(&result),"result":result});
@@ -831,7 +1002,7 @@ mod cache_tests {
         let root = tempfile::tempdir().unwrap();
         let original = snapshot(root.path());
         let site = root.path().join("site");
-        assert!(reused(root.path(), "fixture", 4096).is_some());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_some());
         fs::create_dir(site.join("catchments")).unwrap();
         fs::write(site.join("catchments/Q1-0123456789abcdef.geojson"), "area").unwrap();
         for name in [
@@ -843,14 +1014,14 @@ mod cache_tests {
         ] {
             fs::write(site.join(name), "official result").unwrap();
         }
-        let result = reused(root.path(), "fixture", 4096)
+        let result = reused(root.path(), "fixture", limits(4096))
             .expect("GKZ helper must preserve the native cache");
         assert_eq!(result["files"], original["files"]);
         assert_eq!(result["cache_status"], "reused");
         assert_eq!(result["phase_seconds"], json!({}));
         assert_eq!(result["estimated_plan_bytes"], 0);
         fs::write(site.join("catchments-report.json"), "updated report").unwrap();
-        assert!(reused(root.path(), "fixture", 4096).is_some());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_some());
     }
 
     #[test]
@@ -860,14 +1031,14 @@ mod cache_tests {
         let site = root.path().join("site");
         // Equal byte count must not hide a changed native asset.
         fs::write(site.join("catchments.js"), "edited script").unwrap();
-        assert!(reused(root.path(), "fixture", 4096).is_none());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
         fs::write(site.join("catchments.js"), "native script").unwrap();
-        assert!(reused(root.path(), "fixture", 4096).is_some());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_some());
         fs::write(site.join("unexpected.json"), "new").unwrap();
-        assert!(reused(root.path(), "fixture", 4096).is_none());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
         fs::remove_file(site.join("unexpected.json")).unwrap();
         fs::remove_file(site.join("index.html")).unwrap();
-        assert!(reused(root.path(), "fixture", 4096).is_none());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
     }
 
     #[test]
@@ -881,7 +1052,7 @@ mod cache_tests {
             "unexpected nested file",
         )
         .unwrap();
-        assert!(reused(root.path(), "fixture", 4096).is_none());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
     }
 
     #[cfg(unix)]
@@ -894,65 +1065,6 @@ mod cache_tests {
         fs::write(&external, "native script").unwrap();
         fs::remove_file(&asset).unwrap();
         std::os::unix::fs::symlink(external, asset).unwrap();
-        assert!(reused(root.path(), "fixture", 4096).is_none());
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
     }
-}
-
-// Manifest and catalogue are produced in different phases. Rewind the same
-// file and skip the other array without building its JSON tree.
-fn visit_index_array(
-    file: &mut fs::File,
-    limit: u64,
-    field: &str,
-    mut emit: impl FnMut(Value) -> Result<(), String>,
-) -> Result<usize, String> {
-    use serde::de::{
-        DeserializeSeed, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor,
-    };
-    use std::io::{BufReader, Seek};
-    struct Items<'a>(&'a str, &'a mut dyn FnMut(Value) -> Result<(), String>);
-    impl<'de> DeserializeSeed<'de> for Items<'_> {
-        type Value = usize;
-        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<usize, D::Error> {
-            d.deserialize_seq(self)
-        }
-    }
-    impl<'de> Visitor<'de> for Items<'_> {
-        type Value = usize;
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            write!(f, "index field {}", self.0)
-        }
-        fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<usize, M::Error> {
-            let mut count = None;
-            while let Some(key) = map.next_key::<String>()? {
-                if key == self.0 {
-                    if count.is_some() {
-                        return Err(M::Error::custom("duplicate index field"));
-                    }
-                    count = Some(map.next_value_seed(Items(self.0, self.1))?);
-                } else {
-                    map.next_value::<IgnoredAny>()?;
-                }
-            }
-            count.ok_or_else(|| M::Error::custom(format!("missing index field {}", self.0)))
-        }
-        fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Result<usize, S::Error> {
-            let mut count = 0;
-            while let Some(item) = seq.next_element::<Value>()? {
-                (self.1)(item).map_err(S::Error::custom)?;
-                count += 1;
-            }
-            Ok(count)
-        }
-    }
-    if file.metadata().map_err(|e| e.to_string())?.len() > limit {
-        return Err("publication input byte limit exceeded".into());
-    }
-    file.rewind().map_err(|e| e.to_string())?;
-    let mut decoder = serde_json::Deserializer::from_reader(BufReader::new(file.take(limit)));
-    let count = (&mut decoder)
-        .deserialize_map(Items(field, &mut emit))
-        .map_err(|e| e.to_string())?;
-    decoder.end().map_err(|e| e.to_string())?;
-    Ok(count)
 }

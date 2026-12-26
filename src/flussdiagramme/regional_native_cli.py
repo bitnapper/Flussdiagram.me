@@ -70,6 +70,10 @@ def run(args, parser, argv):
                '--layout-preset', args.layout_preset, '--vertical-scale', args.vertical_scale,
                '--review-state', str(review.resolve()), '--areas', '--waterbodies', '--website',
                '--web-assets', str((args.web_assets or default_web_dir()).resolve()), '--site-url', args.site_url]
+    if args.publication_limit_mib is not None:
+        if args.publication_limit_mib <= 0:
+            parser.error('--publication-limit-mib muss positiv sein')
+        command += ['--publication-limit-mib', str(args.publication_limit_mib)]
     for path in args.pbf_input:
         command += ['--pbf-input', str(path.resolve())]
     if args.wikidata_ids:

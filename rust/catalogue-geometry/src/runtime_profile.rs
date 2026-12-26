@@ -95,7 +95,7 @@ pub(crate) fn check_libraries(value: Value) -> Result<(), String> {
 }
 pub(crate) fn run(args: &[OsString]) -> Result<BuildOutput, String> {
     if args.len() == 1 && args[0] == "--help" {
-        println!("Native river build (no Python at runtime)\nRequired: --runtime-config FILE --pbf-input FILE --output DIR and either --river-id ID or --all-rivers\nRepeat --pbf-input/--river-id. Selection: --all-rivers [--region-bbox WEST,SOUTH,EAST,NORTH] [--exclude-river-id ID (repeatable)]. Options: --plan FILE (prepare only; automatic selection resolves during build), --incremental, --areas, --waterbodies, --publication, --website --web-assets DIR [--site-url URL], --osmium-command COMMAND, --workers N, --batch-size N, --native-cache-mib N, --file-limit-mib N, --layout-preset metro|compact|wide, --vertical-scale uniform|proportional");
+        println!("Native river build (no Python at runtime)\nRequired: --runtime-config FILE --pbf-input FILE --output DIR and either --river-id ID or --all-rivers\nRepeat --pbf-input/--river-id. Selection: --all-rivers [--region-bbox WEST,SOUTH,EAST,NORTH] [--exclude-river-id ID (repeatable)]. Options: --plan FILE (prepare only; automatic selection resolves during build), --incremental, --areas, --waterbodies, --publication, --website --web-assets DIR [--site-url URL], --osmium-command COMMAND, --workers N, --batch-size N, --native-cache-mib N, --file-limit-mib N, --publication-limit-mib N, --layout-preset metro|compact|wide, --vertical-scale uniform|proportional");
         println!("Regional options: --cli-report summary|timings (limit stdout only), --jobs auto|1..32 (instead of --workers), --review-state FILE (embedded decisions), --publication-bbox WEST,SOUTH,EAST,NORTH (explicit IDs and publication only)");
         return Ok(BuildOutput::Json(json!({"help":true})));
     }
@@ -142,6 +142,7 @@ pub(crate) fn run(args: &[OsString]) -> Result<BuildOutput, String> {
                 | "--batch-size"
                 | "--native-cache-mib"
                 | "--file-limit-mib"
+                | "--publication-limit-mib"
                 | "--layout-preset"
                 | "--vertical-scale"
         ) {
@@ -233,6 +234,12 @@ pub(crate) fn run(args: &[OsString]) -> Result<BuildOutput, String> {
     let limit =
         |key, default| number(key, default, usize::MAX / (1024 * 1024)).map(|n| n * 1024 * 1024);
     let mut plan = json!({"schema_version":127,"incremental":flags.contains("--incremental"),"areas":flags.contains("--areas"),"waterbodies":flags.contains("--waterbodies"),"publication":publication,"paths":paths,"river_ids":ids,"output_path":destination,"osmium_command":text("--osmium-command","osmium")?,"workers":number("--workers",2,32)?,"batch_size":number("--batch-size",4,1024)?,"retained_limit_bytes":limit("--native-cache-mib",6144)?,"file_limit_bytes":limit("--file-limit-mib",512)?,"filters":profile["filters"],"casefold":profile["casefold"],"whitespace":profile["whitespace"],"model_configuration":profile["model_configuration"],"svg_request":svg});
+    // Explicit file limits and older plans retain their original semantics.
+    if options.contains_key("--publication-limit-mib")
+        || (publication && !options.contains_key("--file-limit-mib"))
+    {
+        plan["publication_limit_bytes"] = json!(limit("--publication-limit-mib", 8192)?);
+    }
     if options.contains_key("--jobs") {
         if options.contains_key("--workers") {
             return Err("--jobs and --workers are mutually exclusive".into());

@@ -6,6 +6,29 @@ use std::io::{BufRead, BufReader, BufWriter, Seek, Write};
 const BACKUP: &str = ".native-waterbodies-backup";
 const STATE: &str = ".native-waterbodies-state.json";
 
+fn plan_bytes(
+    findings: usize,
+    largest: usize,
+    count: usize,
+    geometry: Option<usize>,
+) -> Option<usize> {
+    // Reserve 8 KiB per waterbody for the manifest row and file metadata.
+    let metadata = count.checked_mul(8192)?;
+    findings
+        .checked_add(largest)?
+        .checked_mul(16)?
+        .checked_add(metadata)?
+        .checked_add(geometry?)
+}
+
+#[test]
+fn streamed_plan_accounts_for_retained_metadata_and_rejects_overflow() {
+    assert_eq!(plan_bytes(5, 10, 2, Some(13)), Some(15 * 16 + 16384 + 13));
+    assert_eq!(plan_bytes(0, usize::MAX, 1, Some(0)), None);
+    assert_eq!(plan_bytes(0, 0, usize::MAX, Some(0)), None);
+    assert_eq!(plan_bytes(1, 0, 0, None), None);
+}
+
 fn hash(value: &impl serde::Serialize) -> String {
     let mut digest = Sha256::new();
     serde_json::to_writer(&mut digest, value).expect("serializable waterbody signature");
@@ -285,17 +308,16 @@ pub(super) fn publish(
     let mut water_features =
         BufWriter::new(tempfile::tempfile_in(staging).map_err(|e| e.to_string())?);
     let mut count = 0usize;
-    let mut bytes = SerializedBytes::default();
+    let mut largest_record = 0;
     let mut emit = |record: &Value| -> Result<(), String> {
-        // Count the original array contents before encoding public field order.
         if count > 0 {
-            bytes.write_all(b",").map_err(|e| e.to_string())?;
             water_features.write_all(b",").map_err(|e| e.to_string())?;
         }
-        serde_json::to_writer(&mut bytes, record).map_err(|e| e.to_string())?;
+        let line = record_json(data, record)?;
+        largest_record = largest_record.max(line.len());
         serde_json::to_writer(&mut water_features, &record["feature"])
             .map_err(|e| e.to_string())?;
-        writeln!(records, "{}", record_json(data, record)?).map_err(|e| e.to_string())?;
+        writeln!(records, "{line}").map_err(|e| e.to_string())?;
         count += 1;
         Ok(())
     };
@@ -315,13 +337,11 @@ pub(super) fn publish(
         )?
     };
     phase.complete();
-    // Native preparation leaves records and fallback empty. Add the encoded
-    // contents without rereading the scratch file or changing the budget.
+    // Only one waterbody and its connections are live at once. Findings,
+    // the manifest and file acknowledgements still grow with the region.
+    let mut bytes = SerializedBytes::default();
     serde_json::to_writer(&mut bytes, &prepared).map_err(|e| e.to_string())?;
-    let estimate = bytes
-        .0
-        .checked_add(fallback.entry_bytes())
-        .and_then(|n| n.checked_mul(16))
+    let estimate = plan_bytes(bytes.0, largest_record, count, fallback.working_bytes())
         .ok_or("standing-water plan estimate overflow")?;
     let held = store
         .bytes

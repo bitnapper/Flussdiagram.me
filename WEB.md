@@ -354,3 +354,84 @@ Namen müssen Manifest und Web-Index aus den Gewässerdaten neu erzeugt werden.
 ## Einzugsgebiete
 
 Optional importierte Einzugsgebiete werden als Flächenanteile im Ringdiagramm und als geografische Teilgebiete auf der vorhandenen Karte angezeigt. Beide Ansichten verwenden dieselben OSM-Identitäten wie der Fahrplan. Datenbeschaffung, Quellenangaben, Grenzen der Zuordnung und Befehle für den Import sind in [docs/catchments.md](docs/catchments.md) beschrieben. Die Zusatzdaten werden erst nach der Flussauswahl geladen; ohne importierte Gebiete bleibt der Abschnitt verborgen.
+
+## Compact public export
+
+Run this after the native website build has finished and before upload. Use a
+new destination outside the source tree. Leave the source unchanged while the
+export runs.
+
+```sh
+.venv/bin/python scripts/compact-site.py dist-example/site dist-public
+```
+
+The exporter stages the result beside the destination and renames it on
+success. It keeps stable URLs for the interactive viewer, SEO pages, tiles
+and individual geometries. It omits the global manifest, catalogue and native
+publication state, and removes the top-level main_path from river JSON.
+The viewer uses web-index.json and resolves relative URLs against manifestUrl
+without fetching that file. Keep the original site for admin tools, data
+consumers, incremental builds and site refreshes. The export is intended for
+the interactive site only.
+
+River diagrams reference content-addressed CSS files at the site root.
+The current app.js restores the stylesheet when inserting a diagram inline.
+Direct SVG views need the CSS at the same relative URL. Distribute the
+original SVG from the build for a self-contained download. Older builds need
+a web client refresh before export.
+
+### Optional gzip-only data files
+
+```sh
+.venv/bin/python scripts/compact-site.py dist-example/site dist-public-gzip --gzip
+```
+
+This variant stores only .gz representations for SVG, JSON, GeoJSON and HTML
+under rivers, waterbodies, catalogue-tiles and object-index. URLs in the client
+stay unchanged. Use it only on a server configured to serve those requests.
+A basic static file server requires the uncompressed export.
+
+For nginx with both the gzip_static and gunzip modules, include the following
+in the server block. Ensure location rules do not reject missing original
+files with try_files before the gzip handler runs.
+
+```nginx
+gzip_static always;
+gunzip on;
+gzip_vary on;
+```
+
+Check a diagram, a tile and an HTML page on staging with both gzip and
+identity requests. Verify the original content type, Vary header, gzip
+encoding for gzip clients and decoded content for identity clients. Keep the
+previous deployment available until these checks pass. The standard upload
+script uses rsync deletion and will remove uncompressed originals when
+pointed at the gzip-only export.
+
+### Optional read-only filesystem image
+
+To avoid allocating a separate filesystem block for each small data file,
+pack a finished, trusted compact export with SquashFS tools. On macOS,
+`brew install squashfs` provides both commands. The normal export and
+upload do not require these tools.
+
+```sh
+.venv/bin/python scripts/pack-site.py dist-public-gzip dist-release.squashfs
+unsquashfs -s dist-release.squashfs
+```
+
+Choose a new image name outside the source directory. Keep the export
+unchanged until packing completes. The cache for mksquashfs is set to
+64 MiB. Directory metadata and compression buffers need additional RAM.
+
+The image contains the original paths. To serve it, the host must support
+mounting SquashFS read-only and exposing that mount as the web root.
+For a jailed web server, arrange the mount on the host if necessary.
+Keep the image itself outside the public directory. The standard rsync
+upload expects a directory and does not install or mount images.
+The gzip-only variant still requires the nginx configuration above.
+A plain compact export can also be packed for hosts without gzip_static.
+
+For deployment, mount each version separately, check the website and switch
+the web root only after verification. Retain the previous mount for rollback.
+An extracted copy again uses separate files and loses the block savings.

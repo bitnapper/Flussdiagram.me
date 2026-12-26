@@ -74,7 +74,13 @@ vorhandene Snapshots unangetastet; der Bericht meldet ausschließlich `enabled: 
 
 Die Schätzung des vorbereiteten Wasserflächenplans wird gegen das verbleibende
 Retained-Budget aus Quelle, Indizes und anderen gehaltenen Daten geprüft.
-Vorübergehende Vorbereitungs-/Serializerallokationen sind damit keine RSS-Grenze.
+Die Rechnung berücksichtigt den Geometrieindex mit Schlüsseln und freien
+Tabellenplätzen. Für temporär gespeicherte Daten zählt der größte Datensatz
+sowie die größte Summe an Ersatzgeometrien eines einzelnen Gewässers.
+Mehrere ungelöste Anschlüsse können diese Geometrien gleichzeitig halten.
+Für dekodierte Daten und Befunde gilt der bisherige Faktor 16. Hinzu kommen
+geschätzte 8 KiB je Gewässer für Manifest und Dateimetadaten. Die Prüfung
+findet nach der Vorbereitung statt und begrenzt den Prozess-RSS nicht hart.
 Der Gebietsindex wird vorher freigegeben. Alle abschließenden Retained-Zähler
 müssen weiterhin null sein.
 

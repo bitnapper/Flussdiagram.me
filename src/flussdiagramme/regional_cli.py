@@ -15,6 +15,7 @@ def make_parser():
     parser.add_argument('--osmium-command', default='osmium')
     from .native_memory import parse_budget
     parser.add_argument('--native-cache-mib', type=parse_budget, default='auto', help='Rust-Build: auto aus verfügbarem RAM mit Reserve oder positive MiB-Zahl; gemeinsames Schätzbudget, keine RSS-Grenze. ')
+    parser.add_argument('--publication-limit-mib', type=int, help='MiB je Gesamtkatalog und Manifest sowie für die HTML-Ausgabe insgesamt (Standard 8192, HTML höchstens 8192)')
     parser.add_argument('--native-model-batch-size', type=int, default=0, help='Rust-Engine: 0 nutzt den Standard 4, sonst 1–1024. ')
     parser.add_argument('--rust-command', type=Path, help='Pfad zum nativen Worker')
     parser.add_argument('--wikidata-id', action='append', dest='wikidata_ids', help='nur diese QID oder OSM-Kennung R123/W123 rendern; kann mehrfach angegeben werden')

@@ -610,6 +610,7 @@ mod tests {
             batch_size: 1,
             retained_limit_bytes: 1024,
             file_limit_bytes: 1024,
+            publication_limit_bytes: None,
             output_path: root.join("output"),
         }
     }

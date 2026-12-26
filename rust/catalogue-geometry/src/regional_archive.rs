@@ -585,6 +585,264 @@ impl Store {
     }
 }
 
+fn copy_shared_records(
+    mut file: std::fs::File,
+    expected: usize,
+    output: &mut impl std::io::Write,
+) -> std::io::Result<()> {
+    file.rewind()?;
+    let mut reader = BufReader::with_capacity(256 * 1024, file);
+    if std::io::copy(&mut reader, output)? != expected as u64 {
+        return Err(std::io::Error::other("shared record length mismatch"));
+    }
+    Ok(())
+}
+
+// Consecutive JSON arrays are self-delimiting. Follow scheduling order,
+// including selection errors, so the reader needs no second ID index.
+fn write_entries(
+    output: &mut impl std::io::Write,
+    ids: &[String],
+    mut entries: BTreeMap<String, Result<Entry, String>>,
+) -> std::io::Result<u64> {
+    let mut buf = Vec::new();
+    let mut bytes = 0;
+    for id in ids {
+        let entry = entries
+            .remove(id)
+            .ok_or_else(|| std::io::Error::other("missing regional entry"))?;
+        buf.clear();
+        serde_json::to_writer(&mut buf, &(id, entry))?;
+        output.write_all(&buf)?;
+        bytes += buf.len() as u64;
+    }
+    if !entries.is_empty() {
+        return Err(std::io::Error::other("unexpected regional entries"));
+    }
+    Ok(bytes)
+}
+
+impl Store {
+    pub(super) fn load_archive_entries(
+        &mut self,
+        ids: &[String],
+        last: bool,
+    ) -> Result<(), String> {
+        let Some(archive) = &mut self.archive else {
+            return Ok(());
+        };
+        let Some(layout) = &mut archive.layout else {
+            return Ok(());
+        };
+        if !archive.entries.is_empty() {
+            return Err("previous regional entries still loaded".into());
+        }
+        let range = &mut layout.remaining;
+        // Selection and link reads share the file cursor. Resume at the
+        // consumed JSON offset, never at the end of BufReader read-ahead.
+        let mut file = &archive.file;
+        file.seek(SeekFrom::Start(range.start))
+            .map_err(|e| e.to_string())?;
+        let reader = BufReader::new(file.take(range.end - range.start));
+        let mut rows = serde_json::Deserializer::from_reader(reader)
+            .into_iter::<(String, Result<Entry, String>)>();
+        let mut entries = BTreeMap::new();
+        let mut bytes = 0;
+        for expected in ids {
+            let (id, result) = rows
+                .next()
+                .ok_or("missing regional entry")?
+                .map_err(|e| format!("reading regional entry for {expected}: {e}"))?;
+            if id != *expected {
+                return Err(format!("expected regional entry {expected}, found {id}"));
+            }
+            bytes += 160
+                + id.len()
+                + match &result {
+                    Ok(entry) => entry.signature.len(),
+                    Err(e) => e.len(),
+                };
+            entries.insert(id, result);
+        }
+        let next = range.start + rows.byte_offset() as u64;
+        if last && next != range.end {
+            return Err("unexpected trailing regional entries".into());
+        }
+        if bytes
+            > self.limit.saturating_sub(
+                self.dataset_bytes + self.regional_bytes + self.bytes + self.area_bytes,
+            )
+        {
+            return Err("regional archive batch exceeds retained budget".into());
+        }
+        range.start = next;
+        layout.loaded_bytes = bytes;
+        archive.entries = entries;
+        self.regional_bytes += bytes;
+        Ok(())
+    }
+
+    pub(super) fn release_archive_entries(&mut self) {
+        let Some(archive) = &mut self.archive else {
+            return;
+        };
+        if let Some(layout) = &mut archive.layout {
+            archive.entries.clear();
+            self.regional_bytes -= std::mem::take(&mut layout.loaded_bytes);
+        }
+    }
+}
+
+// One private file: selections, shared records, aligned coordinates, ordered
+// entries, metadata, then four offsets. The parent owns the only handle once the child exits.
+impl Store {
+    pub(super) fn export_region(
+        self,
+        summary: impl serde::Serialize,
+        ids: &[String],
+    ) -> std::io::Result<()> {
+        use std::io::{Seek, Write};
+        let mut archive = self.archive.unwrap();
+        let data = &self.datasets["region"].0;
+        let mut output = BufWriter::new(std::io::stdout().lock());
+        archive.file.rewind()?;
+        let records = std::io::copy(&mut archive.file, &mut output)?;
+        // The mapping is for random lookup only. Reading it sequentially
+        // here would make the whole shared table resident during export.
+        let expected = archive.records.take().map_or(0, |map| map.len());
+        let shared = archive
+            .shared_file
+            .take()
+            .ok_or_else(|| std::io::Error::other("expected a freshly built regional archive"))?;
+        copy_shared_records(shared, expected, &mut output)?;
+        let end = records + expected as u64;
+        let nodes = end.next_multiple_of(8);
+        output.write_all(&[0; 8][..(nodes - end) as usize])?;
+        // Preserve the existing aligned archive format without expanding the
+        // full coordinate table in memory.
+        data.nodes.write_coordinates(&mut output)?;
+        let directory = nodes + data.nodes.len() as u64 * 24;
+        let metadata = directory + write_entries(&mut output, ids, archive.entries)?;
+        serde_json::to_writer(&mut output, &(summary, archive.node_tags, &data.tag_orders))?;
+        for offset in [records, end, directory, metadata] {
+            output.write_all(&offset.to_le_bytes())?;
+        }
+        output.flush()
+    }
+
+    pub(super) fn restore_region<T: serde::de::DeserializeOwned>(
+        &mut self,
+        mut file: std::fs::File,
+    ) -> Result<T, String> {
+        use std::io::{Read, Seek};
+        let footer = file.seek(SeekFrom::End(-32)).map_err(|e| e.to_string())?;
+        let mut offsets = [0u64; 4];
+        for offset in &mut offsets {
+            let mut bytes = [0; 8];
+            file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+            *offset = u64::from_le_bytes(bytes);
+        }
+        let [start, end, directory, metadata] = offsets;
+        if start > end || end > directory || directory > metadata || metadata >= footer {
+            return Err("invalid regional archive ranges".into());
+        }
+        let nodes = end.next_multiple_of(8);
+        if nodes > directory || (directory - nodes) % 24 != 0 {
+            return Err("invalid regional coordinates".into());
+        }
+        file.seek(SeekFrom::Start(metadata))
+            .map_err(|e| e.to_string())?;
+        let (summary, node_tags, tag_orders) =
+            serde_json::from_reader(BufReader::new((&file).take(footer - metadata)))
+                .map_err(|e| e.to_string())?;
+        let layout = Layout {
+            start,
+            end,
+            remaining: directory..metadata,
+            loaded_bytes: 0,
+        };
+        let records = layout.map_records(&file)?;
+        let nodes = crate::node_store::Nodes::archived(&file, nodes, (directory - nodes) as usize)?;
+        let node_tags: Vec<(i64, Span)> = node_tags;
+        if node_tags.windows(2).any(|p| p[0].0 >= p[1].0)
+            || node_tags
+                .iter()
+                .any(|(_, [a, b])| a >= b || *b as u64 > end - start)
+        {
+            return Err("invalid regional node tag directory".into());
+        }
+        let bytes = node_tags
+            .capacity()
+            .saturating_mul(size_of::<(i64, Span)>());
+        let entries = BTreeMap::new();
+        self.regional_bytes = bytes;
+        self.retain_dataset(
+            "region".into(),
+            pbf::Imported {
+                nodes,
+                node_tags: HashMap::new(),
+                tag_orders,
+                order: None,
+                ways: Default::default(),
+                relations: HashMap::new(),
+            },
+        )?;
+        self.archive = Some(Archive {
+            file,
+            records,
+            shared_file: None,
+            layout: Some(layout),
+            node_tags,
+            entries,
+            bytes,
+        });
+        Ok(summary)
+    }
+}
+
+// Only restored archives put both immutable tables in the same private file.
+struct Layout {
+    start: u64,
+    end: u64,
+    remaining: std::ops::Range<u64>,
+    loaded_bytes: usize,
+}
+
+impl Layout {
+    fn map_records(&self, file: &std::fs::File) -> Result<Option<memmap2::Mmap>, String> {
+        if self.start == self.end {
+            return Ok(None);
+        }
+        // SAFETY: the isolated writer has exited. The private file is immutable.
+        unsafe {
+            memmap2::MmapOptions::new()
+                .offset(self.start)
+                .len((self.end - self.start) as usize)
+                .map(file)
+        }
+        .map(Some)
+        .map_err(|e| e.to_string())
+    }
+}
+
+impl Store {
+    // Drop resident record pages before starting the child. Coordinate
+    // lookups already use a bounded cache shared across batches.
+    pub(super) fn release_archive_pages(&mut self) -> Result<(), String> {
+        let Some(archive) = &mut self.archive else {
+            return Ok(());
+        };
+        let Some(layout) = &archive.layout else {
+            return Ok(());
+        };
+        archive.records = layout.map_records(&archive.file)?;
+        if batch::trace::enabled() {
+            batch::trace::snapshot("archive_pages_released", None, self);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -922,263 +1180,5 @@ mod tests {
             )
             .unwrap();
         assert_eq!(other[0][0], size);
-    }
-}
-
-fn copy_shared_records(
-    mut file: std::fs::File,
-    expected: usize,
-    output: &mut impl std::io::Write,
-) -> std::io::Result<()> {
-    file.rewind()?;
-    let mut reader = BufReader::with_capacity(256 * 1024, file);
-    if std::io::copy(&mut reader, output)? != expected as u64 {
-        return Err(std::io::Error::other("shared record length mismatch"));
-    }
-    Ok(())
-}
-
-// Consecutive JSON arrays are self-delimiting. Follow scheduling order,
-// including selection errors, so the reader needs no second ID index.
-fn write_entries(
-    output: &mut impl std::io::Write,
-    ids: &[String],
-    mut entries: BTreeMap<String, Result<Entry, String>>,
-) -> std::io::Result<u64> {
-    let mut buf = Vec::new();
-    let mut bytes = 0;
-    for id in ids {
-        let entry = entries
-            .remove(id)
-            .ok_or_else(|| std::io::Error::other("missing regional entry"))?;
-        buf.clear();
-        serde_json::to_writer(&mut buf, &(id, entry))?;
-        output.write_all(&buf)?;
-        bytes += buf.len() as u64;
-    }
-    if !entries.is_empty() {
-        return Err(std::io::Error::other("unexpected regional entries"));
-    }
-    Ok(bytes)
-}
-
-impl Store {
-    pub(super) fn load_archive_entries(
-        &mut self,
-        ids: &[String],
-        last: bool,
-    ) -> Result<(), String> {
-        let Some(archive) = &mut self.archive else {
-            return Ok(());
-        };
-        let Some(layout) = &mut archive.layout else {
-            return Ok(());
-        };
-        if !archive.entries.is_empty() {
-            return Err("previous regional entries still loaded".into());
-        }
-        let range = &mut layout.remaining;
-        // Selection and link reads share the file cursor. Resume at the
-        // consumed JSON offset, never at the end of BufReader read-ahead.
-        let mut file = &archive.file;
-        file.seek(SeekFrom::Start(range.start))
-            .map_err(|e| e.to_string())?;
-        let reader = BufReader::new(file.take(range.end - range.start));
-        let mut rows = serde_json::Deserializer::from_reader(reader)
-            .into_iter::<(String, Result<Entry, String>)>();
-        let mut entries = BTreeMap::new();
-        let mut bytes = 0;
-        for expected in ids {
-            let (id, result) = rows
-                .next()
-                .ok_or("missing regional entry")?
-                .map_err(|e| format!("reading regional entry for {expected}: {e}"))?;
-            if id != *expected {
-                return Err(format!("expected regional entry {expected}, found {id}"));
-            }
-            bytes += 160
-                + id.len()
-                + match &result {
-                    Ok(entry) => entry.signature.len(),
-                    Err(e) => e.len(),
-                };
-            entries.insert(id, result);
-        }
-        let next = range.start + rows.byte_offset() as u64;
-        if last && next != range.end {
-            return Err("unexpected trailing regional entries".into());
-        }
-        if bytes
-            > self.limit.saturating_sub(
-                self.dataset_bytes + self.regional_bytes + self.bytes + self.area_bytes,
-            )
-        {
-            return Err("regional archive batch exceeds retained budget".into());
-        }
-        range.start = next;
-        layout.loaded_bytes = bytes;
-        archive.entries = entries;
-        self.regional_bytes += bytes;
-        Ok(())
-    }
-
-    pub(super) fn release_archive_entries(&mut self) {
-        let Some(archive) = &mut self.archive else {
-            return;
-        };
-        if let Some(layout) = &mut archive.layout {
-            archive.entries.clear();
-            self.regional_bytes -= std::mem::take(&mut layout.loaded_bytes);
-        }
-    }
-}
-
-// One private file: selections, shared records, aligned coordinates, ordered
-// entries, metadata, then four offsets. The parent owns the only handle once the child exits.
-impl Store {
-    pub(super) fn export_region(
-        self,
-        summary: impl serde::Serialize,
-        ids: &[String],
-    ) -> std::io::Result<()> {
-        use std::io::{Seek, Write};
-        let mut archive = self.archive.unwrap();
-        let data = &self.datasets["region"].0;
-        let mut output = BufWriter::new(std::io::stdout().lock());
-        archive.file.rewind()?;
-        let records = std::io::copy(&mut archive.file, &mut output)?;
-        // The mapping is for random lookup only. Reading it sequentially
-        // here would make the whole shared table resident during export.
-        let expected = archive.records.take().map_or(0, |map| map.len());
-        let shared = archive
-            .shared_file
-            .take()
-            .ok_or_else(|| std::io::Error::other("expected a freshly built regional archive"))?;
-        copy_shared_records(shared, expected, &mut output)?;
-        let end = records + expected as u64;
-        let nodes = end.next_multiple_of(8);
-        output.write_all(&[0; 8][..(nodes - end) as usize])?;
-        // Preserve the existing aligned archive format without expanding the
-        // full coordinate table in memory.
-        data.nodes.write_coordinates(&mut output)?;
-        let directory = nodes + data.nodes.len() as u64 * 24;
-        let metadata = directory + write_entries(&mut output, ids, archive.entries)?;
-        serde_json::to_writer(&mut output, &(summary, archive.node_tags, &data.tag_orders))?;
-        for offset in [records, end, directory, metadata] {
-            output.write_all(&offset.to_le_bytes())?;
-        }
-        output.flush()
-    }
-
-    pub(super) fn restore_region<T: serde::de::DeserializeOwned>(
-        &mut self,
-        mut file: std::fs::File,
-    ) -> Result<T, String> {
-        use std::io::{Read, Seek};
-        let footer = file.seek(SeekFrom::End(-32)).map_err(|e| e.to_string())?;
-        let mut offsets = [0u64; 4];
-        for offset in &mut offsets {
-            let mut bytes = [0; 8];
-            file.read_exact(&mut bytes).map_err(|e| e.to_string())?;
-            *offset = u64::from_le_bytes(bytes);
-        }
-        let [start, end, directory, metadata] = offsets;
-        if start > end || end > directory || directory > metadata || metadata >= footer {
-            return Err("invalid regional archive ranges".into());
-        }
-        let nodes = end.next_multiple_of(8);
-        if nodes > directory || (directory - nodes) % 24 != 0 {
-            return Err("invalid regional coordinates".into());
-        }
-        file.seek(SeekFrom::Start(metadata))
-            .map_err(|e| e.to_string())?;
-        let (summary, node_tags, tag_orders) =
-            serde_json::from_reader(BufReader::new((&file).take(footer - metadata)))
-                .map_err(|e| e.to_string())?;
-        let layout = Layout {
-            start,
-            end,
-            remaining: directory..metadata,
-            loaded_bytes: 0,
-        };
-        let records = layout.map_records(&file)?;
-        let nodes = crate::node_store::Nodes::archived(&file, nodes, (directory - nodes) as usize)?;
-        let node_tags: Vec<(i64, Span)> = node_tags;
-        if node_tags.windows(2).any(|p| p[0].0 >= p[1].0)
-            || node_tags
-                .iter()
-                .any(|(_, [a, b])| a >= b || *b as u64 > end - start)
-        {
-            return Err("invalid regional node tag directory".into());
-        }
-        let bytes = node_tags
-            .capacity()
-            .saturating_mul(size_of::<(i64, Span)>());
-        let entries = BTreeMap::new();
-        self.regional_bytes = bytes;
-        self.retain_dataset(
-            "region".into(),
-            pbf::Imported {
-                nodes,
-                node_tags: HashMap::new(),
-                tag_orders,
-                order: None,
-                ways: Default::default(),
-                relations: HashMap::new(),
-            },
-        )?;
-        self.archive = Some(Archive {
-            file,
-            records,
-            shared_file: None,
-            layout: Some(layout),
-            node_tags,
-            entries,
-            bytes,
-        });
-        Ok(summary)
-    }
-}
-
-// Only restored archives put both immutable tables in the same private file.
-struct Layout {
-    start: u64,
-    end: u64,
-    remaining: std::ops::Range<u64>,
-    loaded_bytes: usize,
-}
-
-impl Layout {
-    fn map_records(&self, file: &std::fs::File) -> Result<Option<memmap2::Mmap>, String> {
-        if self.start == self.end {
-            return Ok(None);
-        }
-        // SAFETY: the isolated writer has exited. The private file is immutable.
-        unsafe {
-            memmap2::MmapOptions::new()
-                .offset(self.start)
-                .len((self.end - self.start) as usize)
-                .map(file)
-        }
-        .map(Some)
-        .map_err(|e| e.to_string())
-    }
-}
-
-impl Store {
-    // Drop resident record pages before starting the child. Coordinate
-    // lookups already use a bounded cache shared across batches.
-    pub(super) fn release_archive_pages(&mut self) -> Result<(), String> {
-        let Some(archive) = &mut self.archive else {
-            return Ok(());
-        };
-        let Some(layout) = &archive.layout else {
-            return Ok(());
-        };
-        archive.records = layout.map_records(&archive.file)?;
-        if batch::trace::enabled() {
-            batch::trace::snapshot("archive_pages_released", None, self);
-        }
-        Ok(())
     }
 }
