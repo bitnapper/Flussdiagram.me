@@ -111,6 +111,8 @@ fn continuation_ways<'a>(
     names: &HashSet<&str>,
 ) -> WayEndpoints<'a> {
     if names.is_empty() {
+        // Still run the independent water-tag checks on this iterator.
+        ways.for_each(drop);
         return HashMap::new();
     }
     let members: HashSet<_> = waterway_relations
@@ -233,6 +235,7 @@ fn build(r: Request) -> Result<Value, String> {
         &r.relation_keys,
         &r.relations,
         r.selected_ids.as_ref(),
+        false,
         r.ways.iter().map(Way::view),
         |id| ways.get(id).map(|w| w.view()),
         |id| nodes.contains(id),
@@ -245,6 +248,7 @@ fn check<'a>(
     keys: &[i64],
     input: &[Relation<'_>],
     selected_ids: Option<&HashSet<String>>,
+    all_water: bool,
     ordered_ways: impl ExactSizeIterator<Item = WayRef<'a>>,
     get_way: impl Fn(&i64) -> Option<WayRef<'a>>,
     contains_node: impl Fn(&i64) -> bool,
@@ -257,7 +261,31 @@ fn check<'a>(
     if relation_keys.len() != keys.len() {
         return Err("duplicate QA relation key".into());
     }
-    let relation_tags: HashMap<_, _> = input.iter().map(|rel| (rel.id, &rel.tags)).collect();
+    let mut out = Vec::new();
+    // A water polygon need not have a river identity. Check it during the
+    // existing scan, without retaining its geometry or requesting more data.
+    let mut check_water = |kind: &str, id: i64, tags: &Tags| {
+        if raw::tag(tags, "natural") != "water" || !raw::tag(tags, "water").trim().is_empty() {
+            return;
+        }
+        let prefix = if kind == "way" { "W" } else { "R" };
+        let key = format!("{prefix}{id}");
+        let wd = raw::tag(tags, "wikidata");
+        let identity = if wd.is_empty() { &key } else { wd };
+        if !all_water
+            && selected_ids.is_some_and(|ids| !ids.contains(identity) && !ids.contains(&key))
+        {
+            return;
+        }
+        let label = if kind == "way" { "Way" } else { "Relation" };
+        out.push(finding("missing_water_type",
+            format!("OSM-{label} {id} trägt natural=water ohne Angabe des Gewässertyps. Bitte water=* prüfen."),
+            "warning", identity, Some(kind), Some(id), json!({"natural":"water"})));
+    };
+    for rel in input {
+        check_water("relation", rel.id, &rel.tags);
+    }
+    let ordered_ways = ordered_ways.inspect(|way| check_water("way", way.key, way.tags));
     let waterway_relations: Vec<_> = input
         .iter()
         .filter(|rel| {
@@ -287,7 +315,6 @@ fn check<'a>(
     for rel in &relations {
         grouped.entry(river(rel)).or_default().push(rel.id)
     }
-    let mut out = Vec::new();
     for (qid, mut matching) in grouped {
         if matching.len() > 1 {
             matching.sort();
@@ -381,21 +408,12 @@ fn check<'a>(
             .iter()
             .filter(|m| m.kind.as_deref() == Some("relation") && role(m) == "tributary")
             .filter_map(|m| m.reference)
-            .filter(|id| {
-                relation_tags.get(id).is_some_and(|tags| {
-                    raw::waterway(&raw::Relation {
-                        id: *id,
-                        tags: (*tags).as_ref().clone(),
-                        members: Vec::new(),
-                    })
-                })
-            })
             .collect();
         if !tributary_ids.is_empty() {
             out.push(finding(
                 "deprecated_waterway_tributary_relation",
                 format!(
-                    "OSM-Relation {id} enthält Wasserweg-Relationen mit der veralteten Rolle tributary: {}",
+                    "OSM-Relation {id}: Die Rolle tributary wird für Relationsmitglieder nicht unterstützt. Ignorierte Relationen: {}",
                     ids(tributary_ids.iter().copied())
                 ),
                 "warning",
@@ -407,6 +425,9 @@ fn check<'a>(
         }
         let mut identities: BTreeMap<(Option<&str>, i64), usize> = BTreeMap::new();
         for m in &members {
+            if m.kind.as_deref() == Some("relation") && role(m) == "tributary" {
+                continue;
+            }
             *identities
                 .entry((m.kind.as_deref(), m.reference.unwrap()))
                 .or_default() += 1
@@ -592,6 +613,7 @@ pub fn run() -> Result<Value, String> {
 pub(super) fn retained(
     data: &crate::pbf::Imported,
     selected_ids: Option<HashSet<String>>,
+    all_water: bool,
 ) -> Result<Value, String> {
     let order = data
         .order
@@ -628,6 +650,7 @@ pub(super) fn retained(
         &order.relations,
         &relations,
         selected_ids.as_ref(),
+        all_water,
         order.ways.iter().map(|id| view(*id, &data.ways[id])),
         |id| data.ways.get(id).map(|way| view(*id, way)),
         |id| data.nodes.contains_key(id),

@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import threading
 
+from .admin_qa import QaIndex, report_items
+
 IDENTITY = re.compile(r'[QRW][1-9][0-9]*\Z')
 PROBLEMS = {'error', 'deferred', 'review_required', 'review', 'conflict', 'unavailable', 'warning'}
 
@@ -273,6 +275,7 @@ class AdminProject:
         self.report_paths = [Path(p).resolve(strict=True) for p in reports]
         self.lock = threading.RLock()
         self.entries, self.rows, self.warnings = {}, [], []
+        self.qa = QaIndex()
         self.stamp = None
         self.reload()
 
@@ -287,6 +290,9 @@ class AdminProject:
             if self.allow_missing:
                 self.site = self.root / 'site' if (self.root / 'site/manifest.json').is_file() else self.root
                 if not (self.site / 'manifest.json').exists():
+                    if self.stamp is not None:
+                        self.qa.close()
+                        self.qa = QaIndex()
                     self.entries, self.rows = {}, []
                     self.warnings = ['Noch kein vollständiges Manifest vorhanden. Build starten oder Auftragsprotokoll prüfen.']
                     self.stamp = None
@@ -313,21 +319,29 @@ class AdminProject:
                 entries[key] = entry
                 rows['object:' + key] = self.record('object:' + key, ident, entry.get('name'), 'published', 'Build', '',
                     entry.get('bbox'), entry_id=key, entity_kind=entry.get('entity_kind') or 'river', osm=entry)
+            qa = QaIndex()
             if paths[1].is_file():
-                report = read_json(paths[1])
-                if not isinstance(report, dict) or not isinstance(report.get('rivers', []), list):
-                    raise ValueError('Ungültiger Build-Bericht')
-                if report.get('completed') is False:
-                    warnings.append('Der letzte Build wurde nicht vollständig abgeschlossen.')
-                for row in report.get('rivers', []):
-                    if not isinstance(row, dict):
-                        raise ValueError('Ungültiger Build-Eintrag')
+                for section, row in report_items(paths[1]):
+                    if section == 'completed':
+                        if not row:
+                            warnings.append('Der letzte Build wurde nicht vollständig abgeschlossen.')
+                        continue
+                    if section == 'structure':
+                        ident = identity(row.get('wikidata_id'))
+                        entry = entries.get(ident) or entries.get('waterbody:' + str(ident)) or {}
+                        qa.add(row, 'structure', ident, entry.get('name'))
+                        continue
                     ident = identity(row.get('river_id') or row.get('wikidata_id'))
                     key = entry_key(row)
                     if not key:
                         continue
                     facts = row.get('facts') or {}
                     previous = rows.get('object:' + key, {})
+                    model_qa = row.get('qa') or {}
+                    if not isinstance(model_qa, dict) or not isinstance(model_qa.get('findings', []), list):
+                        raise ValueError('Ungültige QA-Befunde im Build-Bericht')
+                    for finding in model_qa.get('findings', []):
+                        qa.add(finding, 'model', ident, row.get('name') or facts.get('name') or previous.get('name'))
                     error = row.get('error') or row.get('message') or row.get('reason') or ''
                     category = error.get('category') if isinstance(error, dict) else None
                     if isinstance(error, dict):
@@ -418,7 +432,15 @@ class AdminProject:
             for row in rows.values():
                 row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'technical_reason', 'source', 'status', 'entity_kind')).casefold()
             self.entries, self.rows, self.warnings = entries, list(rows.values()), warnings
+            qa.finish()
+            self.qa.close()
+            self.qa = qa
             self.stamp = stamp
+
+    def qa_page(self, query):
+        with self.lock:
+            self.reload()
+            return self.qa.page(query)
 
     @staticmethod
     def record(key, ident, name, status, source, reason, bbox, *, entry_id=None, entity_kind=None, osm=None, category=None):

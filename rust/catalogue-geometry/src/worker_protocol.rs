@@ -1468,7 +1468,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         .get(&key)
                                         .ok_or_else(|| "unknown retained dataset".to_string())
                                         .and_then(|(data, _, _)| {
-                                            crate::structural_qa::retained(data, selected_ids)
+                                            crate::structural_qa::retained(data, selected_ids, false)
                                         }),
                                     Operation::DatasetRecords {
                                         key,

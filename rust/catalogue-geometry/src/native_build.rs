@@ -1327,6 +1327,9 @@ fn prepare_region(
     let structural_qa = crate::structural_qa::retained(
         &store.datasets["region"].0,
         Some(r.river_ids.iter().cloned().collect()),
+        r.selection
+            .as_ref()
+            .is_some_and(|selection| selection.region_bbox.is_none()),
     )?;
     let structural_qa_seconds = phase.elapsed().as_secs_f64();
     batch::trace::snapshot("structural_qa_released", None, store);

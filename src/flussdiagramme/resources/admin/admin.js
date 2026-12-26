@@ -18,6 +18,7 @@ const state = {
 };
 const labels = {
   error: "Fehler",
+  info: "Hinweis",
   deferred: "Zurückgestellt",
   review_required: "Erneut prüfen",
   review: "Prüfen",
@@ -475,11 +476,69 @@ async function select(key) {
     notice(error.message);
   }
 }
+const qaLimit = 50;
+let qaGeneration = 0, qaOffset = 0;
+
+function qaRecord(row) {
+  const item = make("article"), kind = row.object_type, id = row.osm_id;
+  item.append(badge(row.severity), make("strong", [row.name, row.identity].filter(Boolean).join(" · ")));
+  if (["way", "relation", "node"].includes(kind) && Number.isSafeInteger(id) && id > 0) {
+    item.append(link(`OSM ${kind}/${id}`, `https://www.openstreetmap.org/${kind}/${id}`));
+  }
+  item.append(make("p", row.message), make("small",
+    (row.source === "structure" ? "OSM-Struktur" : "Gewässermodell") + " · " + row.code, "muted"));
+  if (row.details && Object.keys(row.details).length) {
+    const details = make("details");
+    details.append(make("summary", "Details"), make("pre", JSON.stringify(row.details, null, 2)));
+    item.append(details);
+  }
+  return item;
+}
+
+async function qaPage(offset = 0) {
+  const generation = ++qaGeneration, code = $("qa-code"), list = $("qa-list");
+  const params = new URLSearchParams({
+    q: $("qa-search").value, code: code.value, severity: $("qa-severity").value,
+    source: $("qa-source").value, offset, limit: qaLimit,
+  });
+  $("qa-back").disabled = $("qa-next").disabled = true;
+  $("qa-count").textContent = "Befunde werden geladen …";
+  list.replaceChildren();
+  try {
+    const data = await request("/api/qa?" + params);
+    if (generation !== qaGeneration) return;
+    const selected = code.value;
+    code.replaceChildren(new Option("Alle Kategorien", ""),
+      ...Object.entries(data.codes).map(([key, n]) => new Option(key + " (" + n + ")", key)));
+    if (selected && !Object.hasOwn(data.codes, selected)) return qaPage();
+    code.value = selected;
+    if (offset && !data.rows.length) return qaPage();
+    qaOffset = offset;
+    $("qa-count").textContent = data.total
+      ? `${offset + 1}–${offset + data.rows.length} von ${data.total} Befunden`
+      : "Keine passenden Befunde im Build-Bericht";
+    list.replaceChildren(...data.rows.map(qaRecord));
+    $("qa-back").disabled = !offset;
+    $("qa-next").disabled = offset + data.rows.length >= data.total;
+  } catch (error) {
+    if (generation === qaGeneration) $("qa-count").textContent = error.message;
+  }
+}
+$("qa-filters").onsubmit = (event) => {
+  event.preventDefault();
+  return qaPage();
+};
+for (const id of ["qa-code", "qa-source", "qa-severity"]) $(id).onchange = () => qaPage();
+$("qa-back").onclick = () => qaPage(Math.max(0, qaOffset - qaLimit));
+$("qa-next").onclick = () => qaPage(qaOffset + qaLimit);
+
 function tab(name) {
   document
     .querySelectorAll("[data-tab]")
     .forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $("inspect").hidden = name !== "inspect";
+  $("qa").hidden = name !== "qa";
+  if (name === "qa") qaPage();
   $("jobs").hidden = name !== "jobs";
   $("config").hidden = name !== "config";
   if (name === "config") globalThis.FLUSSDIAGRAMME_ADMIN_CONFIG?.open();
@@ -900,6 +959,7 @@ $("fit").onclick = () => {
 };
 $("refresh").onclick = async () => {
   try {
+    if (!$("qa").hidden) await qaPage();
     await summary();
     await records();
     await jobs();
@@ -1051,7 +1111,7 @@ $("console-stop").onclick = async () => {
     $("console-stop").disabled = true;
     $("refresh").disabled = true;
     for (const button of document.querySelectorAll("[data-tab]")) button.disabled = true;
-    for (const id of ["inspect", "jobs", "config"]) $(id).hidden = true;
+    for (const id of ["inspect", "qa", "jobs", "config"]) $(id).hidden = true;
     notice("Admin-Konsole beendet. Du kannst dieses Browser-Tab schließen.");
   } catch (error) {
     state.stopPending = false;

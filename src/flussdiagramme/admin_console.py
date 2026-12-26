@@ -129,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
                         pbf_update_enabled=self.server.jobs.pbf_update_enabled,
                         pbf_files=pbf_inventory(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else [],
                         pbf_directory=str(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else None))
+            elif path == '/api/qa':
+                self.send(200, project.qa_page(query))
             elif path == '/api/records':
                 rows = project.filtered(query)
                 offset = max(0, int(query.get('offset', '0')))

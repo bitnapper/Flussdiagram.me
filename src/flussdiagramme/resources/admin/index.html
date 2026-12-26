@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="de">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="csrf-token" content="__TOKEN__" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="csrf-token" content="__TOKEN__">
     <title>Lokale Verwaltung · Flussdiagram.me</title>
-    <link rel="stylesheet" href="/vendor/leaflet.css" />
-    <link rel="stylesheet" href="/assets/admin.css" />
+    <link rel="stylesheet" href="/vendor/leaflet.css">
+    <link rel="stylesheet" href="/assets/admin.css">
     <script src="/vendor/leaflet.js" defer></script>
     <script src="/assets/admin-config.js" defer></script>
     <script src="/assets/admin.js" defer></script>
@@ -43,7 +43,8 @@
       ></section>
       <nav class="tabs" aria-label="Bereiche">
         <button class="active" data-tab="inspect">Karte &amp; Prüfliste</button
-        ><button data-tab="jobs">Aufträge <span id="job-count">0</span></button>
+        ><button data-tab="qa">QA-Befunde</button>
+        <button data-tab="jobs">Aufträge <span id="job-count">0</span></button>
         <button data-tab="config">Build-Einstellungen</button>
       </nav>
       <main id="inspect" class="inspection">
@@ -53,7 +54,7 @@
             type="search"
             id="search"
             placeholder="Name, Q-Kennung, Fehlermeldung …"
-          />
+          >
           <div class="filters">
             <div>
               <label for="status">Status</label
@@ -100,6 +101,28 @@
           </section>
         </div>
       </main>
+      <section id="qa" class="list-panel" hidden aria-label="QA-Befunde">
+        <form id="qa-filters">
+          <div><label for="qa-search">Gewässer, OSM-ID oder Meldung</label>
+            <input id="qa-search" type="search" placeholder="Suchen …"></div>
+          <div><label for="qa-code">Kategorie</label>
+            <select id="qa-code"><option value="">Alle Kategorien</option></select></div>
+          <div><label for="qa-severity">Schweregrad</label>
+            <select id="qa-severity"><option value="">Alle</option>
+              <option value="warning">Warnungen</option><option value="error">Fehler</option>
+              <option value="info">Hinweise</option></select></div>
+          <div><label for="qa-source">Prüfung</label>
+            <select id="qa-source"><option value="">Alle</option>
+              <option value="structure">OSM-Struktur</option><option value="model">Gewässermodell</option></select></div>
+          <button type="submit">Suchen</button>
+        </form>
+        <div class="qa-pages">
+          <button id="qa-back" class="secondary" disabled>Zurück</button>
+          <span id="qa-count" role="status"></span>
+          <button id="qa-next" class="secondary" disabled>Weiter</button>
+        </div>
+        <div id="qa-list"></div>
+      </section>
       <section id="jobs" hidden>
         <div class="section-heading">
           <div>
@@ -117,7 +140,7 @@
           <h3 id="log-title">Auftragsprotokoll</h3>
           <p id="log-status" class="muted"></p>
           <p class="muted">Laufende Aufträge werden automatisch angezeigt. Mit „Protokoll“ oder einem Auftrag im Header wählst du ein anderes Protokoll.</p>
-          <pre id="job-log" tabindex="0" aria-label="Protokollausgabe"></pre>
+          <pre id="job-log" role="region" tabindex="0" aria-label="Protokollausgabe"></pre>
         </section>
         <p class="muted">
           Wikidata-Exporte benötigen Internetzugang. Sie erzeugen Prüfberichte
@@ -135,7 +158,7 @@
         </div>
         <p id="pbf-status" role="status" aria-live="polite">Auftragsstatus wird geladen …</p>
         <progress id="pbf-progress" hidden aria-label="PBF-Update ist aktiv"></progress>
-        <pre id="pbf-log" hidden aria-label="Live-Protokoll des PBF-Updates"></pre>
+        <pre id="pbf-log" role="region" hidden aria-label="Live-Protokoll des PBF-Updates"></pre>
         <section aria-label="Build starten">
           <h3>Bestand neu bauen</h3>
           <p id="build-target" class="muted"></p>
@@ -147,7 +170,7 @@
             <option value="incremental">Inkrementell – unveränderte Ergebnisse wiederverwenden</option>
             <option value="full">Vollständig – Zielordner bereinigen und alles neu bauen</option>
           </select>
-          <p id="build-replace-row" hidden><label><input id="build-replace" type="checkbox" />
+          <p id="build-replace-row" hidden><label><input id="build-replace" type="checkbox">
             Den angezeigten Buildordner vor dem vollständigen Neubau bereinigen.</label></p>
           <button id="build-start" class="secondary" disabled>Build starten</button>
         </section>
@@ -170,7 +193,7 @@
           <p id="job-directory" class="muted"></p>
           <form id="job-retention-form">
             <label for="job-retention-days">Aufbewahrungszeit in Tagen</label>
-            <input id="job-retention-days" type="number" min="1" max="3650" step="1" value="6" required disabled />
+            <input id="job-retention-days" type="number" min="1" max="3650" step="1" value="6" required disabled>
             <button id="job-retention-save" type="submit" class="secondary" disabled>Aufbewahrung speichern</button>
           </form>
           <p id="job-retention-notice" role="status" aria-live="polite"></p>

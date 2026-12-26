@@ -22,6 +22,25 @@ Ein fehlender Buildordner wird angelegt; auch ein leerer oder nach Abbruch
 unvollständiger Ordner kann geöffnet werden. Ohne Manifest bleibt die Bestandsansicht leer; Einstellungen,
 Aufträge und Protokolle stehen weiterhin zur Verfügung.
 
+## QA-Befunde
+
+Der Reiter „QA-Befunde“ zeigt die strukturellen Prüfungen aus
+`structural_qa.findings` und die Modellprüfungen aus
+`rivers[].qa.findings` des letzten Build-Berichts. Ältere Berichte mit
+`qa.findings` auf oberster Ebene werden ebenfalls gelesen. Auch erfolgreich
+veröffentlichte Gewässer können Hinweise oder Fehler enthalten. Der angezeigte
+Schweregrad bezieht sich auf den jeweiligen Befund.
+
+Kategorie, Schweregrad und Prüfquelle lassen sich mit der Suche nach Namen,
+Kennungen und Meldungstext kombinieren. Die Zahlen im Kategoriemenü beziehen
+sich auf alle Befunde. Die Trefferliste zeigt 50 Einträge pro Seite.
+OSM-Links führen zum betroffenen Objekt. „Details“ zeigt die Prüfdaten.
+
+Die Konsole liest den Bericht mit `ijson` abschnittsweise und legt einen
+temporären SQLite-Index an. Er wird bei geänderten Eingabedateien erneuert
+und beim Beenden verworfen. Die öffentliche Website bleibt unverändert.
+Für neue Prüfregeln muss ein neuer Build-Bericht erzeugt werden.
+
 ## Karte, Liste und Objektansicht
 
 Die Übersicht verbindet Manifest, `build-report.json` und zusätzliche Prüftabellen.
