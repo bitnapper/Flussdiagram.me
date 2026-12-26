@@ -16,7 +16,7 @@ def collect(dataset, selected_ids, *, backend='rust', rust_command, reference=No
 
 def decode(value):
     from .qa_finding import QaFinding
-    codes = {'multiple_main_relations', 'waterway_relation_without_main_stream', 'nested_main_relation_unsupported', 'unknown_waterway_member_role', 'deprecated_waterway_tributary_relation', 'duplicate_main_relation_members', 'missing_main_relation_members', 'unsupported_main_waterway_type', 'missing_main_way_nodes', 'move_main_way_fgkz_to_relation', 'redundant_main_way_fgkz', 'main_way_relation_metadata', 'same_name_waterway_continuation'}
+    codes = {'missing_water_type', 'multiple_main_relations', 'waterway_relation_without_main_stream', 'nested_main_relation_unsupported', 'unknown_waterway_member_role', 'deprecated_waterway_tributary_relation', 'duplicate_main_relation_members', 'missing_main_relation_members', 'unsupported_main_waterway_type', 'missing_main_way_nodes', 'move_main_way_fgkz_to_relation', 'redundant_main_way_fgkz', 'main_way_relation_metadata', 'same_name_waterway_continuation'}
     fields = {'code', 'message', 'severity', 'wikidata_id', 'object_type', 'osm_id', 'details'}
     if type(value) is not dict or set(value) != {'schema_version', 'findings'} or type(value['schema_version']) is not int or (value['schema_version'] != 1) or (type(value['findings']) is not list):
         raise ValueError('invalid structural QA response')

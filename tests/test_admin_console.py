@@ -623,3 +623,42 @@ def test_main_course_category_in_admin_report(project, category, label):
     assert detail['reason'] == label
     assert detail['technical_reason'] == message
     assert project.filtered({'q': label, 'status': 'problems'})
+
+
+def test_qa_pages_stream_both_sources_and_refresh(http, monkeypatch):
+    from flussdiagramme import admin_reports
+
+    server, call = http
+    report = server.project.root / 'build-report.json'
+    finding = dict(code='missing_water_type', severity='warning', message='Gewässertyp fehlt',
+                   object_type='way', osm_id=42, wikidata_id='W42', details={'natural': 'water'})
+    write(report, {'structural_qa': {'findings': [finding]},
+                   'rivers': [{'river_id': 'Q1', 'status': 'ok', 'qa': {'findings': [
+                       dict(code='broken', severity='error', message='Fehler am Zulauf'),
+                       dict(code='other', severity='warning', message='Zweiter Hinweis')]}}]})
+    read = admin_reports.read_json
+
+    def without_report(path):
+        assert path != report
+        return read(path)
+
+    monkeypatch.setattr(admin_reports, 'read_json', without_report)
+
+    def page(params):
+        code, _, body = call('/api/qa?' + params)
+        assert code == 200
+        return json.loads(body)
+
+    first = page('limit=1')
+    assert first['total'] == 3 and len(first['rows']) == 1
+    assert first['codes'] == {'broken': 1, 'other': 1, 'missing_water_type': 1}
+    assert first['rows'][0]['details'] == {'natural': 'water'}
+    assert page('offset=1&limit=1')['rows'][0]['identity'] == 'Q1'
+    assert page('source=structure&q=42')['total'] == 1
+    assert page('source=model&severity=error&code=broken&q=TESTFLUSS+zulauf')['total'] == 1
+    assert page('severity=warning&code=broken')['total'] == 0
+    assert page('code=%27%20OR%201=1')['total'] == 0
+    write(report, {'qa': {'findings': [finding]}, 'rivers': []})
+    assert page('')['total'] == 1
+    report.unlink()
+    assert page('')['total'] == 0

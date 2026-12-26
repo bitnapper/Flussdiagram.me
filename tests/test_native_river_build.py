@@ -285,3 +285,27 @@ def test_native_memory_defaults_match_explicit_modes(worker, osmium, tmp_path):
         snapshots.append((report['dataset_counts'], report['rivers'][0]['files'],
                           (out / 'site/catalogue.geojson').read_bytes()))
     assert snapshots[0] == snapshots[1] == snapshots[2]
+
+
+def test_regional_water_qa_includes_unassigned_polygons(worker, osmium, tmp_path):
+    import sys
+
+    config = tmp_path / 'runtime.json'
+    script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
+    subprocess.run([sys.executable, script, config], check=True)
+    elements = data().to_overpass_json()['elements']
+    elements.extend([
+        dict(type='node', id=800001, lon=11, lat=50),
+        dict(type='node', id=800002, lon=11.2, lat=50),
+        dict(type='node', id=800003, lon=11.2, lat=50.1),
+        dict(type='way', id=800012, nodes=[800001, 800002, 800003, 800001], tags={'natural': 'water'}),
+    ])
+    source = pbf_fixtures.make_pbf({'elements': elements}, tmp_path / 'water.pbf', osmium)
+    out = tmp_path / 'out'
+    result = subprocess.run([worker, '--native-build', '--runtime-config', config, '--osmium-command', osmium,
+                             '--all-rivers', '--workers', '1', '--pbf-input', source, '--output', out],
+                            capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    report = json.loads((out / 'build-report.json').read_text())
+    findings = decode_structural_qa(report['structural_qa'])
+    assert any(f.code == 'missing_water_type' and f.osm_id == 800012 for f in findings)

@@ -475,12 +475,21 @@ Zusätzlich meldet `named_waterway_without_wikidata` benannte, im Modell tatsäc
 
 Der regionale Build führt zusätzlich vor dem Rendering eine günstige Structural
 QA über die bereits geladenen Waterway-Relations aus. Ihre strukturierten
-Findings stehen ab Build-Report-Schema 2 unter `qa.summary` und `qa.findings` und
+Findings stehen im nativen Build-Bericht unter `structural_qa.findings` und
 bleiben auch erhalten, wenn der Graphaufbau für das Gewässer scheitert. Erkannt
 werden unter anderem Relations ohne Main Members, ausschließlich als
 `side_stream` markierte Ways, unbekannte Member Roles sowie fehlende, doppelte
 oder nicht unterstützte Main Members. Die Prüfung löst keine weitere Datenabfrage
 aus und verändert die OSM-Daten nicht.
+
+Relationsmitglieder mit der Rolle `tributary` werden als nicht unterstützt
+gemeldet und bei der Prüfung auf fehlende oder doppelte Hauptlaufmitglieder
+übergangen. Der vollständige Regionalbuild prüft zusätzlich geladene Ways
+und Relationen mit `natural=water` auf ein fehlendes oder leeres `water=*`
+(`missing_water_type`). Bei Auswahl einzelner Flüsse oder eines Kartenausschnitts
+beschränkt sich die Prüfung auf die ausgewählten Kennungen.
+Die [Admin-Konsole](docs/admin-console.md#qa-befunde) filtert Struktur- und
+Modellbefunde auch bei erfolgreich veröffentlichten Gewässern.
 
 Die Hinweise ändern weder OSM-Daten noch das hydrologische Ergebnis und erscheinen nicht im SVG. `--quiet` unterdrückt sie zusammen mit den übrigen Statusmeldungen. Eine vollständig in Gegenrichtung gemappte Relation kann allein aus ihrer eigenen Way-Reihenfolge nicht sicher erkannt werden, weil daraus zugleich die vermeintliche Mündung abgeleitet würde; zuverlässig erkennbar sind Richtungsbrüche einzelner Segmente innerhalb eines ansonsten konsistenten Hauptlaufs.
 

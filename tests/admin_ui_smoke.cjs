@@ -70,7 +70,7 @@ ids
   .append(new Option("Prüfbedarf", "problems"), new Option("Alle", "all"));
 ids.get("source").append(new Option("Alle", ""));
 ids.get("build-mode").append(new Option("Inkrementell", "incremental"), new Option("Vollständig", "full"));
-const tabs = ["inspect", "jobs"].map((name) => {
+const tabs = ["inspect", "jobs", "qa"].map((name) => {
   const e = new Element("button");
   e.dataset = { tab: name };
   return e;
@@ -164,6 +164,16 @@ async function fetch(url, options) {
       pbf_directory: "/test/var/pbf",
       pbf_files: [{name:"dach-latest.osm.pbf",bytes:1048576}],
     });
+  if (path.pathname === "/api/qa") {
+    const filtered = path.searchParams.get("code") === "missing_water_type";
+    return result({
+      codes: {missing_water_type: 1, broken: 50},
+      total: filtered ? 1 : 51,
+      rows: [{code: "missing_water_type", source: "structure", severity: "warning",
+        object_type: "way", osm_id: 42, message: "Gewässertyp fehlt", identity: "W42",
+        details: {natural: "water"}}],
+    });
+  }
   if (path.pathname === "/api/records") {
     let rows = allRows.filter(
       (r) =>
@@ -351,6 +361,16 @@ async function until(predicate) {
 }
 (async () => {
   await until(() => ids.get("record-list").children.length === 2);
+  tabs.find(e => e.dataset.tab === "qa").onclick();
+  await until(() => ids.get("qa-list").children.length === 1);
+  assert.match(ids.get("qa-list").textContent, /Gewässertyp fehlt/);
+  assert.equal(flatten(ids.get("qa-list")).find(e => e.tag === "a").href, "https://www.openstreetmap.org/way/42");
+  await ids.get("qa-next").onclick();
+  assert.match(ids.get("qa-count").textContent, /51–51/);
+  ids.get("qa-code").value = "missing_water_type";
+  await ids.get("qa-code").onchange();
+  assert.match(ids.get("qa-count").textContent, /1–1 von 1/);
+  assert.ok(ids.get("qa-next").disabled && ids.get("qa-back").disabled);
   tabs.find(e => e.dataset.tab === "jobs").onclick();
   await until(() => ids.get("job-retention-days").value === "6");
   assert.equal(ids.get("job-retention-days").value,"6");

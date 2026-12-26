@@ -563,3 +563,17 @@ button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font
   .task-monitor { order: 3; flex-basis: 100%; max-width: 100%; }
   .job-log-panel { padding: 12px; scroll-margin-top: 230px; }
 }
+
+.tabs { flex-wrap: wrap; }
+#qa-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.qa-pages { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0; }
+#qa-list article { border-top: 1px solid var(--line); padding: 16px 0; overflow-wrap: anywhere; }
+#qa-list strong { margin: 0 12px; }
+#qa-list p { margin: 8px 0; }
+#qa-list summary { cursor: pointer; color: var(--teal); margin-top: 8px; }
+#qa-list pre { white-space: pre-wrap; }
