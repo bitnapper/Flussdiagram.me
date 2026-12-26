@@ -373,12 +373,18 @@ pub(super) fn publish(
         "source_root":r.output_path,"staging_root":publication,"input_limit_bytes":r.file_limit_bytes,
         "output_limit_bytes":r.file_limit_bytes,"standalone_svg":false,
         "geos_library":features["geos_library"],"geos_version":features["geos_version"]});
-    let ack = crate::waterbody_publication::publish(request, count, &fallback, || {
-        records
-            .next()
-            .ok_or("missing waterbody record")?
-            .map_err(|e| e.to_string())
-    })?;
+    let ack = crate::waterbody_publication::publish(
+        request,
+        count,
+        &fallback,
+        r.website.is_some(),
+        || {
+            records
+                .next()
+                .ok_or("missing waterbody record")?
+                .map_err(|e| e.to_string())
+        },
+    )?;
     drop(records);
     drop(fallback);
     publish_phase.complete();

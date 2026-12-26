@@ -159,6 +159,58 @@ fn read(path: &Path, limit: u64) -> Result<String, String> {
     }
     Ok(text)
 }
+// Both the working SVG and its hardlink under site/ resolve ../../ from
+// their own directory. Keep a single stylesheet inode at the two roots.
+pub(super) fn styles(r: &Request) -> Vec<(String, &str)> {
+    let mut files = Vec::new();
+    if r.website.is_some() {
+        if let Some(css) = r.svg_request["stylesheet"].as_str() {
+            files.push((crate::svg_reuse::stylesheet_name(css), css));
+        }
+        if r.waterbodies {
+            let css = crate::shared_data::RADIAL_CSS;
+            files.push((crate::svg_reuse::stylesheet_name(css), css));
+        }
+    }
+    files
+}
+
+pub(super) fn install_styles(r: &Request) -> Result<(), String> {
+    for (name, css) in styles(r) {
+        let matches = |path: &Path| {
+            fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == css.len() as u64)
+                && fs::read(path).is_ok_and(|bytes| bytes == css.as_bytes())
+        };
+        let path = r.output_path.join(&name);
+        if matches(&path) {
+            continue;
+        }
+        // A still-valid site can be reused without republishing. Repair a
+        // missing working link from that snapshot before creating a new file.
+        let site = r.output_path.join("site");
+        let published = site.join(&name);
+        if cache::directory(&site).is_ok()
+            && matches(&published)
+            && fs::hard_link(&published, &path).is_ok()
+        {
+            continue;
+        }
+        // Never truncate an existing inode shared by a previous snapshot.
+        let mut builder = tempfile::Builder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            builder.permissions(fs::Permissions::from_mode(0o644));
+        }
+        let mut tmp = builder
+            .tempfile_in(&r.output_path)
+            .map_err(|e| e.to_string())?;
+        tmp.write_all(css.as_bytes()).map_err(|e| e.to_string())?;
+        tmp.persist(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn link(source: &Path, target: &Path, limit: u64) -> Result<(), String> {
     if !fs::symlink_metadata(source)
         .map_err(|e| e.to_string())?
@@ -485,6 +537,13 @@ pub(super) fn build(
     let target = staging.join("site");
     fs::create_dir(&target).map_err(|e| e.to_string())?;
     memory::release_unused("waterbodies");
+    for (name, _) in styles(r) {
+        link(
+            &r.output_path.join(&name),
+            &target.join(&name),
+            r.file_limit_bytes,
+        )?;
+    }
     let phase = memory::Phase::start("manifest");
     let generator = json!({"name":"flussdiagramme","version":env!("CARGO_PKG_VERSION")});
     let generator_json = object(&generator, &["name", "version"]);

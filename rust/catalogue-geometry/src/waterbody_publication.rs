@@ -265,6 +265,7 @@ pub fn run() -> Result<Value, String> {
 
 /// Reuse the same publisher inside the direct build without a worker roundtrip.
 struct NativePlan<'a> {
+    shared_styles: bool,
     count: usize,
     fallback: &'a crate::connected_waterbodies::CompactGeometry,
     next: &'a mut dyn FnMut() -> Result<String, String>,
@@ -274,11 +275,13 @@ pub(crate) fn publish(
     value: Value,
     count: usize,
     fallback: &crate::connected_waterbodies::CompactGeometry,
+    shared_styles: bool,
     mut next: impl FnMut() -> Result<String, String>,
 ) -> Result<Value, String> {
     build(
         serde_json::from_value(value).map_err(|e| e.to_string())?,
         Some(NativePlan {
+            shared_styles,
             count,
             fallback,
             next: &mut next,
@@ -485,13 +488,18 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
         let svg = format!("{base}/{id}.svg");
         out.write(
             &svg,
-            &crate::radial_svg::publication_svg(data, &result["primary"], true)?,
+            &crate::radial_svg::publication_svg(
+                data,
+                &result["primary"],
+                true,
+                native.as_ref().is_some_and(|p| p.shared_styles),
+            )?,
         )?;
         let standalone = format!("{base}/{id}-standalone.svg");
         if r.standalone_svg {
             out.write(
                 &standalone,
-                &crate::radial_svg::publication_svg(data, &result["primary"], false)?,
+                &crate::radial_svg::publication_svg(data, &result["primary"], false, false)?,
             )?;
         } else {
             remove.push(standalone.clone());

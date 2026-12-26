@@ -355,7 +355,16 @@ Namen müssen Manifest und Web-Index aus den Gewässerdaten neu erzeugt werden.
 
 Optional importierte Einzugsgebiete werden als Flächenanteile im Ringdiagramm und als geografische Teilgebiete auf der vorhandenen Karte angezeigt. Beide Ansichten verwenden dieselben OSM-Identitäten wie der Fahrplan. Datenbeschaffung, Quellenangaben, Grenzen der Zuordnung und Befehle für den Import sind in [docs/catchments.md](docs/catchments.md) beschrieben. Die Zusatzdaten werden erst nach der Flussauswahl geladen; ohne importierte Gebiete bleibt der Abschnitt verborgen.
 
-## Compact public export
+## Shared diagram styles
+
+The native website build writes content-addressed `diagram-<hash>.css` files
+for river and radial diagrams. Upload the complete `site/` tree with its CSS
+and matching web client. Direct SVG views resolve the XML stylesheet relative
+to the SVG. The viewer fetches each stylesheet once and inserts the rules at
+the diagram marker. The admin preview restores inline CSS on demand.
+Standalone rendering and data-only builds retain embedded styles.
+
+## Optional compact public export
 
 Run this after the native website build has finished and before upload. Use a
 new destination outside the source tree. Leave the source unchanged while the
@@ -374,11 +383,10 @@ without fetching that file. Keep the original site for admin tools, data
 consumers, incremental builds and site refreshes. The export is intended for
 the interactive site only.
 
-River diagrams reference content-addressed CSS files at the site root.
-The current app.js restores the stylesheet when inserting a diagram inline.
-Direct SVG views need the CSS at the same relative URL. Distribute the
-original SVG from the build for a self-contained download. Older builds need
-a web client refresh before export.
+This optional tool also handles older river SVGs with embedded styles.
+Refresh older web clients before exporting. A raw website SVG depends on
+its relative CSS file. Use the standalone renderer or the admin preview for
+a self-contained copy.
 
 ### Optional gzip-only data files
 

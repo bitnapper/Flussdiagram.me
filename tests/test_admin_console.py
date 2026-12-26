@@ -662,3 +662,20 @@ def test_qa_pages_stream_both_sources_and_refresh(http, monkeypatch):
     assert page('')['total'] == 1
     report.unlink()
     assert page('')['total'] == 0
+
+
+def test_sandboxed_diagram_inlines_verified_stylesheet(http):
+    server, call = http
+    site = server.project.site
+    css = b'text{fill:blue}'
+    name = 'diagram-' + hashlib.sha256(css).hexdigest()[:16] + '.css'
+    (site / name).write_bytes(css)
+    target = site / 'rivers/Q1/Q1.svg'
+    target.write_text(f'<?xml-stylesheet type="text/css" href="../../{name}"?>\n'
+                      '<svg xmlns="http://www.w3.org/2000/svg"><!--diagram-style--></svg>')
+    code, headers, body = call('/artifact/Q1/svg')
+    assert code == 200 and headers['Content-Security-Policy'].startswith('sandbox;')
+    assert b'<style>text{fill:blue}</style>' in body and b'xml-stylesheet' not in body
+    assert b'<!--diagram-style-->' in target.read_bytes()
+    (site / name).write_bytes(b'changed')
+    assert call('/artifact/Q1/svg')[0] == 400

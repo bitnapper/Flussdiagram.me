@@ -16,6 +16,10 @@ fn key(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))[..16].into()
 }
 
+pub(crate) fn stylesheet_name(css: &str) -> String {
+    format!("diagram-{}.css", key(css))
+}
+
 static SYMBOLS: LazyLock<BTreeMap<String, (String, String)>> = LazyLock::new(|| {
     let mut result = BTreeMap::new();
     let origin = crate::shared_data::PAINT.symbol_origin;

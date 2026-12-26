@@ -100,6 +100,7 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
         path: output_path.clone(),
         committed: false,
     };
+    publication::install_styles(&r)?;
     let runtime = cache::runtime_identity()?;
     eprintln!("Rust: runtime {runtime}");
     eprintln!("Rust: diagnostic finalization replay; existing river models are not recomputed");

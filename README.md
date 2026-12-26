@@ -54,6 +54,32 @@ Die früheren Python-/Compare-Backends wurden entfernt. Beim direkten Aufruf
 der CLI muss der Worker bereits vorliegen. `make setup`, `make build` und
 `make incremental` rufen Cargo für den lokalen Worker auf.
 
+## Plattenbelegung messen
+
+`make size` untersucht den konfigurierten Buildordner (`BUILD_OUTPUT`).
+Die Messung liest nur Dateimetadaten. Für vergleichbare Ergebnisse den
+Build vorher abschließen und während der Messung keine Dateien ändern.
+
+```bash
+make size
+make size OUTPUT=dist-dach/site
+make size OUTPUT=dist-dach ARGS=--json > dach-groesse.json
+```
+
+Die beiden Tabellen gruppieren dieselben Dateien nach Verwendungszweck und
+Dateiendung. **Logisch** summiert die Dateigrößen aller Pfade. **Einmalig**
+zählt jede Datei anhand von Gerät und Inode nur einmal. **Belegt** summiert
+die zugehörigen Dateiblöcke (`st_blocks × 512`). Hardlinks zwischen
+`site/` und Arbeitsordner zählen zuerst zur Website. Die Arbeitsdaten
+zeigen damit den zusätzlichen Platzbedarf. Der Wert für die Website umfasst
+auch lokale Indizes und Zustandsdateien und kann vom Upload abweichen.
+
+Verzeichnismetadaten, symbolische Links und Sonderdateien bleiben außen vor.
+Bei APFS-Klonen, Snapshots und Links außerhalb des Messordners kann der
+beim Löschen frei werdende Platz abweichen. Die JSON-Ausgabe enthält exakte
+Bytezahlen. Die bisherige Website-Analyse mit
+`scripts/analyze-build-size.py` bleibt ohne `--disk` unverändert.
+
 ## Lokale Verwaltungsoberfläche
 
 `flussdiagramme-admin` liest den Buildordner aus `config/build.local.conf`.
@@ -382,7 +408,20 @@ Das SVG dokumentiert den gewählten Modus zusätzlich mit `data-vertical-scale="
 
 ### CSS-Vorlage
 
-Das vollständige Standard-Stylesheet liegt separat unter `src/flussdiagramme/styles/default.css`. Der Renderer liest diese Datei erst beim Erzeugen und bettet ihren Inhalt in das SVG ein. Farben, Linienbreiten, Chevron-Verhältnis, Infobox und übrige Darstellung können damit direkt im Repository geändert werden, während die erzeugte Datei weiterhin ein eigenständiges Standalone-SVG bleibt.
+Beim regulären Website-Build verwenden die Flussdiagramme ein gemeinsames
+Stylesheet aus `src/flussdiagramme/styles/default.css`. Stillgewässer verwenden
+`src/flussdiagramme/styles/radial.css`. Der Rust-Worker erzeugt
+`diagram-<hash>.css` direkt im Buildordner und verlinkt die Dateien in
+`site/`. Arbeitskopie und Website können dieselbe SVG-Datei per Hardlink
+verwenden. Bei der Veröffentlichung muss das vollständige Verzeichnis
+`site/` einschließlich der CSS-Dateien übertragen werden. Ein zusätzlicher
+Export oder eine spezielle Webserver-Konfiguration ist dafür nicht nötig.
+
+Die Admin-Konsole bettet die Regeln beim Abruf eines Diagramms wieder ein.
+Auch einzeln mit `flussdiagramme` gerenderte SVGs enthalten standardmäßig
+das CSS. Eine isoliert kopierte SVG-Datei aus dem Website-Build benötigt
+das relative Stylesheet. Bestehende Builds behalten ihr ursprüngliches
+Format bis zum nächsten Rendern.
 
 Die Darstellung von Seen, Talsperren und anderen Wasserflächen wird am Anfang
 der Vorlage über die Variablen `--water-area-fill`,

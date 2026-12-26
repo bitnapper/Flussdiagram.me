@@ -57,3 +57,54 @@ def test_native_marker_without_site_does_not_measure_private_files(tmp_path):
     (tmp_path/'.native-build.json').write_text('{}')
     with pytest.raises(ValueError, match='Build-Verzeichnis fehlt'):
         module['analyse'](tmp_path)
+
+
+def test_disk_usage_counts_shared_files_once_and_skips_links(tmp_path):
+    disk_usage = runpy.run_path(str(SCRIPT))['disk_usage']
+    work = tmp_path / 'rivers/Q1/river.svg'
+    work.parent.mkdir(parents=True)
+    work.write_bytes(b'river' * 2000)
+    site = tmp_path / 'site'
+    site.mkdir()
+    (site / 'Q1.svg').hardlink_to(work)
+    (site / 'alias.svg').hardlink_to(work)
+    (site / 'loop').symlink_to(tmp_path, target_is_directory=True)
+    (site / 'external').symlink_to(work)
+    report = tmp_path / 'build-report.json'
+    report.write_bytes(b'{}')
+    state = work.with_name('.native-build-state.json')
+    state.write_bytes(b'{}')
+    result = disk_usage(tmp_path)
+    allocated = sum(f.stat().st_blocks * 512 for f in (work, report, state))
+    assert result['total'] == dict(paths=5, files=3, logical_bytes=30004,
+                                   unique_bytes=10004, allocated_bytes=allocated)
+    assert result['purposes']['Arbeitsdaten']['allocated_bytes'] == 0
+    assert result['purposes']['Website']['unique_bytes'] == 10000
+    assert result['purposes']['Berichte']['files'] == result['purposes']['Build-Zustand']['files'] == 1
+    assert result['types']['.svg']['paths'] == 3
+    assert result['skipped'] == result['hardlink_aliases'] == 2
+    for grouping in ('types', 'purposes'):
+        for field, value in result['total'].items():
+            assert sum(item[field] for item in result[grouping].values()) == value
+
+
+def test_make_size_config_and_override(tmp_path):
+    import json
+    import subprocess
+    import sys
+
+    root = tmp_path / 'D A CH'
+    root.mkdir()
+    config = tmp_path / 'config'
+    config.write_text(f"BUILD_OUTPUT='{root}'\n")
+
+    def measure(*options):
+        output = subprocess.check_output(
+            ['make', 'size', f'PYTHON={sys.executable}', f'CONFIG={config}', 'ARGS=--json', *options],
+            cwd=SCRIPT.parents[1], text=True)
+        return json.loads(output)
+
+    assert measure()['total']['files'] == 0
+    (root / 'web-index.json').write_bytes(b'{}')
+    assert measure()['purposes']['Website']['files'] == 1
+    assert measure(f'OUTPUT={tmp_path}')['total']['files'] == 2

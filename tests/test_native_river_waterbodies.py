@@ -51,3 +51,50 @@ def test_native_grouped_polygons_preserve_parts_and_merge_connections(worker, os
     geometry = json.loads((lake / "Q2.geojson").read_text())["features"][0]["geometry"]
     assert geometry["type"] == "MultiPolygon"
     assert len(geometry["coordinates"]) == 2
+
+
+def test_website_shares_css_and_preserves_svg_hardlinks(worker, osmium, tmp_path):
+    import re
+    import subprocess
+    import sys
+    from pathlib import Path
+    from xml.etree import ElementTree
+    from flussdiagramme.admin_console import standalone_svg
+    from flussdiagramme.resources import default_web_dir
+
+    dataset, _ = data("grouped")
+    source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path / "input.pbf", osmium)
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
+    subprocess.run([sys.executable, script, config], check=True)
+    root = tmp_path / 'build'
+    site = root / 'site'
+    args = [worker, '--native-build', '--runtime-config', config, '--osmium-command', osmium,
+            '--pbf-input', source, '--river-id', 'Q1', '--waterbodies', '--output', root,
+            '--website', '--web-assets', default_web_dir(), '--incremental']
+    for attempt in range(4):
+        build = subprocess.run(args, capture_output=True, text=True, timeout=120)
+        assert build.returncode == 0, build.stderr
+        state = json.loads((root / 'rivers/Q1/.native-build-state.json').read_text())
+        assert not {'phase_seconds', 'parallel'}.intersection(state['row'])
+        report = json.loads((root / 'build-report.json').read_text())
+        if attempt == 0:
+            assert report['rivers'][0]['phase_seconds']
+        styles = set()
+        for folder, ident, working in [('rivers', 'Q1', 'river.svg'), ('waterbodies', 'Q2', 'Q2.svg')]:
+            svg = site / folder / ident / f'{ident}.svg'
+            assert svg.samefile(root / folder / ident / working)
+            text = svg.read_text()
+            assert '<style>' not in text and '<!--diagram-style-->' in text
+            href = re.search(r'xml-stylesheet type="text/css" href="([^"]+)"', text)[1]
+            css = (svg.parent / href).resolve()
+            assert css.parent == site and css.samefile(root / css.name)
+            styles.add(css)
+            restored = standalone_svg(site, svg)
+            assert b'<style>' in restored and b'xml-stylesheet' not in restored
+            ElementTree.fromstring(restored)
+        assert styles == set(site.glob('diagram-*.css')) and len(styles) == 2
+        if attempt == 1:
+            css.unlink()
+        if attempt == 2:
+            (root / css.name).unlink()

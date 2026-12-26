@@ -67,6 +67,9 @@ fn tree(root: &Path, path: &Path, hash: &mut Sha256) -> Result<(), String> {
 
 fn outputs(r: &Request) -> Result<String, String> {
     let mut hash = Sha256::new();
+    for (name, _) in publication::styles(r) {
+        tree(&r.output_path, &r.output_path.join(name), &mut hash)?;
+    }
     for name in [".native-build.json", "rivers", "waterbodies", "site"] {
         let path = r.output_path.join(name);
         if path.try_exists().map_err(|e| e.to_string())? {
