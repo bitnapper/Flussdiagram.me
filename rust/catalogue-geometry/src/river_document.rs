@@ -3,6 +3,39 @@ use crate::river_render_plan::{arr, identity, num, present, text, Request};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+// Distinct river connections may share one OSM way. Keep the existing
+// public ID for its first occurrence and scope subsequent SVG fragments,
+// including local clip paths and debug links, to their branch instance.
+#[derive(Default)]
+struct BranchIds(std::collections::HashMap<String, usize>);
+
+impl BranchIds {
+    fn scope(&mut self, way: &str, parts: &mut [String], cards: &mut [String]) {
+        let n = self.0.entry(way.to_owned()).or_default();
+        *n += 1;
+        if *n == 1 {
+            return;
+        }
+        static ATTR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r##" (?:id="|href="#|clip-path="url\(#)[a-z-]+-way-([0-9]+)"##)
+                .unwrap()
+        });
+        for part in parts.iter_mut().chain(cards) {
+            if let std::borrow::Cow::Owned(updated) =
+                ATTR.replace_all(part, |c: &regex::Captures| {
+                    if &c[1] == way {
+                        format!("{}-instance-{n}", &c[0])
+                    } else {
+                        c[0].to_owned()
+                    }
+                })
+            {
+                *part = updated;
+            }
+        }
+    }
+}
+
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -522,13 +555,14 @@ impl Document<'_> {
     fn details(
         &self,
         bi: usize,
-        b: &Value,
+        ids: &mut BranchIds,
         bx: f64,
         sign: f64,
         out: &mut Vec<String>,
         cards: &mut Vec<String>,
     ) -> Result<(), String> {
         let diagonal = self.r.layout["diagonal"] == true;
+        let b = &self.r.model["branches"][bi];
         let route = arr(self.p, "side_route_geometry")
             .into_iter()
             .find(|p| p[0].as_u64() == Some(bi as u64))
@@ -569,6 +603,7 @@ impl Document<'_> {
             let anchor = if sign < 0. { "end" } else { "start" };
             let name = accessible(text(c, "kind"), text(c, "label"), true);
             let id = raw(&c["way_id"]);
+            let start = (out.len(), cards.len());
             let rel = if present(&c["relation_id"]) {
                 format!(" data-osm-relation-id=\"{}\"", raw(&c["relation_id"]))
             } else {
@@ -615,6 +650,7 @@ impl Document<'_> {
                     out.push(trigger(&format!("debug-card-branch-way-{id}")));
                 }
                 out.push("</g>".into());
+                ids.scope(&id, &mut out[start.0..], &mut cards[start.1..]);
                 continue;
             }
             let ly = self
@@ -648,6 +684,7 @@ impl Document<'_> {
             if self.r.debug {
                 cards.push(branch_card(c, self.width())?);
             }
+            ids.scope(&id, &mut out[start.0..], &mut cards[start.1..]);
         }
         for (ei, e) in arr(b, "side_events").into_iter().enumerate() {
             if text(e, "kind") == "fish_pass" && !self.r.show_fish_passes {
@@ -717,6 +754,7 @@ impl Document<'_> {
     fn branches(&self) -> Result<(Vec<String>, Vec<String>), String> {
         let mut out = Vec::new();
         let mut cards = Vec::new();
+        let mut ids = BranchIds::default();
         let x = num(self.p, "x")?;
         let diagonal = self.r.layout["diagonal"] == true;
         for rawindex in arr(self.p, "visible_branches") {
@@ -730,6 +768,7 @@ impl Document<'_> {
             let name = accessible(text(b, "kind"), text(b, "label"), true);
             let side = text(b, "kind") == "side_stream" && present(&b["rejoin_km"]);
             let id = raw(&b["way_id"]);
+            let start = (out.len(), cards.len());
             let kind = text(b, "kind");
             let role = if text(b, "transfer_role").is_empty() {
                 "unknown"
@@ -778,13 +817,14 @@ impl Document<'_> {
                     ));
                 }
                 if side {
-                    self.details(index, b, bx, sign, &mut out, &mut cards)?;
+                    self.details(index, &mut ids, bx, sign, &mut out, &mut cards)?;
                 }
                 if self.r.debug {
                     cards.push(branch_card(b, self.width())?);
                     out.push(trigger(&format!("debug-card-branch-way-{id}")));
                 }
                 out.push("</g>".into());
+                ids.scope(&id, &mut out[start.0..], &mut cards[start.1..]);
                 continue;
             }
             let mut ys = arr(b, "connections")
@@ -900,12 +940,13 @@ impl Document<'_> {
                 out.push(label);
             }
             if kind == "side_stream" {
-                self.details(index, b, bx, sign, &mut out, &mut cards)?;
+                self.details(index, &mut ids, bx, sign, &mut out, &mut cards)?;
             }
             if self.r.debug {
                 cards.push(branch_card(b, self.width())?);
             }
             out.push("</g>".into());
+            ids.scope(&id, &mut out[start.0..], &mut cards[start.1..]);
         }
         Ok((out, cards))
     }
@@ -1669,7 +1710,9 @@ impl Document<'_> {
             58.
         };
         let mut out = vec!["<g id=\"source-formation\" class=\"source-formation\">".into()];
+        let mut ids = BranchIds::default();
         for (i, b) in branches.iter().enumerate() {
+            let start = out.len();
             let offset = if branches.len() == 2 {
                 if i == 0 {
                     -span
@@ -1708,6 +1751,7 @@ impl Document<'_> {
                 &name,
             ));
             out.push("</g>".into());
+            ids.scope(&id, &mut out[start..], &mut []);
         }
         out.push("</g>".into());
         Ok(out)
@@ -1876,6 +1920,34 @@ impl Document<'_> {
 #[cfg(test)]
 mod compact_contract_tests {
     use super::*;
+
+    #[test]
+    fn repeated_branches_keep_osm_identity_and_scope_local_references() {
+        let mut ids = BranchIds::default();
+        for prefix in ["branch", "source-branch"] {
+            let mut parts = [format!(
+                r##"<g id="{prefix}-way-42" data-osm-way-id="42"><clipPath id="flow-{prefix}-way-42-clip"/><g clip-path="url(#flow-{prefix}-way-42-clip)"/><a href="#debug-card-branch-way-42"/></g>"##
+            )];
+            let mut cards = [r#"<g id="debug-card-branch-way-42"/>"#.to_string()];
+            ids.scope("42", &mut parts, &mut cards);
+            assert!(parts[0].contains(&format!(r#"id="{prefix}-way-42""#)));
+            ids.scope("42", &mut parts, &mut cards);
+            assert!(parts[0].contains(r#"data-osm-way-id="42""#));
+            assert!(parts[0].contains(&format!(r#"id="{prefix}-way-42-instance-2""#)));
+            assert_eq!(parts[0].matches("42-instance-2-clip").count(), 2);
+            assert!(parts[0].contains("#debug-card-branch-way-42-instance-2"));
+            assert!(cards[0].contains("debug-card-branch-way-42-instance-2"));
+            ids = BranchIds::default();
+        }
+    }
+
+    #[test]
+    fn normalizes_visible_text_in_complete_svg() {
+        assert_eq!(
+            crate::svg_reuse::complete("<svg>o\u{308}</svg>").unwrap(),
+            "<svg>ö</svg>"
+        );
+    }
 
     fn fixture() -> (Value, Request) {
         let plan = json!({"width":400,"x":200,"top":20,"bottom":20,"plot":300,

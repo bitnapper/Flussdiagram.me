@@ -3,11 +3,15 @@ CONFIG ?= $(if $(FLUSSDIAGRAMME_CONFIG),$(FLUSSDIAGRAMME_CONFIG),config/build.lo
 ARGS ?=
 PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
-.PHONY: help setup update-pbf build incremental website catchments upload benchmark
+.PHONY: help validate setup update-pbf build incremental website catchments upload benchmark
 help:
+	@printf '%s\n' 'make validate     Check an existing site with Nu (optional, SITE=path/to/site)'
 	@printf '%s\n' 'make setup        Prepare .venv and build the local Rust worker'
 	@printf '%s\n' 'make website      Refresh website from existing manifest (no rendering)'
 	@printf '%s\n' 'Setup: cp config/build.conf.example config/build.local.conf' 'make update-pbf   Update explicitly selected PBF extracts' 'make build        Full build with output cleanup' 'make incremental  Reuse unchanged river outputs' 'make catchments   Import official catchments for existing OUTPUT/site/' 'make upload       Publish existing public output (Rust: OUTPUT/site/)' 'make benchmark    Measure isolated repeated builds' 'Engine: Rust (see REGIONAL.md)' 'Options: CONFIG=other.conf ARGS="..."'
+
+validate:
+	@FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh scripts/validate-site.sh
 
 setup:
 	@test -x .venv/bin/python || "$(PYTHON)" -m venv .venv

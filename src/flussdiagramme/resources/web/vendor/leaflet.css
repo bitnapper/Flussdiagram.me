@@ -62,7 +62,7 @@
 
 .leaflet-container img.leaflet-tile {
 	/* See: https://bugs.chromium.org/p/chromium/issues/detail?id=600120 */
-	mix-blend-mode: plus-lighter;
+	mix-blend-mode: var(--leaflet-tile-blend-mode, plus-lighter);
 }
 
 .leaflet-container.leaflet-touch-zoom {
@@ -121,7 +121,6 @@
 	height: 1px;
 	}
 .lvml {
-	behavior: url(#default#VML);
 	display: inline-block;
 	position: absolute;
 	}

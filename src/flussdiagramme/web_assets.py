@@ -138,7 +138,9 @@ def build_seo_files(destination, versions, site_url=DEFAULT_SITE_URL, *, sitemap
     return len(entries)
 
 def _seo_entries(rivers):
-    return sorted(rivers, key=lambda item: (str(item.get('name', '')).casefold(), item.get('river_id') or item.get('wikidata_id') or ''))
+    # Match the viewer's last-entry-wins lookup for shared page URLs.
+    pages = {item.get('river_id') or item.get('wikidata_id'): item for item in rivers}
+    return sorted(pages.values(), key=lambda item: (str(item.get('name', '')).casefold(), item.get('river_id') or item.get('wikidata_id') or ''))
 
 def _write_seo_html(destination, entries, versions, site_url, *, backend='rust', rust_command=None, model_root=None):
     validate_backend(backend, rust_command)

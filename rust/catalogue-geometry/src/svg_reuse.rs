@@ -124,6 +124,14 @@ fn pattern_definition(id: &str) -> Result<String, String> {
 
 /// Include referenced catalogue definitions; fragment geometry is never rewritten.
 pub(crate) fn complete(document: &str) -> Result<String, String> {
+    use unicode_normalization::{is_nfc, UnicodeNormalization};
+    let normalized;
+    let document = if document.is_ascii() || is_nfc(document) {
+        document
+    } else {
+        normalized = document.nfc().collect::<String>();
+        &normalized
+    };
     let ids: BTreeSet<_> = REFERENCES
         .captures_iter(document)
         .map(|c| c[1].to_owned())
