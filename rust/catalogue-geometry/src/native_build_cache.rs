@@ -85,7 +85,7 @@ fn signature_document(r: &Request, inputs: &[String]) -> Result<Value, String> {
     }
     Ok(json!({"cache_schema":1,"inputs":inputs,"filters":r.filters,
         "casefold":r.casefold,"whitespace":r.whitespace,"model":r.model_configuration,
-        "svg":r.svg_request,"areas":r.areas,"libraries":libraries,
+        "svg":r.svg_request,"shared_styles":r.website.is_some(),"areas":r.areas,"libraries":libraries,
         "worker":digest(&std::env::current_exe().map_err(|e|e.to_string())?)?,
         "osmium":digest(&executable(&r.osmium_command)?)?}))
 }
@@ -271,13 +271,18 @@ pub(super) fn save(
     id: &str,
     row: &Value,
 ) -> Result<(), String> {
+    // Per-run measurements stay in the report. Cache hits reset them anyway.
+    let mut row = row.clone();
+    let fields = row.as_object_mut().ok_or("invalid river checkpoint row")?;
+    fields.remove("phase_seconds");
+    fields.remove("parallel");
     let state = State {
         schema_version: 3,
         signature: signature.into(),
         area_signature: area_signature.map(str::to_owned),
         river_id: id.into(),
-        row_sha256: hash(row),
-        row: row.clone(),
+        row_sha256: hash(&row),
+        row,
     };
     // Area-only refreshes can replace the checkpoint in an existing river
     // directory. Publish the state atomically, just like the build report.
@@ -528,7 +533,11 @@ mod tests {
             files.push(file(&path, &format!("rivers/QTEST/{name}"), 4096).unwrap());
         }
         let row = json!({"river_id":"QTEST","status":"ok","facts":{},"qa":{},"files":files});
-        save(&directory, "signature", Some("area"), "QTEST", &row).unwrap();
+        let mut measured = row.clone();
+        measured["phase_seconds"] = json!({"start":1.5});
+        measured["parallel"] = json!({"workers":2});
+        save(&directory, "signature", Some("area"), "QTEST", &measured).unwrap();
+        assert_eq!(measured["phase_seconds"]["start"], 1.5);
         let mut timings = timings::Timings::default();
         let hit = reused(
             root.path(),

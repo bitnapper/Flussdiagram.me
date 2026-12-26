@@ -1788,6 +1788,9 @@ impl Document<'_> {
             out.push(format!("<text id=\"river-title\" class=\"title\" x=\"{}\" y=\"48\" text-anchor=\"middle\">{}</text>",raw(&self.p["x"]),esc(text(m,"name"))));
         }
         out.push("<g id=\"branch-layer\" class=\"svg-layer branch-layer\">".into());
+        if reference.is_some_and(|href| href.starts_with("../../diagram-")) {
+            out.insert(3, "<!--diagram-style-->".into());
+        }
         if let Some(css) = stylesheet {
             out.insert(2, format!("<style>\n{css}\n</style>"));
         }

@@ -278,7 +278,7 @@
       }));
     }
     const css = await diagramStyles.get(stylesheet);
-    return text.replace("<!--diagram-style-->", () => `<style>${css}</style>`);
+    return text.replace(match[0], "").replace("<!--diagram-style-->", () => `<style>${css}</style>`);
   }
 
   async function fetchJson(url, options = {}) {

@@ -311,7 +311,7 @@ fn area_text(decimal: Option<&str>) -> Result<Option<String>, String> {
             .replace('.', ","),
     ))
 }
-fn render(r: &Request) -> Result<String, String> {
+fn render(r: &Request, shared_styles: bool) -> Result<String, String> {
     let data = &r.data;
     let ports = &data.ports;
     if data.center.iter().any(|v| !v.is_finite())
@@ -501,9 +501,16 @@ fn render(r: &Request) -> Result<String, String> {
     let mut out=vec![format!(r##"<svg class="waterbody-diagram" xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height_s}" viewBox="0 {top_s} {width} {height_s}" data-embedded="{}" role="img" aria-labelledby="waterbody-title waterbody-description">"##,r.embedded),
         format!("<title id=\"waterbody-title\">{} – Anschlussdiagramm</title>",esc(&data.name)),
         format!("<desc id=\"waterbody-description\">Schematisches Anschlussdiagramm. Anschlüsse gleichmäßig verteilt und senkrecht zur Kreislinie. Chevrons zeigen belegte Fließrichtungen.{shore_note}</desc>"),
-        format!("<style>{CSS}</style>"),
+        if shared_styles { "<!--diagram-style-->".into() } else { format!("<style>{CSS}</style>") },
         format!(r##"<rect class="background" y="{top_s}" width="{width}" height="{height_s}" fill="{background_fill}"/>"##),
         format!(r##"<circle class="lake" cx="{cx}" cy="{cy}" r="{radius}" fill="{lake_fill}" stroke="{lake_stroke}" stroke-width="{lake_stroke_width}"/>"##)];
+    if shared_styles {
+        let name = crate::svg_reuse::stylesheet_name(CSS);
+        out.insert(
+            0,
+            format!(r#"<?xml-stylesheet type="text/css" href="../../{name}"?>"#),
+        );
+    }
     if !r.embedded {
         out.push(r##"<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>"##.into());
         for (index, text) in heading_lines.iter().enumerate() {
@@ -612,6 +619,7 @@ pub(super) fn publication_svg(
     data: &Value,
     primary: &Value,
     embedded: bool,
+    shared_styles: bool,
 ) -> Result<String, String> {
     let area_decimal = data["area_m2"]
         .as_number()
@@ -621,7 +629,7 @@ pub(super) fn publication_svg(
         "primary_outflow":primary,"allow_unresolved":true,"embedded":embedded,
         "area_decimal":area_decimal,"output_path":null}))
     .map_err(|e| e.to_string())?;
-    render(&request)
+    render(&request, shared_styles)
 }
 
 pub fn run() -> Result<Value, String> {
@@ -629,7 +637,7 @@ pub fn run() -> Result<Value, String> {
     if request.schema_version != 55 {
         return Err("invalid radial SVG schema".into());
     }
-    let svg = render(&request)?;
+    let svg = render(&request, false)?;
     if let Some(path) = request.output_path {
         artifact_json::write(&path, &svg)?;
         Ok(json!({"schema_version":1,"bytes":svg.len()}))

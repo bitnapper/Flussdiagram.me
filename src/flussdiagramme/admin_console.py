@@ -1,5 +1,6 @@
 """Local-only console for existing builds, SVG previews and reviewed exports."""
 import argparse
+from hashlib import sha256
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
@@ -17,7 +18,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import webbrowser
 
 from .admin_jobs import JobManager
-from .admin_reports import AdminProject, bounds, report_source
+from .admin_reports import AdminProject, bounds, report_source, safe_file
 from .admin_config import ConfigEditor, ConfigConflict, editor_state, effective, pbf_inventory
 from .admin_regions import GeofabrikRegions
 
@@ -34,6 +35,22 @@ def public(row):
             entry['osm_identifier'] = f'OSM {kind}/{ids[0]}'
             break
     return entry
+
+
+def standalone_svg(site, path):
+    """The sandboxed admin preview cannot fetch the shared website CSS."""
+    svg = path.read_bytes()
+    marker = b'<!--diagram-style-->'
+    if marker not in svg:
+        return svg
+    instruction = re.search(
+        rb'^<\?xml-stylesheet type="text/css" href="\.\./\.\./(diagram-([0-9a-f]{16})\.css)"\?>$', svg, re.M)
+    if not instruction:
+        raise ValueError('Ungültiger Stylesheet-Verweis im Diagramm')
+    css = safe_file(site, instruction[1].decode('ascii')).read_bytes()
+    if sha256(css).hexdigest()[:16] != instruction[2].decode('ascii') or b'<' in css or b'&' in css:
+        raise ValueError('Ungültiges Diagramm-Stylesheet')
+    return svg.replace(instruction[0], b'', 1).replace(marker, b'<style>' + css + b'</style>', 1)
 
 
 class AdminServer(ThreadingHTTPServer):
@@ -176,7 +193,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, self.server.jobs.settings())
             elif path.startswith('/artifact/'):
                 _, _, ident, kind = path.split('/')
-                self.file(project.artifact(ident, kind))
+                artifact = project.artifact(ident, kind)
+                if kind == 'svg':
+                    self.send(200, standalone_svg(project.site, artifact), 'image/svg+xml', svg=True)
+                else:
+                    self.file(artifact)
             elif path.startswith('/job/'):
                 _, _, job_id, name = path.split('/')
                 self.file(self.server.jobs.file(job_id, name), tail=name == 'output.log')

@@ -259,6 +259,13 @@ fn publish(
     let area_seconds = area_started.elapsed().as_secs_f64();
     let svg_started = Instant::now();
     let mut svg = r.svg_request.clone();
+    if r.website.is_some() && svg["stylesheet_reference"].is_null() {
+        if let Some(css) = svg["stylesheet"].as_str() {
+            let name = crate::svg_reuse::stylesheet_name(css);
+            svg["stylesheet"] = Value::Null;
+            svg["stylesheet_reference"] = json!(format!("../../{name}"));
+        }
+    }
     svg["output_path"] = json!(directory.join("river.svg"));
     // Rendering expands the model into a document and a layout plan.
     // Keep these temporary allocations out of subsequent isolated batches.
@@ -487,6 +494,7 @@ pub(super) fn run_stage(
     if !existing {
         fs::create_dir(r.output_path.join("rivers")).map_err(|e| e.to_string())?;
     }
+    publication::install_styles(&r)?;
     cache::recover(&r.output_path)?;
     waterbodies::recover(&r.output_path)?;
     waterbodies::recover_named(&r.output_path, "site", ".native-site-backup")?;
