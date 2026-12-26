@@ -462,6 +462,13 @@ pub(super) fn publish(
         .map(|_| ())
     })?;
     drop(manifest);
+    // The viewer resolves a shared ID to its last manifest entry. Keep
+    // both object-index inputs but only one page and sitemap URL per ID.
+    let mut seen = HashSet::new();
+    sorted.reverse();
+    sorted.retain(|entry| seen.insert(entry.id.clone()));
+    drop(seen);
+    sorted.reverse();
     let count = sorted.len();
     adopt(
         stage.path(),

@@ -435,3 +435,28 @@ A plain compact export can also be packed for hosts without gzip_static.
 For deployment, mount each version separately, check the website and switch
 the web root only after verification. Retain the previous mount for rollback.
 An extracted copy again uses separate files and loses the block savings.
+
+## Optional validation
+
+Run `make validate` after generation and before exporting a compressed site.
+It reads `BUILD_OUTPUT/site` from the build configuration. Use `SITE` to
+select another complete site. The regular build, incremental build and
+website refresh never run this check.
+
+Install the [Nu HTML Checker](https://github.com/validator/validator/releases)
+as `vnu` on PATH or place its JAR in `var/w3c/vnu.jar` and install a
+compatible Java runtime. Set `VNU_JAR` to select a specific JAR and
+`JAVA` to select the Java executable. Validation runs locally.
+
+```sh
+make validate
+make validate SITE=dist-germany/site VNU_JAR=/opt/vnu/vnu.jar
+make validate SITE=dist-germany/site SITEMAP_SCHEMAS=var/w3c
+```
+
+Nu checks static HTML, CSS and SVG with language detection disabled.
+Errors fail the target. For optional sitemap validation, install
+`xmllint` and point `SITEMAP_SCHEMAS` at a directory containing
+[sitemap.xsd](https://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd)
+and [siteindex.xsd](https://www.sitemaps.org/schemas/sitemap/0.9/siteindex.xsd).
+These checks do not cover JavaScript-generated content or a full WCAG audit.

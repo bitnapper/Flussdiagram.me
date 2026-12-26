@@ -372,7 +372,7 @@ fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {
     i64::try_from(ns).map_err(|e| e.to_string())
 }
 fn build(
-    r: Request,
+    mut r: Request,
     max_output: u64,
     mut written: impl FnMut(&str, &str),
 ) -> Result<(usize, usize), String> {
@@ -460,6 +460,12 @@ fn build(
         regex::Regex::new(r"^(?:Q[0-9A-Za-z_-]+|[RW][1-9][0-9]*)$").map_err(|e| e.to_string())?;
     let length_pattern =
         regex::Regex::new(r"^-?(?:[0-9]+\.[0-9]{2}|inf|nan)$").map_err(|e| e.to_string())?;
+    use unicode_normalization::{is_nfc, UnicodeNormalization};
+    for record in &mut r.records {
+        if !is_nfc(&record.name) {
+            record.name = record.name.nfc().collect();
+        }
+    }
     let mut last = BTreeMap::new();
     let mut links = String::new();
     for (position, record) in r.records.iter().enumerate() {

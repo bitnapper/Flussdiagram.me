@@ -508,14 +508,15 @@ fn render(r: &Request) -> Result<String, String> {
         out.push(r##"<text class="heading" x="60" y="60" font-size="15" letter-spacing="2">STEHENDES GEWÄSSER</text>"##.into());
         for (index, text) in heading_lines.iter().enumerate() {
             out.push(format!(
-                r##"<text class="heading" x="60" y="{}" font-size="32" font-weight="650">{}</text>"##,
-                101 + 38 * index, esc(text)
+                r##"<text class="heading waterbody-title" x="60" y="{}" font-size="32">{}</text>"##,
+                101 + 38 * index,
+                esc(text)
             ));
         }
     }
     for (index, text) in body.iter().enumerate() {
         let y = cy as i64 - 10 - 26 * (body.len() as i64 - 1) + 26 * index as i64;
-        out.push(format!(r##"<text x="{cx}" y="{y}" text-anchor="middle" font-size="26" font-weight="650">{}</text>"##,esc(text)));
+        out.push(format!(r##"<text x="{cx}" y="{y}" text-anchor="middle" font-size="26" class="waterbody-title">{}</text>"##,esc(text)));
     }
     if let Some(area) = area_text(r.area_decimal.as_deref())? {
         out.push(format!(r##"<text x="{cx}" y="{}" text-anchor="middle" font-size="18">{area} km² Wasserfläche</text>"##,cy+23));

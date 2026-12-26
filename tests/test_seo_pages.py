@@ -84,3 +84,17 @@ def test_sitemap_byte_limit_counts_utf8_and_xml_escaping(tmp_path, monkeypatch):
     for part in tmp_path.glob("sitemap-*.xml"):
         assert part.stat().st_size <= 500
         ET.parse(part)
+
+
+def test_shared_page_is_published_once_with_normalized_last_name(tmp_path):
+    versions = copy_web_assets(default_web_dir(), tmp_path)
+    (tmp_path / "manifest.json").write_text(json.dumps({"rivers": [
+        {"river_id": "W53045699", "name": "Zufluss"},
+        {"river_id": "W53045699", "name": "Mu\u0308hlbach"},
+    ]}), encoding="utf-8")
+
+    assert build_seo_files(tmp_path, versions) == 1
+    assert "Mühlbach" in (tmp_path / "rivers/W53045699.html").read_text()
+    for path in ("rivers.html", "sitemap.xml"):
+        text = (tmp_path / path).read_text()
+        assert text.count("rivers/W53045699.html") == 1
