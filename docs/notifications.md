@@ -58,9 +58,16 @@ scripts/upload.sh --source dist-harz --dry-run
 
 `--checksum` vergleicht Inhalte statt nur Größe und Zeitstempel. Identische Dateien werden nicht erneut übertragen, auch wenn der Build sie neu geschrieben hat. Dafür müssen lokale und entfernte Dateiinhalte gelesen werden. `--delay-updates` hält aktualisierte Dateien bis zum Ende des Transfers zurück; `--delete-delay` verschiebt Löschungen auf dessen Ende. `--stats` zeigt den Transferumfang. `--dry-run` verbindet sich mit dem bisherigen Server und zeigt geplante Änderungen und Löschungen, ohne Dateien zu ändern. Interne `.render-state.json`-Dateien werden nicht hochgeladen.
 
-Standardmäßig vergleicht rsync die Inhalte auf beiden Rechnern. Vor dem
-ersten Fortschrittswert kann deshalb eine längere Lesephase liegen. Die
-angezeigte Rate ist kein Maß für die Auslastung der SSH-Verbindung.
+Standardmäßig vergleicht rsync die Inhalte auf beiden Rechnern.
+`make upload` zeigt auch mit `--quick` den Aufbau der Dateiliste an.
+Sobald rsync die Gesamtzahl und die verbleibenden Einträge meldet, zeigt
+„Abgleich“ den Anteil der geprüften Einträge einschließlich Verzeichnissen.
+Bei `--stream` kann die Gesamtzahl anfangs noch wachsen. Solange rsync keine
+feste Gesamtzahl meldet, bleibt die ursprüngliche rsync-Anzeige sichtbar.
+Nach zehn Sekunden ohne neue Ausgabe erscheint ein Wartehinweis.
+Die angezeigte Rate misst nicht die Auslastung der SSH-Verbindung.
+Auch bei 100 % Abgleich kann der abschließende Dateiwechsel noch laufen.
+Maßgeblich ist die Abschlussmeldung.
 Für die Auswertung sind die Anzahl übertragener Dateien, die tatsächlich
 gesendeten Bytes und die Gesamtdauer maßgeblich. Verzeichniszeitstempel
 werden nicht synchronisiert.

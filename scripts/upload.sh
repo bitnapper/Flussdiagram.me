@@ -75,7 +75,12 @@ fi
 if [ "$dry_run" = true ]; then
     set -- "$@" --dry-run --itemize-changes
 else
-    set -- "$@" --info=progress2
+    set -- "$@" --info=progress2 --outbuf=N
+    # The make wrapper renders carriage-return updates on a single line.
+    # Avoid thousands of raw file-list messages in the admin job log.
+    if [ "${FLUSSDIAGRAMME_PROGRESS_RELAY:-0}" = 1 ]; then
+        set -- "$@" --info=flist2
+    fi
 fi
 exec rsync "$@" -- "$source_dir/" \
     burnus.net:/jails/flussdiagramme/usr/local/www/

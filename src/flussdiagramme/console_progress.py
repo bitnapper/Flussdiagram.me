@@ -2,6 +2,7 @@
 import os
 import codecs
 import re
+import select
 import shutil
 import sys
 import time
@@ -9,12 +10,13 @@ import time
 
 class ProgressWriter:
     def __init__(self, stream=None, *, quiet=False, verbose=False, relay=None,
-                 clock=time.monotonic):
+                 clock=time.monotonic, upload=False):
         self.stream = sys.stdout if stream is None else stream
         self.quiet, self.verbose, self.clock = quiet, verbose, clock
         self.relay = os.environ.get('FLUSSDIAGRAMME_PROGRESS_RELAY') == '1' if relay is None else relay
         self.terminal = self.stream.isatty() and os.environ.get('TERM') != 'dumb'
         self.width = 0
+        self.upload = upload
         self.last = {}
 
     def __call__(self, message):
@@ -24,7 +26,22 @@ class ProgressWriter:
         match = re.match(r'^(GKZ-Prüfung:|Rust: processed|NLWKN:) (\d+)(?:/(\d+))?\b', message)
         curl_progress = re.match(r'^\s*\d+\s+\S+\s+\d+\s+\S+\s+\d+\s+', message)
         rsync_progress = re.match(r'^\s*\S+\s+\d+%\s+\S+/s\s+\S+', message)
-        if (match or curl_progress or rsync_progress) and not self.verbose:
+        file_list = re.fullmatch(r'\s*([\d,.]+) files\.\.\.\s*', message)
+        finished_check = bool(rsync_progress and 'to-chk=0/' in message)
+        if file_list and not self.verbose:
+            message = f'Dateiliste · {file_list[1]} Einträge erfasst'
+        if self.upload and rsync_progress and not self.verbose:
+            # progress2 reports bytes against the whole tree, even when most
+            # files match. Only to-chk (not ir-chk) has a stable denominator.
+            check = re.search(r'to-chk=(\d+)/(\d+)', message)
+            if check:
+                remaining, total = map(int, check.groups())
+                if 0 <= remaining <= total and total:
+                    done = total - remaining
+                    size, _, rate, *_ = message.split()
+                    message = f'Abgleich {done * 100 // total}% · {done}/{total} Einträge · {size} · {rate}'
+        waiting = self.upload and message.startswith('Upload · seit ')
+        if (match or curl_progress or rsync_progress or file_list or waiting) and not self.verbose:
             if self.terminal:
                 # Leave one column free to avoid wrapping the progress line.
                 text = message[:max(1, shutil.get_terminal_size().columns - 1)]
@@ -33,11 +50,20 @@ class ProgressWriter:
                 self.stream.flush()
                 return
             now = self.clock()
-            key = match[1] if match else 'rsync' if rsync_progress else 'curl'
-            complete = bool((match and match[2] == match[3])
-                            or (rsync_progress and 'to-chk=0/' in message))
+            key = match[1] if match else 'curl'
+            if rsync_progress:
+                key = 'rsync'
+            elif file_list:
+                key = 'flist'
+            elif waiting:
+                key = 'waiting'
+            complete = bool(match and match[2] == match[3]) or finished_check
+            if finished_check and self.upload:
+                key = 'rsync-final'
+                complete = False
             previous = self.last.get(key)
-            if not self.relay and previous is not None and now - previous < 60 and not complete:
+            interval = {'rsync': 5, 'rsync-final': 5, 'flist': 5, 'waiting': 10}.get(key, 60)
+            if not self.relay and previous is not None and now - previous < interval and not complete:
                 return
             self.last[key] = now
         self.close()
@@ -56,12 +82,15 @@ class ProgressWriter:
         self.close()
 
 
-def progress_lines(stream):
+def progress_lines(stream, *, idle=None):
     """Yield CR updates immediately, including before a following LF arrives."""
     decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
     pending = ''
     after_cr = False
     while True:
+        if idle is not None and not select.select([stream], [], [], 10)[0]:
+            idle()
+            continue
         chunk = stream.read1(8192)
         text = decoder.decode(chunk, final=not chunk)
         for character in text:
@@ -81,11 +110,20 @@ def progress_lines(stream):
         yield pending + '\n'
 
 
-def tee(log_path, *, verbose=False, compact_pbf=False):
+def tee(log_path, *, verbose=False, compact_pbf=False, upload=False):
     """Notification pipeline: render on the terminal, retain plain log lines."""
-    with open(log_path, 'w', encoding='utf-8') as log, ProgressWriter(relay=False, verbose=verbose) as display:
+    with open(log_path, 'w', encoding='utf-8') as log, ProgressWriter(relay=False, verbose=verbose, upload=upload) as display:
         compared = False
-        for line in progress_lines(sys.stdin.buffer):
+        last_update = time.monotonic()
+
+        def waiting():
+            seconds = int(time.monotonic() - last_update)
+            display(f'Upload · seit {seconds} s keine neue rsync-Meldung')
+
+        if upload:
+            display('Upload · Verbindung und Dateiabgleich werden vorbereitet …')
+        for line in progress_lines(sys.stdin.buffer, idle=waiting if upload else None):
+            last_update = time.monotonic()
             log.write(line)
             log.flush()
             # Keep the result for Apprise, but avoid repeating the two equal revisions.
@@ -96,6 +134,7 @@ def tee(log_path, *, verbose=False, compact_pbf=False):
 
 if __name__ == '__main__':
     try:
-        tee(sys.argv[1], verbose='--verbose' in sys.argv[2:], compact_pbf='--compact-pbf' in sys.argv[2:])
+        tee(sys.argv[1], verbose='--verbose' in sys.argv[2:],
+            compact_pbf='--compact-pbf' in sys.argv[2:], upload='--upload' in sys.argv[2:])
     except KeyboardInterrupt:
         raise SystemExit(130)
