@@ -52,6 +52,22 @@ def run(repo, script, env, *args):
                           env=env, capture_output=True, text=True)
 
 
+def test_upload_comparison_and_update_timing_are_independent(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, "scripts/upload.sh")
+    (repo / "dist-germany/site/rivers").mkdir(parents=True)
+    (repo / "dist-germany/site/web-index.json").write_text('{}')
+    fake_command(bin_dir, 'rsync', 'import json,os,sys\nfrom pathlib import Path\nPath(os.environ["COMMAND_LOG"]).write_text(json.dumps(sys.argv[1:]))\n')
+    for options in [(), ('--quick',), ('--stream',), ('--stream', '--quick')]:
+        result = run(repo, 'scripts/upload.sh', env, '--transfer', '--dry-run', *options)
+        assert result.returncode == 0, result.stderr
+        args = json.loads(Path(env['COMMAND_LOG']).read_text())
+        assert ('--checksum' in args) == ('--quick' not in options)
+        assert ('--delay-updates' in args) == ('--stream' not in options)
+        assert {'--omit-dir-times', '--delete-delay', '--dry-run', '--stats'} <= set(args)
+        assert '--inplace' not in args
+        assert args[-1] == 'burnus.net:/jails/flussdiagramme/usr/local/www/'
+
+
 def test_upload_reports_missing_build_without_starting_rsync(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, "scripts/upload.sh")
     fake_command(bin_dir, "rsync", 'raise RuntimeError("must not be called")\n')
@@ -72,12 +88,12 @@ def test_upload_forwards_dry_run_and_keeps_existing_destination(tmp_path):
     assert args[-2]=='./dist-germany/site/'
     assert args[-1]=='burnus.net:/jails/flussdiagramme/usr/local/www/'
     assert all(flag in args for flag in ['--delay-updates','--delete-delay','--dry-run','--stats','--exclude=.render-state.json'])
-    assert '--checksum' not in args and '--info=progress2' not in args
+    assert '--checksum' in args and '--info=progress2' not in args
     for options in ((), ('--non-interactive',)):
         result = run(repo, "scripts/upload.sh", env, *options)
         assert result.returncode == 0, result.stdout + result.stderr
         args = json.loads(Path(env['COMMAND_LOG']).read_text())
-        assert '--info=progress2' in args and '--checksum' not in args
+        assert '--info=progress2' in args and '--checksum' in args
         assert '--dry-run' not in args
         assert ('BatchMode=yes' in args[args.index('-e') + 1]) == bool(options)
     assert 'Upload erfolgreich' in Path(env['NOTIFICATION_LOG']).read_text()
