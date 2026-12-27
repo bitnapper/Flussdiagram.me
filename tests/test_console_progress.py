@@ -94,3 +94,34 @@ def test_quiet_has_no_progress():
     with ProgressWriter(stream, quiet=True) as progress:
         progress('GKZ-Prüfung: 1/10 Gewässer …')
     assert not stream.getvalue()
+
+
+def test_upload_counts_checked_entries_even_when_no_files_change():
+    stream = io.StringIO()
+    now = [0]
+    with ProgressWriter(stream, clock=lambda: now[0], upload=True) as progress:
+        progress(' 100 files...')
+        progress(' 0B 0% 0B/s 0:00:00 (xfr#0, to-chk=90/100)')
+        now[0] = 5
+        progress(' 0B 0% 0B/s 0:00:00 (xfr#0, to-chk=45/100)')
+        progress(' 0B 0% 0B/s 0:00:00 (xfr#0, to-chk=0/100)')
+    output = stream.getvalue()
+    assert '100 Einträge erfasst' in output
+    assert 'Abgleich 10% · 10/100' in output
+    assert 'Abgleich 55% · 55/100' in output
+    assert 'Abgleich 100% · 100/100' in output
+
+
+def test_upload_idle_notice_keeps_partial_lines_and_raw_log(tmp_path, monkeypatch):
+    notices = iter([True, False, True, True])
+    monkeypatch.setattr('select.select', lambda *args: ([1] if next(notices) else [], [], []))
+    chunks = iter([b' 100 fi', b'les...\r', b''])
+    monkeypatch.setattr('sys.stdin', io.TextIOWrapper(io.BytesIO()))
+    monkeypatch.setattr('sys.stdin.buffer.read1', lambda size: next(chunks))
+    stream = io.StringIO()
+    monkeypatch.setattr('sys.stdout', stream)
+    log = tmp_path / 'log'
+    tee(log, upload=True)
+    assert 'keine neue rsync-Meldung' in stream.getvalue()
+    assert '100 Einträge erfasst' in stream.getvalue()
+    assert log.read_text() == ' 100 files...\n'

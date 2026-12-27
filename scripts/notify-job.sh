@@ -28,9 +28,12 @@ started=$SECONDS
 
 progress_script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../src/flussdiagramme" && pwd)/console_progress.py"
 progress_flags=()
+if [[ "$label" == Upload ]]; then
+  progress_flags+=(--upload)
+fi
 for argument in "$@"; do
   if [[ "$argument" == -v || "$argument" == --verbose ]]; then
-    progress_flags=(--verbose)
+    progress_flags+=(--verbose)
   fi
 done
 if (( pbf_summary )) && [[ ${FLUSSDIAGRAMME_PBF_COMPACT:-0} == 1 ]]; then
