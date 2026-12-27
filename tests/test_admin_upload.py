@@ -49,7 +49,7 @@ def test_upload_uses_real_script_fixed_public_tree_and_batch_ssh(uploads, dry_ru
     assert ('--itemize-changes' in args) is dry_run
     assert args[args.index('-e')+1] == 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
     assert ('--info=progress2' in args) is not dry_run
-    assert '--delete-delay' in args
+    assert {'--checksum', '--omit-dir-times', '--delay-updates', '--delete-delay'} <= set(args)
     assert '--exclude=/build-report.json' in args
     assert 'WRONG_CONFIG' not in log
     config = uploads.directory / job['id'] / 'upload.conf'

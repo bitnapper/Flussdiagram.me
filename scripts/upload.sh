@@ -14,6 +14,8 @@ shift
 source_dir=$BUILD_OUTPUT/site
 dry_run=false
 non_interactive=false
+compare_content=true
+delay_updates=true
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --source)
@@ -22,8 +24,10 @@ while [ "$#" -gt 0 ]; do
             shift 2
             ;;
         --dry-run) dry_run=true; shift ;;
+        --quick) compare_content=false; shift ;;
+        --stream) delay_updates=false; shift ;;
         --non-interactive) non_interactive=true; shift ;;
-        *) echo "Usage: $0 [--source BUILDODERWEBORDNER] [--dry-run] [--non-interactive]" >&2; exit 2 ;;
+        *) echo "Usage: $0 [--source BUILDODERWEBORDNER] [--dry-run] [--quick] [--stream] [--non-interactive]" >&2; exit 2 ;;
     esac
 done
 
@@ -46,7 +50,7 @@ remote_shell=ssh
 if [ "$non_interactive" = true ]; then
     remote_shell='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 fi
-set -- -a -e "$remote_shell" --delay-updates --delete-delay --stats \
+set -- -a -e "$remote_shell" --omit-dir-times --delete-delay --stats \
     --exclude='.render-state.json' \
     --exclude='/.native-publication-state.json' \
     --exclude='/build-metrics-details.json.gz' \
@@ -59,6 +63,15 @@ set -- -a -e "$remote_shell" --delay-updates --delete-delay --stats \
     --exclude='/fonts/README.md' \
     --exclude='/icons/README.md' \
     --delete-excluded
+# Fresh builds give unchanged files new timestamps. Avoid rebuilding every
+# matching file on the receiver, even when the delta contains no new bytes.
+if [ "$compare_content" = true ]; then
+    set -- "$@" --checksum
+fi
+# Opt-in streaming makes completed files visible before the transfer ends.
+if [ "$delay_updates" = true ]; then
+    set -- "$@" --delay-updates
+fi
 if [ "$dry_run" = true ]; then
     set -- "$@" --dry-run --itemize-changes
 else

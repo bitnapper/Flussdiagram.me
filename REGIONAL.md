@@ -111,6 +111,12 @@ aus gespeicherten Modellen laufen ebenfalls über Rust.
 öffentlichen Bestand. Der Upload arbeitet auch mit einem expliziten
 `--source` und benötigt dafür keine alternative Build-Engine.
 
+Nach einem Neubau vergleicht `make upload` Dateiinhalte, damit neue
+Zeitstempel keinen erneuten Transfer identischer Dateien auslösen.
+Die Optionen [für den Upload](docs/notifications.md#inkrementeller-upload)
+umfassen `--quick` für Zeitstempelvergleich und `--stream` für sofortige
+Dateiwechsel.
+
 ## Prüfung
 
 ```sh

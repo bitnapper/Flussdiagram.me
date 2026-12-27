@@ -47,7 +47,7 @@ Das eingecheckte `scripts/upload.sh` verwendet den Wrapper, prüft vor dem Trans
 
 `scripts/update-pbf.sh` verwendet ebenfalls den Wrapper und lädt nur die in `PBF_REGIONS` ausgewählten Geofabrik-Extrakte (oder ausdrücklich als Argumente übergebenen Regionen). Die gemeinsame Einrichtung für Makefile, Download, Build und Upload ist in [REGIONAL.md](../REGIONAL.md#einrichtung-im-checkout) beschrieben. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die ausdrücklich ausgewählten Downloads bilden keine gemeinsame Transaktion.
 
-## Einfacher inkrementeller Upload
+## Inkrementeller Upload
 
 ```sh
 scripts/upload.sh --dry-run
@@ -57,6 +57,23 @@ scripts/upload.sh --source dist-harz --dry-run
 ```
 
 `--checksum` vergleicht Inhalte statt nur Größe und Zeitstempel. Identische Dateien werden nicht erneut übertragen, auch wenn der Build sie neu geschrieben hat. Dafür müssen lokale und entfernte Dateiinhalte gelesen werden. `--delay-updates` hält aktualisierte Dateien bis zum Ende des Transfers zurück; `--delete-delay` verschiebt Löschungen auf dessen Ende. `--stats` zeigt den Transferumfang. `--dry-run` verbindet sich mit dem bisherigen Server und zeigt geplante Änderungen und Löschungen, ohne Dateien zu ändern. Interne `.render-state.json`-Dateien werden nicht hochgeladen.
+
+Standardmäßig vergleicht rsync die Inhalte auf beiden Rechnern. Vor dem
+ersten Fortschrittswert kann deshalb eine längere Lesephase liegen. Die
+angezeigte Rate ist kein Maß für die Auslastung der SSH-Verbindung.
+Für die Auswertung sind die Anzahl übertragener Dateien, die tatsächlich
+gesendeten Bytes und die Gesamtdauer maßgeblich. Verzeichniszeitstempel
+werden nicht synchronisiert.
+
+- `make upload ARGS="--quick"` vergleicht wie bisher Größe und Änderungszeit.
+  Sinnvoll bei wiederholten Uploads desselben Buildordners, besonders bei
+  langsamen Datenträgern. Gleich große Änderungen mit identischer
+  Änderungszeit können unentdeckt bleiben.
+- `make upload ARGS="--stream"` ersetzt fertig übertragene Dateien sofort.
+  Das vermeidet die zusätzlichen temporären Verzeichnisse von
+  `--delay-updates`. Während des Uploads und nach einem Abbruch können
+  alte und neue Dateien gemeinsam sichtbar sein. Löschungen erfolgen
+  weiterhin am Ende. Die Option lässt sich mit `--quick` und `--dry-run` kombinieren.
 
 Der Upload bleibt ein einzelner rsync-Aufruf über SSH, ohne Python-Helfer auf dem Server, Release-Verzeichnisse, Sperren oder nginx-Umstellung. Es erfolgt weiterhin ein Verzeichnisabgleich: Remote-Dateien, die im lokalen Quellordner fehlen, werden gelöscht. Alte Gewässerverzeichnisse, die noch im lokalen Buildordner liegen, bleiben auch im Ziel; ein Abgleich mit dem Web-Index findet hier nicht statt. Build und Upload nicht gleichzeitig auf denselben Ordner anwenden.
 
