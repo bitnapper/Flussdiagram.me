@@ -12,7 +12,7 @@ const CACHE: usize = 16;
 type Row = [u64; 5]; // ID and the original four f64 bit patterns.
 
 pub(super) enum BoundsIndex {
-    Memory(Box<geos::BoundsIndex>),
+    Memory(Box<geos::BoundsIndex>, usize),
     Disk(Pages),
 }
 
@@ -25,7 +25,7 @@ impl BoundsIndex {
     ) -> Result<Self, String> {
         let tree = geos::BoundsIndex::new(library, version, &entries)?;
         let Some(root) = dir.filter(|_| entries.len() > PAGE * FANOUT) else {
-            return Ok(Self::Memory(Box::new(tree)));
+            return Ok(Self::Memory(Box::new(tree), entries.len()));
         };
         let extent = entries
             .iter()
@@ -47,9 +47,18 @@ impl BoundsIndex {
         Ok(Self::Disk(pages))
     }
 
+    // Retention is checked after construction. Only the memory backend
+    // still owns the GEOS tree and its envelope geometries at that point.
+    pub(super) fn retained_bytes(&self) -> usize {
+        match self {
+            Self::Memory(_, count) => count.saturating_mul(1024),
+            Self::Disk(pages) => pages.retained_bytes(),
+        }
+    }
+
     pub(super) fn query(&self, bounds: Bounds) -> Result<Vec<i64>, String> {
         match self {
-            Self::Memory(tree) => tree.query(bounds),
+            Self::Memory(tree, _) => tree.query(bounds),
             Self::Disk(pages) => pages.query(bounds),
         }
     }
@@ -71,6 +80,20 @@ pub(super) struct Pages {
 }
 
 impl Pages {
+    fn retained_bytes(&self) -> usize {
+        let directory = self.levels.capacity() * size_of::<Vec<Bounds>>()
+            + self
+                .levels
+                .iter()
+                .map(|level| level.capacity() * size_of::<Bounds>())
+                .sum::<usize>();
+        // Reserve every cache slot at full size, even before the first query.
+        let cache = self.cache.borrow();
+        directory
+            + cache.slots.capacity() * size_of::<Option<(usize, Vec<Row>)>>()
+            + cache.slots.len() * PAGE * size_of::<Row>()
+    }
+
     fn write(root: &Path, entries: &[(i64, Bounds)], order: &[usize]) -> std::io::Result<Self> {
         let mut writer = BufWriter::new(tempfile::tempfile_in(root)?);
         let mut leaves = Vec::with_capacity(order.len().div_ceil(PAGE));
@@ -157,6 +180,20 @@ impl Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn disk_budget_includes_directory_and_full_cache_but_not_discarded_tree() {
+        let root = tempfile::tempdir().unwrap();
+        let entries = vec![(1, [0., 0., 1., 1.]); 10_001];
+        let order: Vec<_> = (0..entries.len()).collect();
+        let index = BoundsIndex::Disk(Pages::write(root.path(), &entries, &order).unwrap());
+        let bytes = index.retained_bytes();
+        let levels = 101 + 11 + 2 + 1;
+        assert!(bytes >= levels * size_of::<Bounds>() + CACHE * PAGE * size_of::<Row>());
+        assert!(bytes < entries.len() * size_of::<Row>());
+        assert_eq!(index.query([0., 0., 1., 1.]).unwrap().len(), entries.len());
+        assert_eq!(index.retained_bytes(), bytes);
+    }
+
     #[test]
     fn spanning_object_is_returned_once_even_when_its_center_is_outside() {
         let root = tempfile::tempdir().unwrap();

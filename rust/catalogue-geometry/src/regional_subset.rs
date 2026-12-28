@@ -550,16 +550,17 @@ impl Index {
                 }
             }
         }
-        let area_ways = waters.iter().map(|e| e.0).collect();
-        let area_relations = water_rels.iter().map(|e| e.0).collect();
-        // Keep the conservative allowance for GEOS construction, even when
-        // only the page directory survives for subsequent queries.
-        let spatial_bytes =
-            (waters.len() + bridges.len() + water_rels.len() + structures.len()) * 1024;
+        let area_ways: HashSet<_> = waters.iter().map(|e| e.0).collect();
+        let area_relations: HashSet<_> = water_rels.iter().map(|e| e.0).collect();
         let water_index = BoundsIndex::new(library, version, waters, directory)?;
         let bridge_index = BoundsIndex::new(library, version, bridges, directory)?;
         let relation_index = BoundsIndex::new(library, version, water_rels, directory)?;
         let structure_index = BoundsIndex::new(library, version, structures, directory)?;
+        let spatial_bytes = water_index.retained_bytes()
+            + bridge_index.retained_bytes()
+            + relation_index.retained_bytes()
+            + structure_index.retained_bytes()
+            + (area_ways.capacity() + area_relations.capacity()) * 16;
         let node_ways = if let Some(table) = sorted {
             table
         } else {
