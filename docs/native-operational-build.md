@@ -52,6 +52,29 @@ Abschlussprozess. Ohne Seitenindex zählt eine Dateizuordnung weiterhin voll.
 Der Platzbedarf für temporäre Dateien bleibt bestehen. Betriebssystem-Cache
 und kurzzeitige Speicherbelegung können von der Schätzung abweichen.
 
+## Temporärer Speicherplatz des Regional-Builds
+
+Der regionale CLI-Aufruf über Make oder die Admin-Konsole legt für den
+Rust-Prozess ein privates Arbeitsverzeichnis neben dem Ausgabeordner an.
+Ein gesetztes `TMPDIR` hat Vorrang. Beim Start zeigt die Konsole den Pfad und
+den aktuell freien Platz an. Der Ordner wird nach Erfolg und bei regulären
+Fehlern entfernt. Direkt gestartete Rust-Programme verwenden weiterhin das
+temporäre Verzeichnis ihrer Umgebung.
+
+Beim Import können die Knotentabelle, die aufgeteilten Quelldaten und die
+Übergabedatei gleichzeitig Platz benötigen. Auch bei einem externen `TMPDIR`
+bleiben die gefilterte PBF und das Flächenarchiv im Staging-Verzeichnis unter
+dem Ausgabeordner und der regionale Snapshot neben dem Ausgabeordner.
+Nach einem Abbruch kann der freie Platz deshalb wieder deutlich größer sein.
+Für einen inkrementellen Lauf mit einem separaten, ausreichend großen Laufwerk
+kann ein vorhandenes, beschreibbares Verzeichnis gewählt werden, zum Beispiel
+
+```sh
+df -h . /mnt/ssd/build-tmp
+df -i . /mnt/ssd/build-tmp
+TMPDIR=/mnt/ssd/build-tmp make incremental
+```
+
 ## Catchments bleiben ein eigener Python-Schritt
 
 `BUILD_CATCHMENTS=catchment-de` erhält den offiziellen Datenimport als separaten

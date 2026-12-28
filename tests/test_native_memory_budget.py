@@ -78,7 +78,7 @@ def test_regional_cli_passes_budget_to_worker_and_explains_limit(budget, expecte
     (output/'keep').write_text('existing')
     monkeypatch.setattr(regional_native_cli, 'available_memory_mib', lambda: 22528)
     calls = []
-    def worker(command, quiet, verbose=False):
+    def worker(command, quiet, verbose, scratch):
         calls.append(command)
         return SimpleNamespace(returncode=1 if failed else 0,
             stderr='catalogue geometry: retained dataset byte estimate limit exceeded' if failed else '',
