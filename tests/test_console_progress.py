@@ -125,3 +125,22 @@ def test_upload_idle_notice_keeps_partial_lines_and_raw_log(tmp_path, monkeypatc
     assert 'keine neue rsync-Meldung' in stream.getvalue()
     assert '100 Einträge erfasst' in stream.getvalue()
     assert log.read_text() == ' 100 files...\n'
+
+
+@pytest.mark.parametrize('columns, expected', [
+    (100, 'Abgleich 55% · 55/100 Einträge · 1M · 2MB/s · seit 130 s ohne Meldung'),
+    (32, 'Abgleich 55% · 55/100 · +130 s'),
+    (24, 'Abgleich 55% · +130 s'),
+])
+def test_upload_idle_preserves_terminal_status(monkeypatch, columns, expected):
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', str(columns))
+    stream = Terminal()
+    with ProgressWriter(stream, upload=True) as progress:
+        progress(' 1M 1% 2MB/s 0:00:00 (xfr#1, to-chk=45/100)')
+        for seconds in (10, 130):
+            progress(f'Upload · seit {seconds} s keine neue rsync-Meldung')
+        assert stream.getvalue().split('\r')[-2].rstrip() == expected
+        progress(' 2M 2% 2MB/s 0:00:00 (xfr#2, to-chk=0/100)')
+        assert stream.getvalue().split('\r')[-2].startswith('Abgleich 100%')
+        assert all(len(line) < columns for line in stream.getvalue().split('\r'))

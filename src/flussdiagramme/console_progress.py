@@ -17,6 +17,7 @@ class ProgressWriter:
         self.terminal = self.stream.isatty() and os.environ.get('TERM') != 'dumb'
         self.width = 0
         self.upload = upload
+        self.upload_status = None
         self.last = {}
 
     def __call__(self, message):
@@ -28,8 +29,10 @@ class ProgressWriter:
         rsync_progress = re.match(r'^\s*\S+\s+\d+%\s+\S+/s\s+\S+', message)
         file_list = re.fullmatch(r'\s*([\d,.]+) files\.\.\.\s*', message)
         finished_check = bool(rsync_progress and 'to-chk=0/' in message)
+        compact = message.strip()
         if file_list and not self.verbose:
             message = f'Dateiliste · {file_list[1]} Einträge erfasst'
+            compact = f'Dateiliste · {file_list[1]}'
         if self.upload and rsync_progress and not self.verbose:
             # progress2 reports bytes against the whole tree, even when most
             # files match. Only to-chk (not ir-chk) has a stable denominator.
@@ -39,13 +42,30 @@ class ProgressWriter:
                 if 0 <= remaining <= total and total:
                     done = total - remaining
                     size, _, rate, *_ = message.split()
-                    message = f'Abgleich {done * 100 // total}% · {done}/{total} Einträge · {size} · {rate}'
-        waiting = self.upload and message.startswith('Upload · seit ')
+                    compact = f'Abgleich {done * 100 // total}% · {done}/{total}'
+                    message = f'{compact} Einträge · {size} · {rate}'
+        waiting = self.upload and re.fullmatch(r'Upload · seit (\d+) s keine neue rsync-Meldung', message)
         if (match or curl_progress or rsync_progress or file_list or waiting) and not self.verbose:
             if self.terminal:
                 # Leave one column free to avoid wrapping the progress line.
-                text = message[:max(1, shutil.get_terminal_size().columns - 1)]
-                self.stream.write('\r' + text + ' ' * max(0, self.width - len(text)) + '\r')
+                limit = max(1, shutil.get_terminal_size().columns - 1)
+                if self.upload and (file_list or rsync_progress):
+                    self.upload_status = (message.strip(), compact)
+                elif waiting and self.upload_status:
+                    full, short = self.upload_status
+                    suffix = f' · seit {waiting[1]} s ohne Meldung'
+                    if len(full + suffix) <= limit:
+                        message = full + suffix
+                    elif len(short + suffix) <= limit:
+                        message = short + suffix
+                    else:
+                        suffix = f' · +{waiting[1]} s'
+                        minimal = short.split(' · ')[0] if short.startswith('Abgleich ') else short
+                        message = short + suffix if len(short + suffix) <= limit else minimal + suffix
+                        if len(message) > limit:
+                            message = short
+                text = message[:limit]
+                self.stream.write('\r' + text.ljust(min(self.width, limit)) + '\r')
                 self.width = len(text)
                 self.stream.flush()
                 return
