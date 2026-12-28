@@ -1210,12 +1210,14 @@ fn prepare_region(
     let archive_enabled = !matches!(mode, RegionMode::Resident);
     eprintln!("Rust: PBF import started ({} input files)", r.paths.len());
     batch::trace::snapshot("before_pbf_import", None, store);
+    let index_nodes = isolated && r.selection.as_ref().and_then(|s| s.region_bbox).is_none();
     let imported = store.import_pbf(
         "region".into(),
         shared.unwrap_or(&r.paths).to_vec(),
         r.osmium_command.clone(),
         r.filters.clone(),
         PbfImportOptions {
+            index_nodes,
             casefold: r.casefold.clone(),
             whitespace: r.whitespace.clone(),
             preserve_tag_order: true,
@@ -1238,17 +1240,13 @@ fn prepare_region(
     // Archived selections supply their own node order. Without a bounding
     // box the isolated importer only checks IDs. Its successor loads the
     // coordinates when building the spatial index.
-    if archive_enabled {
+    if archive_enabled && !index_nodes {
         let (source, previous, _) = store
             .datasets
             .get_mut("region")
             .ok_or("missing regional dataset")?;
         if let Some(data) = std::sync::Arc::get_mut(source) {
-            if isolated && r.selection.as_ref().and_then(|s| s.region_bbox).is_none() {
-                data.nodes.index_membership()?;
-            } else {
-                data.nodes.compact()?;
-            }
+            data.nodes.compact()?;
             let remaining = Store::estimated_dataset_bytes(data);
             store.dataset_bytes = store.dataset_bytes - *previous + remaining;
             *previous = remaining;

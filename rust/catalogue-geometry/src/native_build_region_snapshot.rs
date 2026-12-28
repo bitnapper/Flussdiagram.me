@@ -213,7 +213,7 @@ pub(super) fn load(
         .map_err(|e| e.to_string())?;
     let (counts, crate::pbf::SnapshotWays(ways), relations, tag_orders, order) =
         serde_json::from_reader(BufReader::new(&mut file)).map_err(|e| e.to_string())?;
-    let data = crate::pbf::Imported {
+    let mut data = crate::pbf::Imported {
         nodes,
         ways,
         relations,
@@ -221,6 +221,7 @@ pub(super) fn load(
         tag_orders,
         order,
     };
+    data.nodes.index_membership()?;
     let mut imported = store.retain_dataset("region".into(), data)?;
     // The supervisor compares the original input counts across processes.
     imported["dataset_counts"] = counts;

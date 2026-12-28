@@ -619,6 +619,7 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
             r.osmium_command.clone(),
             r.filters.clone(),
             PbfImportOptions {
+                index_nodes: true,
                 casefold: r.casefold.clone(),
                 whitespace: r.whitespace.clone(),
                 preserve_tag_order: true,
@@ -643,9 +644,6 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
         if let Some(tags) = &mut data.tag_orders {
             tags.nodes = Default::default();
         }
-        // Keep only the block index and recently accessed coordinates
-        // resident while staging rivers and constructing water polygons.
-        data.nodes.index_membership()?;
         let remaining = Store::estimated_dataset_bytes(data);
         store.dataset_bytes = store
             .dataset_bytes

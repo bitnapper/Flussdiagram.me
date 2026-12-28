@@ -110,6 +110,7 @@ fn yes() -> bool {
     true
 }
 struct PbfImportOptions {
+    index_nodes: bool,
     mode: crate::pbf::ImportMode,
     casefold: HashMap<char, String>,
     whitespace: String,
@@ -614,6 +615,7 @@ impl Store {
         node_dir: Option<&Path>,
     ) -> Result<Value, String> {
         let PbfImportOptions {
+            index_nodes,
             mode,
             casefold: folds,
             whitespace: spaces,
@@ -645,12 +647,16 @@ impl Store {
                 data.nodes.estimated_bytes()
             );
         }
+        // Set up the actual lookup mode before the first budget check.
+        if index_nodes {
+            data.nodes.index_membership()?;
+        }
         self.retain_dataset(key, data)
     }
     fn estimated_dataset_bytes(data: &crate::pbf::Imported) -> usize {
         let mut bytes = data
             .nodes
-            .estimated_bytes()
+            .retained_bytes()
             .saturating_add(data.ways.capacity().saturating_mul(160))
             .saturating_add(data.relations.capacity().saturating_mul(128));
         let tags = |t: &crate::raw::Tags| -> usize {
@@ -723,13 +729,16 @@ impl Store {
             .regional_bytes
             .checked_sub(old_index)
             .ok_or("regional index accounting overflow")?;
-        if total
+        let required = total
             .checked_add(self.bytes)
             .and_then(|n| n.checked_add(remaining_indices))
             .and_then(|n| n.checked_add(self.area_bytes))
-            .is_none_or(|n| n > self.limit)
-        {
-            return Err("retained dataset byte estimate limit exceeded".into());
+            .ok_or("dataset accounting overflow")?;
+        if required > self.limit {
+            return Err(format!(
+                "retained dataset byte estimate limit exceeded: required {required} bytes, limit {} bytes (incoming dataset {bytes}, retained nodes {})",
+                self.limit, data.nodes.retained_bytes()
+            ));
         }
         let counts = data.counts();
         let revision = self
@@ -1329,6 +1338,7 @@ pub(crate) fn serve(limit: usize) -> Result<(), String> {
                                         osmium_command,
                                         filters,
                                         PbfImportOptions {
+                                            index_nodes: false,
                                             casefold,
                                             whitespace,
                                             preserve_tag_order,
@@ -1749,6 +1759,47 @@ mod model_update_tests {
             .unwrap();
         exact_accounting(&s);
     }
+    #[test]
+    fn indexed_file_budget_counts_pages_and_rejects_insufficient_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let dataset = |indexed| {
+            let mut input = crate::node_store::Import::new(Some(dir.path())).unwrap();
+            for id in 1..=65536 {
+                input
+                    .push(crate::Node {
+                        id,
+                        lon: 1.,
+                        lat: 2.,
+                    })
+                    .unwrap();
+            }
+            let mut nodes = input.finish().unwrap();
+            if indexed {
+                nodes.index_membership().unwrap();
+            }
+            crate::pbf::Imported {
+                nodes,
+                ways: Default::default(),
+                relations: HashMap::new(),
+                node_tags: HashMap::new(),
+                tag_orders: None,
+                order: None,
+            }
+        };
+        let data = dataset(true);
+        let budget = data.nodes.retained_bytes();
+        assert!(budget > 0 && budget < 65536 * 24);
+        let mut s = store(budget);
+        s.retain_dataset("data".into(), data).unwrap();
+        assert_eq!(s.dataset_bytes, budget);
+        assert!(s.retain_dataset("data".into(), dataset(false)).is_err());
+        assert_eq!(s.dataset_bytes, budget);
+        let err = store(budget - 1)
+            .retain_dataset("data".into(), dataset(true))
+            .unwrap_err();
+        assert!(err.contains(&format!("required {budget} bytes")));
+    }
+
     #[test]
     fn failed_stage_computation_preserves_source() {
         let mut s = store(10000);

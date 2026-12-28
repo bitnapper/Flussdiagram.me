@@ -43,6 +43,15 @@ Die RAM-Erkennung erfolgt beim Start des regionalen CLI. Dieses Schätzbudget is
 keine Garantie für den gesamten Prozessverbrauch. Eine DACH-Abnahme unter
 30 GiB steht noch aus.
 
+Beim isolierten Regionalimport ohne räumliche Begrenzung richtet Rust den
+blockweisen Zugriff auf die Koordinatendatei vor der ersten Budgetprüfung
+ein. Die Ausgabe `regional node table` nennt die Dateigröße. Für diese Tabelle
+zählen im Schätzbudget der Blockindex und bis zu 128 Seiten mit je 256 Knoten.
+Das gilt auch beim erneuten Öffnen mit diesem Zugriff im Index- und
+Abschlussprozess. Ohne Seitenindex zählt eine Dateizuordnung weiterhin voll.
+Der Platzbedarf für temporäre Dateien bleibt bestehen. Betriebssystem-Cache
+und kurzzeitige Speicherbelegung können von der Schätzung abweichen.
+
 ## Catchments bleiben ein eigener Python-Schritt
 
 `BUILD_CATCHMENTS=catchment-de` erhält den offiziellen Datenimport als separaten
