@@ -87,7 +87,7 @@ def test_cli_options_and_success_summary(tmp_path, monkeypatch, capsys, flags):
     args = parser.parse_args(argv)
     report = dict(completed=True, summary=dict(rendered=1, failed=0, deferred=0, review_required=0), workers=1)
     calls = []
-    def run(command, quiet, verbose):
+    def run(command, quiet, verbose, scratch):
         calls.append((command, quiet, verbose))
         return subprocess.CompletedProcess(command, 0, json.dumps(report), '')
     monkeypatch.setattr(cli, '_run_native', run)
@@ -237,3 +237,45 @@ def test_failure_categories_keep_original_diagnostics_and_legacy_errors():
     legacy = '\n'.join(completion(dict(rivers=rows[:1]), 1, 'out'))
     assert 'Fehler nach Ursache' not in legacy
     assert '(Fehler, start): original' in legacy
+
+
+@pytest.mark.parametrize('external', [False, True])
+@pytest.mark.parametrize('failure', [False, True])
+def test_regional_scratch_location_cleanup_and_disk_error(tmp_path, monkeypatch, capsys, external, failure):
+    import os
+    from pathlib import Path
+    from flussdiagramme.regional_cli import make_parser
+    from flussdiagramme.regional_native_cli import run
+
+    root = tmp_path
+    if external:
+        root = tmp_path / 'scratch space'
+        root.mkdir()
+        monkeypatch.setenv('TMPDIR', str(root))
+    else:
+        monkeypatch.delenv('TMPDIR', raising=False)
+    worker = tmp_path / 'worker'
+    recorded = tmp_path / 'scratch-path'
+    worker.write_text(f"""#!{sys.executable}
+import json, os, sys
+from pathlib import Path
+scratch = Path(os.environ['TMPDIR'])
+Path({str(recorded)!r}).write_text(str(scratch))
+(scratch / 'partition').write_text('temporary data')
+if {failure}:
+    print('partitioning regional source: No space left on device (os error 28)', file=sys.stderr)
+    sys.exit(1)
+print(json.dumps(dict(completed=True, workers=1, summary=dict(rendered=0, failed=0, deferred=0, review_required=0))))
+""")
+    worker.chmod(0o700)
+    parser = make_parser()
+    argv = ['--pbf-input', 'input.pbf', '--output', str(tmp_path / 'dist-europe'),
+            '--rust-command', str(worker), '--runtime-config', 'runtime.json', '--native-cache-mib', '1024']
+    assert run(parser.parse_args(argv), parser, argv) == int(failure)
+    scratch = Path(recorded.read_text())
+    assert scratch.parent == root.resolve()
+    assert not scratch.exists()
+    assert os.environ.get('TMPDIR') == (str(root) if external else None)
+    captured = capsys.readouterr()
+    assert str(scratch) in captured.out
+    assert ('df -i' in captured.err) == failure

@@ -3,6 +3,7 @@ from collections import deque
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,14 +15,15 @@ from .system_memory import available_memory_mib
 from .native_build_output import Progress, completion
 
 
-def _run_native(command, quiet, verbose=False):
+def _run_native(command, quiet, verbose=False, scratch=None):
     # Keep stdout exclusively for the JSON report. Stream stderr while Rust runs;
     # retain only a bounded tail for quiet-mode errors and limit diagnostics.
     tail = deque(maxlen=200)
     progress = Progress(quiet=quiet, verbose=verbose)
-    with tempfile.TemporaryFile(mode='w+', encoding='utf-8') as report:
+    env = {**os.environ, 'TMPDIR': str(scratch)} if scratch else None
+    with tempfile.TemporaryFile(mode='w+', encoding='utf-8', dir=scratch) as report:
         with subprocess.Popen(command, stdout=report, stderr=subprocess.PIPE,
-                              text=True) as process:
+                              text=True, env=env) as process:
             for line in process.stderr:
                 tail.append(line)
                 displayed = progress.line(line)
@@ -96,10 +98,21 @@ def run(args, parser, argv):
             print(f'Rust-Speicherbudget: {budget} MiB ({memory["mode"]}); '
                   f'verfügbar: {memory.get("available_mib", "nicht ermittelt")} MiB, '
                   f'Reserve: {memory.get("reserve_mib", "manuell")} MiB; keine RSS-Grenze', flush=True)
-        result = _run_native(command, args.quiet, args.verbose)
+        # Regional node tables, partition files and the handoff can coexist.
+        # Avoid a small system tmpfs unless the caller chose it explicitly.
+        scratch_root = Path(os.environ.get('TMPDIR') or output.parent).resolve()
+        with tempfile.TemporaryDirectory(prefix='.flussdiagramme-tmp-', dir=scratch_root) as scratch:
+            if not args.quiet:
+                free = shutil.disk_usage(scratch_root).free / 1024**3
+                print(f'Rust-Arbeitsverzeichnis: {scratch} ({free:.1f} GiB frei)', flush=True)
+            result = _run_native(command, args.quiet, args.verbose, scratch)
         if result.returncode not in (0, 2):
             if args.quiet or not result.stderr.strip():
                 print(result.stderr.strip() or 'Rust-Build fehlgeschlagen', file=sys.stderr)
+            if 'os error 28' in result.stderr or 'No space left on device' in result.stderr:
+                print(f'Speicherplatz oder Inodes erschöpft. Arbeitsverzeichnis unter {scratch_root}, '
+                      f'Ausgabe unter {output}. Beide Dateisysteme mit df -h und df -i prüfen. '
+                      'TMPDIR kann auf ein größeres Laufwerk zeigen.', file=sys.stderr)
             if 'byte estimate limit exceeded' in result.stderr:
                 print(f'Internes Rust-Schätzbudget von {budget} MiB überschritten. '
                       'Das ist keine Betriebssystem-OOM-Meldung. '
