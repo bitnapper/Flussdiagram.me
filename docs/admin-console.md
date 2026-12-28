@@ -289,8 +289,7 @@ Fehler statt zu einer unsichtbaren Rückfrage.
 
 Hochgeladen wird ausschließlich der öffentliche Ordner des geöffneten Builds,
 bei nativen Builds also `dist-dach/site/`. Er muss Manifest, Webindex und
-Flussverzeichnis enthalten. Spätere Änderungen an `BUILD_OUTPUT` beeinflussen
-diese Auswahl nicht. Die Konsole übergibt eine private minimale Konfiguration;
+Flussverzeichnis enthalten. Ein Ordnerwechsel ist erst nach Abschluss aller Aufträge möglich. Die Konsole übergibt eine private minimale Konfiguration;
 sie führt beim Upload keine dynamischen Zuweisungen aus `config/build.local.conf` aus.
 Das Skript verwendet weiterhin Prüfsummen, verzögerte Dateiübernahme und seine
 bestehenden Lösch- und Ausschlussregeln. Lokale Admin-Auftragsdateien liegen
@@ -453,7 +452,13 @@ Auch bei bestehenden Konfigurationen ohne `BUILD_OUTPUT` zeigt das Formular den
 mit `--output` geöffneten Ordner und schreibt ihn beim Speichern ausdrücklich fest.
 Ein bereits eingetragener, abweichender Ausgabeordner bleibt erhalten und wird
 als Abweichung angezeigt. **Ausgabeordner aus --output übernehmen** übernimmt den
-geöffneten Ordner in den Entwurf; anschließend **Änderungen speichern** klicken.
+geöffneten Ordner in den Entwurf. Beim Speichern öffnet die Konsole den
+eingetragenen Ausgabeordner und lädt die Seite bei einem Wechsel neu.
+Neue Aufträge verwenden dann diesen Build und seinen eigenen Auftragsverlauf.
+Das gilt auch, wenn der gewünschte Ordner schon in der Datei eingetragen ist.
+Andere offene Tabs müssen neu geladen werden. Laufende oder wartende Aufträge
+sowie ein festes `--state-dir` verhindern den Wechsel. Ein explizites `--output`
+bestimmt beim nächsten Start wieder den anfänglich geöffneten Ordner.
 
 Bei den Geofabrik-Extrakten bietet ein filterbares Dropdown die verfügbaren
 Bereiche aus `https://download.geofabrik.de/index-v1.json` an. **Hinzufügen**

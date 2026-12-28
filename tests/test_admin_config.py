@@ -432,3 +432,43 @@ def test_console_requests_explicit_output_for_dynamic_config(tmp_path, monkeypat
     assert '--output angeben' in capsys.readouterr().err
     assert not Path('executed').exists()
     assert not Path('dist-germany').exists()
+
+
+def test_saved_output_switches_project_and_job_directory(tmp_path, monkeypatch):
+    from flussdiagramme import admin_console
+
+    def exercise(server):
+        previous = server.jobs
+        revision = server.config.snapshot()['revision']
+        token = server.token
+        updates = {'BUILD_OUTPUT': 'dist-europe'}
+        with previous.condition:
+            previous.jobs['busy'] = {'status': 'queued'}
+            try:
+                with pytest.raises(ValueError, match='Ordnerwechsel'):
+                    server.save_config(revision, updates)
+            finally:
+                del previous.jobs['busy']
+        assert server.config.snapshot()['revision'] == revision
+        assert server.jobs is previous
+        result = server.save_config(revision, updates)
+        assert result['output_changed']
+        assert server.token != token
+        assert previous.file_lock.closed
+        assert server.project.root == tmp_path / 'dist-europe'
+        assert server.jobs.project is server.project
+        assert server.jobs.directory == tmp_path / 'var/tmp/admin/dist-europe'
+        settings, _ = server.jobs.build_configuration('incremental')
+        assert settings['BUILD_OUTPUT'] == result['build_output'] == str(tmp_path / 'dist-europe')
+        server.save_config(result['revision'], {'BUILD_OUTPUT': 'dist-dach'})
+        assert server.jobs.directory == previous.directory
+        # The file already points to another build, e.g. after a previous session.
+        saved = server.config.save(server.config.snapshot()['revision'], updates)
+        result = server.save_config(saved['revision'], {})
+        assert result['output_changed'] and not result['saved']
+        assert server.project.root == tmp_path / 'dist-europe'
+
+    monkeypatch.delenv('FLUSSDIAGRAMME_CONFIG', raising=False)
+    monkeypatch.setattr(AdminServer, 'serve_forever', exercise)
+    admin_console.main(['--project-root', str(tmp_path), '--output', str(tmp_path / 'dist-dach'),
+                        '--no-browser', '--port', '0'])
