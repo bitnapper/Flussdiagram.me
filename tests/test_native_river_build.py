@@ -68,6 +68,39 @@ def test_isolated_import_budgets_paged_coordinates_before_retaining(worker, osmi
     assert not any(report["retained_after"].values())
 
 
+def test_regional_budget_drops_temporary_geos_tree_after_paging(worker, osmium, tmp_path):
+    import sys
+
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / "scripts/create-native-runtime-config.py"
+    subprocess.run([sys.executable, script, config], check=True)
+    source = reference.load_case("simple_river.json").to_overpass_json()
+    # Disconnected bridges exercise the spatial index without enlarging QTEST.
+    source["elements"].extend([
+        dict(type="node", id=90001, lon=15, lat=49),
+        dict(type="node", id=90002, lon=15, lat=49.01),
+    ])
+    source["elements"].extend(
+        dict(type="way", id=100000 + i, nodes=[90001, 90002], tags={"waterway": "stream", "bridge": "yes"})
+        for i in range(5000)
+    )
+    pbf = pbf_fixtures.make_pbf(source, tmp_path / "bridges.pbf", osmium)
+    output = tmp_path / "output"
+    result = subprocess.run(
+        [worker, "--native-build", "--runtime-config", config, "--osmium-command", osmium,
+         "--pbf-input", pbf, "--native-cache-mib", "6", "--workers", "1",
+         "--river-id", "QTEST", "--output", output],
+        env={**os.environ, "FLUSSDIAGRAMME_REGIONAL_ARCHIVE": "1", "FLUSSDIAGRAMME_REGION_PROCESS": "1",
+             "FLUSSDIAGRAMME_MAPPED_NODES": "1"},
+        capture_output=True, text=True, timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "regional spatial index: 5000 entries in 50 pages" in result.stderr
+    report = json.loads((output / "build-report.json").read_text())
+    assert report["summary"]["rendered"] == 1
+    assert not any(report["retained_after"].values())
+
+
 @pytest.mark.parametrize("overlap", [False, True])
 def test_mapped_coordinates_match_heap(worker, osmium, tmp_path, overlap):
     import sys

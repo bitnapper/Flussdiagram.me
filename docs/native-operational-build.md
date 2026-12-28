@@ -52,6 +52,12 @@ Abschlussprozess. Ohne Seitenindex zählt eine Dateizuordnung weiterhin voll.
 Der Platzbedarf für temporäre Dateien bleibt bestehen. Betriebssystem-Cache
 und kurzzeitige Speicherbelegung können von der Schätzung abweichen.
 
+Für räumliche Indizes im RAM rechnet Rust weiterhin mit 1 KiB pro
+GEOS-Eintrag. Bei dateibasierten Indizes wird der GEOS-Baum nach dem Aufbau
+freigegeben. Die anschließende Budgetprüfung berücksichtigt die Verzeichnisse
+aller Indexebenen, den vollständig belegten Seitencache sowie die ID-Mengen
+der Gewässerflächen. Während des Aufbaus kann der Speicherbedarf höher sein.
+
 ## Temporärer Speicherplatz des Regional-Builds
 
 Der regionale CLI-Aufruf über Make oder die Admin-Konsole legt für den
