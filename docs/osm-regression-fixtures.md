@@ -27,7 +27,11 @@ Anschluss. Quelle: OpenStreetMap, © OpenStreetMap-Mitwirkende, ODbL.
 Der Test erwartet die Holtemme (Q471338) als Mündungsgewässer im Modell und
 im SVG. Der Publikationstest erwartet zugleich einen Flowline-Hinweis für den
 letzten Abschnitt innerhalb des Beckens, solange der betroffene Way als
-`waterway=stream` erfasst ist. Mit `waterway=flowline` entfällt der Hinweis. Gegenproben prüfen den Vorrang eines benannten Wasserpolygons und
+`waterway=stream` erfasst ist. Mit `waterway=flowline` oder einem beliebigen
+`tunnel=*` am betroffenen Hauptlauf-Way entfällt der Hinweis für diesen
+Abschnitt. Offene Nachbarabschnitte und die Prüfung des Verlaufs innerhalb
+der Wasserfläche bleiben davon unabhängig.
+Gegenproben prüfen den Vorrang eines benannten Wasserpolygons und
 das Verhalten bei fehlender Mündungsrolle oder fehlendem `destination`.
 
 ```sh

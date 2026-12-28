@@ -51,10 +51,11 @@ def test_publication_reports_the_flowline_gap_before_the_confluence(confluence, 
     assert finding['details']['way_ids'] == [1054252153]
 
 
-def test_an_existing_flowline_before_the_confluence_does_not_warn(confluence):
+@pytest.mark.parametrize('tags', [{'waterway': 'flowline'}, {'tunnel': 'culvert'}, {'tunnel': 'yes'}])
+def test_flowline_or_tunnel_before_the_confluence_does_not_warn(confluence, tags):
     graph = build_graph(confluence, 'Q137673901')
     model = build_river_model(confluence, None, 'Q137673901')
     assert model.passages
-    confluence.ways[1054252153].tags['waterway'] = 'flowline'
+    confluence.ways[1054252153].tags.update(tags)
     findings = collect_osm_qa_findings(confluence, graph, model)
     assert not any(f.code == 'standing_water_passage_flowline' for f in findings)
