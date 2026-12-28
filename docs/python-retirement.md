@@ -12,7 +12,7 @@ Mit einer bereits angemeldeten GitHub CLI lässt sich das erste Release anlegen:
 
 ```sh
 gh release create v1.0.0 \
-  --repo bitnapper/osm-river-fahrplan \
+  --repo bitnapper/Flussdiagram.me \
   --target dc3cc4814c7e32c5b2695951b39b25b1f2554c31 \
   --title '1.0.0 – Letzter reiner Python-Stand' \
   --notes 'Historischer Stand unmittelbar vor Einführung der ersten Rust-Datei. Unveränderter Quellstand dc3cc4814c7e32c5b2695951b39b25b1f2554c31. Dient als Referenz und Rückfallstand für die anschließende Rust-Migration. Keine neu gebauten Binärpakete.'

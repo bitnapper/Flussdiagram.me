@@ -21,7 +21,8 @@ import sys
 import zipfile
 with zipfile.ZipFile(sys.argv[1]) as wheel:
     names = wheel.namelist()
-    assert not any(name.startswith('riverfahrplan/') for name in names), names
+    packages = {name.split('/', 1)[0] for name in names if name.endswith('.py')}
+    assert packages == {'flussdiagramme'}, packages
     retired = ('graph', 'graph_rust', 'hydrology', 'regional', 'pipeline', 'svg_renderer', 'waterbody_radial')
     assert not any('flussdiagramme/'+module+'.py' in names for module in retired), names
     assert not any("share/man/" in name or name.endswith(".1") for name in names), names
@@ -59,7 +60,7 @@ assert not module_path.is_relative_to(repository), module_path
 assert module_path.is_relative_to(environment), module_path
 
 arguments = make_parser().parse_args([])
-assert Path(arguments.cache_dir) == environment.parent / "cache" / "flussdiagramme"
+assert Path(arguments.cache_dir).resolve() == environment.parent / "cache" / "flussdiagramme"
 assert Path(str(arguments.queries)).is_relative_to(environment)
 
 query = QueryLoader(default_query_dir()).render(
