@@ -609,6 +609,17 @@ impl Nodes {
             Self::Deltas(p) => p.len(),
         }
     }
+    // Only indexed, file-backed coordinates use bounded positional reads.
+    // Keep counting a plain mapping in full: lookups can touch every page.
+    pub(crate) fn retained_bytes(&self) -> usize {
+        if let Self::Mapped(_, Some(source)) = self {
+            if let Some(index) = &source.membership {
+                return index.bytes().saturating_add(size_of::<Membership>());
+            }
+        }
+        self.estimated_bytes()
+    }
+
     pub(crate) fn estimated_bytes(&self) -> usize {
         match self {
             Self::Heap(nodes) => nodes.capacity().saturating_mul(64),

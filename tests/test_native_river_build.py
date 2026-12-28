@@ -34,6 +34,40 @@ def checked(process, output, expected_exit=0):
     return report
 
 
+def test_isolated_import_budgets_paged_coordinates_before_retaining(worker, osmium, tmp_path):
+    import sys
+
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / "scripts/create-native-runtime-config.py"
+    subprocess.run([sys.executable, script, config], check=True)
+    # The full coordinate file plus way references exceeds 3 MiB. The page
+    # index and references fit, even during the regional handoff.
+    source = reference.load_case("simple_river.json").to_overpass_json()
+    for i in range(125):
+        ids = list(range(100000 + i * 1000, 101000 + i * 1000))
+        source["elements"].extend(
+            dict(type="node", id=n, lon=12 + i / 1000, lat=49 + (n % 1000) / 10000)
+            for n in ids
+        )
+        source["elements"].append(dict(type="way", id=500000 + i, nodes=ids, tags={"waterway": "stream"}))
+    pbf = pbf_fixtures.make_pbf(source, tmp_path / "paged.pbf", osmium)
+    output = tmp_path / "output"
+    result = subprocess.run(
+        [worker, "--native-build", "--runtime-config", config, "--osmium-command", osmium,
+         "--pbf-input", pbf, "--native-cache-mib", "3", "--workers", "1",
+         "--river-id", "QTEST", "--output", output],
+        env={**os.environ, "FLUSSDIAGRAMME_REGIONAL_ARCHIVE": "1", "FLUSSDIAGRAMME_REGION_PROCESS": "1",
+             "FLUSSDIAGRAMME_MAPPED_NODES": "1"},
+        capture_output=True, text=True, timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "regional node membership: 125005 records" in result.stderr
+    assert "isolated region-import process exited" in result.stderr
+    report = json.loads((output / "build-report.json").read_text())
+    assert report["summary"]["rendered"] == 1
+    assert not any(report["retained_after"].values())
+
+
 @pytest.mark.parametrize("overlap", [False, True])
 def test_mapped_coordinates_match_heap(worker, osmium, tmp_path, overlap):
     import sys
