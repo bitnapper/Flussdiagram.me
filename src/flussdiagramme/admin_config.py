@@ -291,7 +291,7 @@ class ConfigEditor:
                 problems.append(str(exc))
             if ('BUILD_OUTPUT' not in state['dynamic'] and
                     (self.pbf_directory.parent.parent / current['BUILD_OUTPUT']).resolve() != Path(self.creation_values['BUILD_OUTPUT'])):
-                problems.append('BUILD_OUTPUT passt nicht zum geöffneten Build. Ausgabeordner aus --output übernehmen oder Konsole mit passendem --output starten.')
+                problems.append('BUILD_OUTPUT passt nicht zum geöffneten Build. Speichern öffnet den eingetragenen Ordner für neue Aufträge. Zum Beibehalten den geöffneten Ordner übernehmen.')
             return dict(path=str(self.path), revision=revision, read_only=state['read_only'], warnings=problems,
                         build_output=self.creation_values['BUILD_OUTPUT'],
                         pbf_directory=str(self.pbf_directory), pbf_files=pbf_inventory(self.pbf_directory),
@@ -324,7 +324,7 @@ class ConfigEditor:
         for _, _, path in sorted(candidates, reverse=True)[3:]:
             path.unlink()
 
-    def save(self, revision, updates):
+    def save(self, revision, updates, *, prepare_output=None):
         if not isinstance(updates, dict) or set(updates) - KEYS:
             raise ValueError('Unbekannte Build-Einstellung')
         with self.lock, self.exclusive():
@@ -380,6 +380,8 @@ class ConfigEditor:
                 content = ''.join(lines).encode('utf-8')
             if len(content) > LIMIT:
                 raise ValueError('Die gespeicherte Konfiguration würde zu groß werden')
+            if prepare_output and ('BUILD_OUTPUT' in updates or 'BUILD_OUTPUT' not in state['dynamic']):
+                prepare_output(checked['BUILD_OUTPUT'])
             if content == raw:
                 return {**self.snapshot(), 'saved': False, 'backup': None}
             backup = None

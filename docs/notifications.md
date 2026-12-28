@@ -64,7 +64,9 @@ Sobald rsync die Gesamtzahl und die verbleibenden Einträge meldet, zeigt
 „Abgleich“ den Anteil der geprüften Einträge einschließlich Verzeichnissen.
 Bei `--stream` kann die Gesamtzahl anfangs noch wachsen. Solange rsync keine
 feste Gesamtzahl meldet, bleibt die ursprüngliche rsync-Anzeige sichtbar.
-Nach zehn Sekunden ohne neue Ausgabe erscheint ein Wartehinweis.
+Nach zehn Sekunden ohne neue Ausgabe bleibt der letzte Stand im Terminal
+sichtbar. Daneben erscheint die Zeit seit der letzten Meldung, bei wenig
+Platz etwa als „+130 s“. Die angezeigte Rate stammt vom letzten Stand.
 Die angezeigte Rate misst nicht die Auslastung der SSH-Verbindung.
 Auch bei 100 % Abgleich kann der abschließende Dateiwechsel noch laufen.
 Maßgeblich ist die Abschlussmeldung.

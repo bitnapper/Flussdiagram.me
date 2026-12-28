@@ -59,11 +59,41 @@ class AdminServer(ThreadingHTTPServer):
     def __init__(self, project, jobs, port=8765, *, config=None):
         super().__init__(('127.0.0.1', port), Handler)
         self.project, self.jobs, self.config = project, jobs, config
+        self.write_lock = threading.Lock()
+        self.open_build = None
         self.regions = GeofabrikRegions((getattr(jobs, 'project_root', None) or project.root.parent)
                                        / 'var/cache/geofabrik-regions.json')
         self.token = secrets.token_urlsafe(32)
         self.origin = f'http://127.0.0.1:{self.server_port}'
         self.hosts = {f'127.0.0.1:{self.server_port}', f'localhost:{self.server_port}'}
+
+    def save_config(self, revision, updates):
+        replacement = None
+
+        def prepare(output):
+            nonlocal replacement
+            root = (self.jobs.project_root / output).resolve()
+            if root == self.project.root:
+                return
+            with self.jobs.condition:
+                if self.jobs.stopping or any(j['status'] in {'running', 'queued'} for j in self.jobs.jobs.values()):
+                    raise ValueError('Vor dem Ordnerwechsel laufende und wartende Aufträge abschließen oder abbrechen.')
+            replacement = self.open_build(root)
+
+        try:
+            result = self.config.save(revision, updates, prepare_output=prepare if self.open_build else None)
+        except BaseException:
+            if replacement:
+                replacement.close()
+            raise
+        if replacement:
+            previous = self.jobs
+            self.jobs, self.project, self.config = replacement, replacement.project, replacement.config
+            # A stale tab must never submit a job against the newly selected build.
+            self.token = secrets.token_urlsafe(32)
+            previous.close()
+            result.update(self.config.snapshot(), output_changed=True)
+        return result
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], ConnectionError):
@@ -222,37 +252,43 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
                 raise ValueError('JSON-Objekt erforderlich')
-            path = urlsplit(self.path).path
-            if path == '/api/config':
-                if not self.server.config or set(body) != {'revision', 'updates'}:
-                    raise ValueError('Build-Konfiguration ist nicht verfügbar oder Anfrage ungültig')
-                result = self.server.config.save(body['revision'], body['updates'])
-            elif path == '/api/pbf/delete' and set(body) == {'name', 'revision'}:
-                result = self.server.jobs.delete_pbf(body['name'], body['revision'])
-            elif path == '/api/settings' and set(body) == {'retention_days'}:
-                result = self.server.jobs.save_settings(body['retention_days'])
-            elif path == '/api/shutdown' and not body:
-                self.server.jobs.prepare_shutdown()
-                self.send(200, {'ok': True})
-                threading.Thread(target=self.server.shutdown, name='admin-shutdown', daemon=True).start()
-                return
-            elif path == '/api/jobs':
-                if set(body) - {'action', 'identity', 'options'}:
-                    raise ValueError('Unbekanntes Auftragsfeld')
-                result = self.server.jobs.submit(body.get('action'), body.get('identity'), body.get('options'))
-            elif path == '/api/wikidata-osm-change' and set(body) in ({'id'}, {'id', 'qids'}):
-                result = self.server.jobs.wikidata_osm_change(body['id'], body.get('qids'))
-            elif path == '/api/cancel' and set(body) == {'id'}:
-                self.server.jobs.cancel(body['id'])
-                result = {'ok': True}
-            else:
-                self.send(404, {'error': 'Nicht gefunden'})
-                return
-            self.send(200 if path in {'/api/config', '/api/pbf/delete', '/api/settings', '/api/wikidata-osm-change'} else 202, result)
+            with self.server.write_lock:
+                if not secrets.compare_digest(self.headers.get('X-CSRF-Token', ''), self.server.token):
+                    raise ConfigConflict('Build gewechselt. Seite neu laden.')
+                self.post_action(body)
         except ConfigConflict as exc:
             self.send(409, {'error': str(exc)})
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.send(400, {'error': str(exc)})
+
+    def post_action(self, body):
+        path = urlsplit(self.path).path
+        if path == '/api/config':
+            if not self.server.config or set(body) != {'revision', 'updates'}:
+                raise ValueError('Build-Konfiguration ist nicht verfügbar oder Anfrage ungültig')
+            result = self.server.save_config(body['revision'], body['updates'])
+        elif path == '/api/pbf/delete' and set(body) == {'name', 'revision'}:
+            result = self.server.jobs.delete_pbf(body['name'], body['revision'])
+        elif path == '/api/settings' and set(body) == {'retention_days'}:
+            result = self.server.jobs.save_settings(body['retention_days'])
+        elif path == '/api/shutdown' and not body:
+            self.server.jobs.prepare_shutdown()
+            self.send(200, {'ok': True})
+            threading.Thread(target=self.server.shutdown, name='admin-shutdown', daemon=True).start()
+            return
+        elif path == '/api/jobs':
+            if set(body) - {'action', 'identity', 'options'}:
+                raise ValueError('Unbekanntes Auftragsfeld')
+            result = self.server.jobs.submit(body.get('action'), body.get('identity'), body.get('options'))
+        elif path == '/api/wikidata-osm-change' and set(body) in ({'id'}, {'id', 'qids'}):
+            result = self.server.jobs.wikidata_osm_change(body['id'], body.get('qids'))
+        elif path == '/api/cancel' and set(body) == {'id'}:
+            self.server.jobs.cancel(body['id'])
+            result = {'ok': True}
+        else:
+            self.send(404, {'error': 'Nicht gefunden'})
+            return
+        self.send(200 if path in {'/api/config', '/api/pbf/delete', '/api/settings', '/api/wikidata-osm-change'} else 202, result)
 
 
 def main(argv=None):
@@ -295,19 +331,26 @@ def main(argv=None):
             if not output.strip() or os.path.normpath(output) in ('/', '.', '..'):
                 raise ValueError('BUILD_OUTPUT muss ein eigener Build-Ausgabeordner sein')
             args.output = args.project_root / output
-        args.output.mkdir(parents=True, exist_ok=True)
-        root = args.output.resolve(strict=True)
-        if journal_path(root).exists():
-            with build_lock(root, exclusive=True):
-                recover(root)
-        project = AdminProject(args.output, args.report, allow_missing=True)
-        config = ConfigEditor(config_path, project.root, project_root=args.project_root)
-        if config.initialize(project.root):
-            print(f'Build-Konfiguration angelegt: {config.path}', flush=True)
-        jobs = JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,
-                          runtime_config=args.runtime_config, osmium_command=args.osmium_command,
-                          native_cache_mib=args.native_cache_mib, config=config, project_root=args.project_root)
-        server = AdminServer(project, jobs, args.port, config=config)
+
+        def open_build(output, *, initialize=False):
+            if args.state_dir and not initialize:
+                raise ValueError('Ordnerwechsel benötigt eine Konsole ohne festes --state-dir.')
+            output.mkdir(parents=True, exist_ok=True)
+            root = output.resolve(strict=True)
+            if journal_path(root).exists():
+                with build_lock(root, exclusive=True):
+                    recover(root)
+            project = AdminProject(root, args.report, allow_missing=True)
+            config = ConfigEditor(config_path, root, project_root=args.project_root)
+            if initialize and config.initialize(root):
+                print(f'Build-Konfiguration angelegt: {config.path}', flush=True)
+            return JobManager(project, args.state_dir, args.rust_command, pbf_inputs=args.pbf_input,
+                              runtime_config=args.runtime_config, osmium_command=args.osmium_command,
+                              native_cache_mib=args.native_cache_mib, config=config, project_root=args.project_root)
+
+        jobs = open_build(args.output, initialize=True)
+        server = AdminServer(jobs.project, jobs, args.port, config=jobs.config)
+        server.open_build = open_build
         print(f'Lokale Verwaltung: {server.origin}/', flush=True)
         if not args.no_browser:
             webbrowser.open(server.origin + '/')
@@ -326,7 +369,10 @@ def main(argv=None):
                 server.server_close()
         finally:
             try:
-                if jobs:
+                if server:
+                    with server.write_lock:
+                        server.jobs.close()
+                elif jobs:
                     jobs.close()
             finally:
                 if previous_handler is not None:

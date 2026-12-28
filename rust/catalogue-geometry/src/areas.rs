@@ -391,6 +391,34 @@ fn category(tags: &HashMap<String, String>) -> Option<&'static str> {
         _ => None,
     }
 }
+// Polygonize can emit a shell with intersecting holes. Only repair the
+// offending ring group, keeping outer and inner roles independent.
+fn union_rings<'a>(
+    rings: &Geometry<'a>,
+    kind: &str,
+    id: i64,
+    role: &str,
+) -> Result<Geometry<'a>, String> {
+    let original = match rings.union() {
+        Ok(area) => return Ok(area),
+        Err(error) if error.contains("TopologyException") => error,
+        Err(error) => return Err(format!("OSM {kind}/{id} ({role}): {error}")),
+    };
+    let label = format!("OSM {kind}/{id} ({role}): {original}");
+    let repaired = rings
+        .make_valid()
+        .and_then(|fixed| fixed.union())
+        .map_err(|error| format!("{label}; repair failed: {error}"))?;
+    // MakeValid may return collapsed lines. Never index those as areas.
+    if !matches!(repaired.kind()?, 3 | 6) || repaired.empty()? || !repaired.valid()? {
+        return Err(format!(
+            "{label}; repair did not yield a valid polygonal area"
+        ));
+    }
+    eprintln!("catalogue geometry: repaired {label}");
+    Ok(repaired)
+}
+
 fn rings<'a>(
     context: &'a Context,
     nodes: &[Node],
@@ -573,9 +601,9 @@ fn with_index<T>(
         let Some(inner) = rings(&context, nodes, &inner)? else {
             continue;
         };
-        let mut polygon = outer.union()?;
+        let mut polygon = union_rings(&outer, "relation", rel.id, "outer")?;
         if !inner.empty()? {
-            polygon = polygon.difference(&inner.union()?)?
+            polygon = polygon.difference(&union_rings(&inner, "relation", rel.id, "inner")?)?
         }
         if polygon.valid()? && !polygon.empty()? {
             polygons.push(&context, polygon)?;
@@ -596,7 +624,7 @@ fn with_index<T>(
         if rings.empty()? || way.nodes.first() != way.nodes.last() {
             continue;
         }
-        let polygon = rings.union()?;
+        let polygon = union_rings(&rings, "way", way.id, "outer")?;
         if polygon.valid()? && !polygon.empty()? {
             polygons.push(&context, polygon)?;
             areas.push(record("way", way.id, &way.tags, cat));

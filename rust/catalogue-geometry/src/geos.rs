@@ -52,6 +52,7 @@ struct Api {
     destroy: Destroy,
     clone: Unary,
     union: Unary,
+    make_valid: Unary,
     boundary: Unary,
     intersection: Binary,
     difference: Binary,
@@ -149,6 +150,7 @@ impl Api {
             destroy: symbol!("GEOSGeom_destroy_r"),
             clone: symbol!("GEOSGeom_clone_r"),
             union: symbol!("GEOSUnaryUnion_r"),
+            make_valid: symbol!("GEOSMakeValid_r"),
             boundary: symbol!("GEOSBoundary_r"),
             intersection: symbol!("GEOSIntersection_r"),
             difference: symbol!("GEOSDifference_r"),
@@ -676,6 +678,9 @@ impl<'a> Geometry<'a> {
     }
     pub fn union(&self) -> Result<Geometry<'a>, String> {
         self.unary(self.context.api.union, "unary union")
+    }
+    pub fn make_valid(&self) -> Result<Geometry<'a>, String> {
+        self.unary(self.context.api.make_valid, "make valid")
     }
     pub fn boundary(&self) -> Result<Geometry<'a>, String> {
         self.unary(self.context.api.boundary, "boundary")

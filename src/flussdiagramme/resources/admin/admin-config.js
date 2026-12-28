@@ -237,6 +237,7 @@
     $("config-save").disabled = true;
     try {
       const result = await request({ revision: snapshot.revision, updates });
+      if (result.output_changed) return window.location.reload();
       render(result);
       $("config-notice").textContent = result.saved
         ? `Gespeichert: ${result.path}.${result.backup ? ` Sicherung: ${result.backup}` : ""}`
