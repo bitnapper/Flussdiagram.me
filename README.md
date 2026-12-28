@@ -4,12 +4,6 @@ Werkzeug mit Rust-Verarbeitung und Python-Hilfsprogrammen zur Erzeugung eines ei
 
 Die veröffentlichte Kartenanwendung heißt **Flussdiagram.me – World Wide Waterways**. Ihre kanonische Adresse ist [flussdiagram.me](https://flussdiagram.me/); [www.flussdiagram.me](https://www.flussdiagram.me/) ist eine gleichwertige Subdomain. Das Python-Paket und der Hauptbefehl heißen `flussdiagramme`.
 
-### Umstieg von riverfahrplan
-
-In der aktivierten virtuellen Umgebung das bisherige Paket mit `python -m pip uninstall osm-river-fahrplan` entfernen und mit `python -m pip install -e '.[dev]'` neu installieren. Den Rust-Worker mit `cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml` neu bauen.
-
-In eigenen Skripten, Cronjobs und lokalen Konfigurationen `riverfahrplan` durch `flussdiagramme` und `RIVERFAHRPLAN_` durch `FLUSSDIAGRAMME_` ersetzen. Das gilt auch für den Worker `flussdiagramme-catalogue-geometry`. Es gibt keine Aliase für die alten Befehle. Der Cache im Checkout bleibt erhalten. Bei einer Wheel-Installation lässt sich der bisherige Cache mit `--cache-dir` weiterverwenden.
-
 Die technischen Modulgrenzen, Ausgabeformate und die Vorbereitung der
 Karten-Webseite sind in [`ARCHITECTURE.md`](ARCHITECTURE.md) festgehalten.
 
