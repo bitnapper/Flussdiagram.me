@@ -72,6 +72,13 @@ def run(args, parser, argv):
                '--layout-preset', args.layout_preset, '--vertical-scale', args.vertical_scale,
                '--review-state', str(review.resolve()), '--areas', '--waterbodies', '--website',
                '--web-assets', str((args.web_assets or default_web_dir()).resolve()), '--site-url', args.site_url]
+    if args.file_limit_mib is not None:
+        if args.file_limit_mib <= 0:
+            parser.error('--file-limit-mib muss positiv sein')
+        command += ['--file-limit-mib', str(args.file_limit_mib)]
+        # The direct worker otherwise switches to its legacy combined limit.
+        if args.publication_limit_mib is None:
+            command += ['--publication-limit-mib', '8192']
     if args.publication_limit_mib is not None:
         if args.publication_limit_mib <= 0:
             parser.error('--publication-limit-mib muss positiv sein')

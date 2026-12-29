@@ -64,12 +64,14 @@ und `--vertical-scale uniform|proportional` entsprechen dem bisherigen
 Vorbereitungshelfer. Die Standardwerte sind zwei Threads, vier Modelle,
 6144 MiB Retained-Budget und 512 MiB pro Einzeldatei. Bei einer
 Veröffentlichung gelten standardmäßig 8192 MiB jeweils für `catalogue.geojson`,
-`manifest.json` und die Summe aller erzeugten HTML-Seiten.
+`manifest.json`, `waterbodies/index.json` und die Summe aller erzeugten HTML-Seiten.
 `--publication-limit-mib` ändert diese Grenze. Für die HTML-Summe gilt
 eine Obergrenze von 8192 MiB. Wer im direkten Rust-Aufruf ausdrücklich
 `--file-limit-mib` setzt, behält ohne `--publication-limit-mib` die bisherige
-Dateigrenze auch für Katalog und Manifest sowie die bisherige HTML-Summe
-von 512 MiB.
+Dateigrenze auch für Katalog, Stillgewässerindex und Manifest sowie die bisherige
+HTML-Summe von 512 MiB. Der regionale Python-Aufruf über Make hält dagegen
+beide Grenzen unabhängig. Auch bei explizitem `--file-limit-mib` bleibt dort
+das Veröffentlichungslimit ohne weitere Angaben bei 8192 MiB.
 
 `--incremental` verwendet den
 bestehenden nativen Besitz-, Cache- und Wiederaufnahmevertrag. Exit 2 meldet
