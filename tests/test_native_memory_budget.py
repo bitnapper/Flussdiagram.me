@@ -109,3 +109,23 @@ def test_unknown_ram_stops_before_worker_and_output_mutation(tmp_path, monkeypat
     with pytest.raises(SystemExit) as error:
         regional_cli.main()
     assert error.value.code == 2 and output.is_dir()
+
+
+@pytest.mark.parametrize('extra,aggregate', [([], '8192'), (['--publication-limit-mib', '3072'], '3072')])
+def test_file_limit_keeps_publication_budget_independent(tmp_path, monkeypatch, extra, aggregate):
+    parser = regional_cli.make_parser()
+    argv = ['--pbf-input', 'input.pbf', '--output', str(tmp_path / 'output'),
+            '--rust-command', 'worker', '--runtime-config', 'runtime.json',
+            '--native-cache-mib', '1024', '--incremental', '--file-limit-mib', '2048', *extra]
+
+    def worker(command, quiet, verbose, scratch):
+        assert '--incremental' in command
+        assert command[command.index('--file-limit-mib') + 1] == '2048'
+        assert command.count('--publication-limit-mib') == 1
+        assert command[command.index('--publication-limit-mib') + 1] == aggregate
+        return SimpleNamespace(returncode=1, stderr='test stop')
+
+    monkeypatch.setattr(regional_native_cli, '_run_native', worker)
+    assert regional_native_cli.run(parser.parse_args(argv), parser, argv) == 1
+    with pytest.raises(SystemExit):
+        regional_native_cli.run(parser.parse_args([*argv, '--file-limit-mib', '0']), parser, argv)

@@ -100,7 +100,7 @@ für die interne Serialisierung. Das Verzeichnis enthält nach Erfolg keine
 internen Record-/Metadatendateien oder Stagingreste.
 
 Das optionale Planfeld `publication_limit_bytes` legt eine eigene Grenze
-für die beiden Dateien `site/catalogue.geojson` und `site/manifest.json`
+für `site/catalogue.geojson`, `site/manifest.json` und `waterbodies/index.json`
 sowie die HTML-Gesamtausgabe fest (HTML höchstens 8 GiB). Fehlt das Feld,
 gelten für die Dateien weiterhin `file_limit_bytes` und für die HTML-Summe
 512 MiB. Die Inventarisierung prüft dieselben Dateigrenzen auch bei

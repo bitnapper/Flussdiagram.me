@@ -1,4 +1,5 @@
 //! One content-bound standing-water snapshot, derived from successful river files.
+use super::publication::Limits;
 use super::*;
 use crate::artifact_json::{encode, named_raw};
 use std::io::{BufRead, BufReader, BufWriter, Seek, Write};
@@ -187,7 +188,7 @@ fn record_json(data: &crate::pbf::Imported, record: &Value) -> Result<String, St
     ]))
 }
 
-fn snapshot_files(root: &Path, limit: u64) -> Result<Vec<Value>, String> {
+fn snapshot_files(root: &Path, limits: Limits) -> Result<Vec<Value>, String> {
     let mut paths = Vec::new();
     for entry in fs::read_dir(root).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -217,20 +218,24 @@ fn snapshot_files(root: &Path, limit: u64) -> Result<Vec<Value>, String> {
     paths
         .into_iter()
         .map(|p| {
+            let relative = p.strip_prefix(root).map_err(|e| e.to_string())?;
+            // Only the root index combines all waterbodies. Individual
+            // artifacts (including nested names) keep the single-file limit.
+            let limit = if relative == Path::new("index.json") {
+                limits.publication
+            } else {
+                limits.file
+            };
             file(
                 &p,
-                &format!(
-                    "waterbodies/{}",
-                    p.strip_prefix(root)
-                        .map_err(|e| e.to_string())?
-                        .to_string_lossy()
-                ),
+                &format!("waterbodies/{}", relative.to_string_lossy()),
                 limit,
             )
         })
         .collect()
 }
-fn reused(root: &Path, signature: &str, limit: u64) -> Option<Value> {
+fn reused(root: &Path, signature: &str, limits: Limits) -> Option<Value> {
+    let limit = limits.file;
     let root = root.join("waterbodies");
     cache::directory(&root).ok()?;
     let state = root.join(STATE);
@@ -252,7 +257,7 @@ fn reused(root: &Path, signature: &str, limit: u64) -> Option<Value> {
     if state["schema_version"] != 1
         || state["signature"] != signature
         || state["result_sha256"] != hash(&result)
-        || result["files"] != Value::Array(snapshot_files(&root, limit).ok()?)
+        || result["files"] != Value::Array(snapshot_files(&root, limits).ok()?)
     {
         return None;
     }
@@ -271,7 +276,7 @@ pub(super) fn cached(
         return None;
     }
     let signature = signature(base, rows);
-    reused(&r.output_path, &signature, r.file_limit_bytes)
+    reused(&r.output_path, &signature, r.into())
 }
 
 pub(super) fn signature(base: &str, rivers: &BTreeMap<String, impl serde::Serialize>) -> String {
@@ -292,7 +297,7 @@ pub(super) fn publish(
     groups: Option<&crate::raw::SavedGroups>,
 ) -> Result<Value, String> {
     if r.incremental {
-        if let Some(result) = reused(&r.output_path, &signature, r.file_limit_bytes) {
+        if let Some(result) = reused(&r.output_path, &signature, r.into()) {
             if release_region {
                 store.discard_batch_key("region");
             }
@@ -421,7 +426,7 @@ pub(super) fn publish(
     )?;
     drop(water_features);
     drop(manifest);
-    let files = snapshot_files(&snapshot, r.file_limit_bytes)?;
+    let files = snapshot_files(&snapshot, r.into())?;
     let mut result = json!({"enabled":true,"cache_status":"published","count":ack["count"],
         "plan_estimated_bytes":estimate,"phase_seconds":{"total":started.elapsed().as_secs_f64()}});
     result["geometry_findings"] = findings;
@@ -463,4 +468,28 @@ fn write_index(
     out.write_all(b"}")
         .and_then(|_| out.flush())
         .map_err(|e| e.to_string())
+}
+
+#[test]
+fn aggregate_water_index_uses_publication_budget_only_at_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let limits = Limits {
+        file: 4,
+        publication: 8,
+    };
+    fs::write(root.join("index.json"), b"12345678").unwrap();
+    assert_eq!(snapshot_files(root, limits).unwrap()[0]["bytes"], 8);
+    fs::write(root.join("index.json"), b"1234567890").unwrap();
+    let err = snapshot_files(root, limits).unwrap_err();
+    assert!(err.contains("waterbodies/index.json") && err.contains("10 bytes, limit 8 bytes"));
+    fs::write(root.join("index.json"), b"").unwrap();
+    assert!(snapshot_files(root, limits)
+        .unwrap_err()
+        .contains("output is empty"));
+    fs::write(root.join("index.json"), b"12345678").unwrap();
+    fs::create_dir(root.join("W1")).unwrap();
+    fs::write(root.join("W1/index.json"), b"12345").unwrap();
+    let err = snapshot_files(root, limits).unwrap_err();
+    assert!(err.contains("waterbodies/W1/index.json") && err.contains("limit 4 bytes"));
 }

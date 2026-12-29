@@ -98,3 +98,35 @@ def test_website_shares_css_and_preserves_svg_hardlinks(worker, osmium, tmp_path
             css.unlink()
         if attempt == 2:
             (root / css.name).unlink()
+
+
+def test_incremental_retry_after_catalogue_limit_reuses_river(worker, osmium, tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    from flussdiagramme.resources import default_web_dir
+
+    dataset, _ = data("grouped")
+    source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path / "input.pbf", osmium)
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
+    subprocess.run([sys.executable, script, config], check=True)
+    assets = tmp_path / 'assets'
+    shutil.copytree(default_web_dir(), assets)
+    large = assets / 'large.txt'
+    large.write_bytes(b'x' * (2 * 1024**2 + 1))
+    root = tmp_path / 'build'
+    args = [worker, '--native-build', '--runtime-config', config, '--osmium-command', osmium,
+            '--pbf-input', source, '--river-id', 'Q1', '--waterbodies', '--output', root,
+            '--website', '--web-assets', assets, '--publication-limit-mib', '32']
+    failed = subprocess.run([*args, '--file-limit-mib', '2'], capture_output=True, text=True, timeout=120)
+    assert failed.returncode == 1
+    assert 'native build output byte limit exceeded' in failed.stderr
+    assert 'large.txt' in failed.stderr and '2097153 bytes, limit 2097152 bytes' in failed.stderr
+    assert json.loads((root / 'build-report.json').read_text())['finalization_pending']
+    retry = subprocess.run([*args, '--incremental', '--file-limit-mib', '4'],
+                           capture_output=True, text=True, timeout=120)
+    assert retry.returncode == 0, retry.stderr
+    report = json.loads((root / 'build-report.json').read_text())
+    assert report['completed'] and report['cache']['reused'] == 1
+    assert report['cache']['rebuilt'] == 0
