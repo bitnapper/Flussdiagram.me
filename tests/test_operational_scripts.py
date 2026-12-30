@@ -110,6 +110,7 @@ def test_failed_pbf_download_keeps_previous_file_and_cleans_partial(tmp_path):
     validator.write_text('HTTP/2 200\nETag: "old"\n')
     fake_command(bin_dir, "curl", '''import sys
 from pathlib import Path
+if sys.argv[-1].endswith('/state.txt'): sys.exit(0)
 assert '--fail' in sys.argv
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'partial download')
 sys.exit(22)
@@ -126,6 +127,7 @@ def test_successful_pbf_update_promotes_all_downloads(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, "scripts/update-pbf.sh")
     fake_command(bin_dir, "curl", '''import sys
 from pathlib import Path
+if sys.argv[-1].endswith('/state.txt'): sys.exit(0)
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'new data')
 Path(sys.argv[sys.argv.index('--dump-header')+1]).write_text('HTTP/1.1 200 OK\\r\\nETag: \"v1\"\\r\\n')
 print('200', end='')
@@ -190,6 +192,7 @@ def test_conditional_pbf_download_skips_only_existing_validated_files(tmp_path):
     before = (pbf_dir / 'hamburg-latest.osm.pbf').stat().st_mtime_ns
     fake_command(bin_dir, 'curl', r'''import sys
 from pathlib import Path
+if sys.argv[-1].endswith('/state.txt'): sys.exit(0)
 region = sys.argv[-1].rsplit('/',1)[-1].split('-latest')[0]
 header = sys.argv[sys.argv.index('--header')+1] if '--header' in sys.argv else None
 if region == 'hamburg': assert header == 'If-None-Match: "current"'
@@ -295,6 +298,7 @@ def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):
 def fake_download(bin_dir):
     fake_command(bin_dir, 'curl', '''import os,sys,json
 from pathlib import Path
+if sys.argv[-1].endswith('/state.txt'): sys.exit(0)
 with Path(os.environ['COMMAND_LOG']).open('a') as stream:
     stream.write(json.dumps(sys.argv[-1])+'\\n')
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'new data')

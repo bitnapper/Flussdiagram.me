@@ -15,6 +15,7 @@ def test_update_default_dach_and_explicit_selection_are_respected(tmp_path):
     curl.write_text('''#!/usr/bin/env python3
 import sys,pathlib
 args=sys.argv[1:]
+if sys.argv[-1].endswith('/state.txt'): sys.exit(0)
 pathlib.Path(args[args.index('--output')+1]).write_bytes(b'PBF test')
 pathlib.Path(args[args.index('--dump-header')+1]).write_text('HTTP/1.1 200 OK\\nETag: test\\n')
 with pathlib.Path('urls.txt').open('a') as f:f.write(args[-1]+'\\n')

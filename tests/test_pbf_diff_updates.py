@@ -37,7 +37,7 @@ assert args[args.index('--server')+1] == value['url']
 assert args[args.index('--format')+1] == 'pbf'
 assert '--ignore-osmosis-headers' not in args
 out=Path(args[args.index('--outfile')+1]);assert not out.exists()
-assert Path('dach-latest.osm.pbf').read_text().find('"old"') >= 0
+assert Path(os.environ.get('PBF_FILE', 'dach-latest.osm.pbf')).read_text().find('"old"') >= 0
 mode=os.environ['DIFF_MODE']
 if mode=='nochange':sys.exit(0)
 if mode=='missing1':sys.exit(1)
@@ -54,12 +54,16 @@ sys.exit(1 if mode in ('chunks','laterfail','stuck') and value['seq']<3 else 0)
 ''')
     fake_command(bin_dir, "curl", '''import sys,os
 from pathlib import Path
-assert '--silent' in sys.argv and '--show-error' in sys.argv
+assert '--show-error' in sys.argv
 if sys.argv[-1].endswith('/state.txt'):
+    assert '--silent' in sys.argv
+    Path(os.environ['COMMAND_LOG']+'.state').write_text(sys.argv[-1])
+    if os.environ['DIFF_MODE']=='offline': sys.exit(22)
     seq = 1 if os.environ['DIFF_MODE']=='nochange' else 2
     print('sequenceNumber='+str(seq))
     print(r'timestamp=2026-12-2'+str(2+seq)+r'T21\\:21\\:27Z')
     sys.exit(0)
+assert '--silent' not in sys.argv
 assert '--header' not in sys.argv
 Path(os.environ['COMMAND_LOG']+'.curl').write_text(sys.argv[-1])
 Path(sys.argv[sys.argv.index('--output')+1]).write_bytes(b'full snapshot')
@@ -172,6 +176,9 @@ def test_missing_or_wrong_regional_state_never_runs_replication(tmp_path, feed, 
     assert result.returncode == 0, result.stdout + result.stderr
     assert not Path(env["COMMAND_LOG"]).exists()
     assert pbf.read_bytes() == b"full snapshot"
+    assert Path(env["COMMAND_LOG"] + ".state").read_text() in {
+        FEED + "/state.txt", "https://download.geofabrik.de/europe/dach-updates/state.txt"
+    }
 
 
 def test_full_option_bypasses_diffs_and_cached_http_validator(tmp_path):
@@ -180,6 +187,8 @@ def test_full_option_bypasses_diffs_and_cached_http_validator(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert not Path(env["COMMAND_LOG"]).exists()
     assert pbf.read_bytes() == b"full snapshot"
+    assert "Voll-Download für dach-latest.osm.pbf angefordert" in result.stdout
+    assert "Sequenz 1" in result.stdout and "Sequenz 2" in result.stdout
 
 
 def test_missing_tool_retains_conditional_download_fallback(tmp_path):
@@ -189,6 +198,9 @@ def test_missing_tool_retains_conditional_download_fallback(tmp_path):
         (bin_dir / name).symlink_to(shutil.which(name))
     env["PATH"] = str(bin_dir)
     fake_command(bin_dir, "curl", '''import sys
+if sys.argv[-1].endswith('/state.txt'):
+    print('sequenceNumber=2')
+    sys.exit(0)
 assert 'If-None-Match: "old"' in sys.argv
 print('304',end='')
 ''')
@@ -196,6 +208,8 @@ print('304',end='')
     result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
+    assert "pyosmium-up-to-date fehlt" in result.stdout
+    assert "Sequenz 1" in result.stdout and "Sequenz 2" in result.stdout
     assert not Path(env["COMMAND_LOG"]).exists()
 
 
@@ -256,4 +270,31 @@ sys.exit(main())
     result = run(repo, "scripts/update-pbf.sh", env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (pbf.read_bytes(), pbf.stat().st_mtime_ns) == previous
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()
+
+
+def test_europe_make_shows_gap_and_completed_batch(tmp_path):
+    feed = "https://download.geofabrik.de/europe-updates"
+    repo, _, env, pbf = setup_update(tmp_path, feed=feed)
+    env["PBF_FILE"] = "europe-latest.osm.pbf"
+    pbf.rename(pbf.with_name(env["PBF_FILE"]))
+    (repo / "config/build.local.conf").write_text("PBF_REGIONS='europe'\n")
+    result = subprocess.run(["make", "update-pbf"], cwd=repo, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert Path(env["COMMAND_LOG"] + ".state").read_text() == feed + "/state.txt"
+    assert "Lokal  2026-12-23T21:21:27Z  #1" in result.stdout
+    assert "Neu    2026-12-24T21:21:27Z  #2" in result.stdout
+    assert "Rückstand für europe: 1 Sequenzschritt" in result.stdout
+    assert "Diff-Paket abgeschlossen: Sequenz 2 (Ziel 2)" in result.stdout
+    assert not Path(env["COMMAND_LOG"] + ".curl").exists()
+
+
+def test_preview_failure_does_not_prevent_replication(tmp_path):
+    repo, _, env, pbf = setup_update(tmp_path, mode="offline")
+    result = run(repo, "scripts/update-pbf.sh", env, "--download")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Zielsequenz" in result.stderr
+    assert "Ziel unbekannt" in result.stdout
+    assert json.loads(pbf.read_text())["seq"] == 2
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()

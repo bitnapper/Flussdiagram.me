@@ -12,6 +12,7 @@ class Terminal(io.StringIO):
 
 @pytest.mark.parametrize('lines', [
     ('GKZ-Prüfung: 45000/122729 Gewässer …', 'GKZ-Prüfung: 46000/122729 Gewässer …'),
+    ('Diff ab #5017 · 15 s · noch keine Ausgabedaten', 'Diff ab #5017 · 30 s · 152.2 MiB geschrieben'),
     ('NLWKN: 1000 Datensätze geladen …', 'NLWKN: 2000 Datensätze geladen …'),
     ('        1,234   1%    2.50MB/s    0:00:25', '       12,345  12%    3.00MB/s    0:00:20'),
 ])
