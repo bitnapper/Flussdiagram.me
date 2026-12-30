@@ -43,58 +43,93 @@ trap '[ -z "$partial" ] || rm -f -- "$partial"; [ -z "$headers" ] || rm -f -- "$
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-update_with_diffs() {
-    # Only use the selected regional feed, never a planet/default feed.
-    replication=$(osmium fileinfo -g header.option.osmosis_replication_base_url "$name" 2>/dev/null) || return 1
-    force_download=1
-    case "${replication%/}" in
-        "https://download.geofabrik.de/$region/updates"|"http://download.geofabrik.de/$region/updates"|\
-        "https://download.geofabrik.de/$region-updates"|"http://download.geofabrik.de/$region-updates") ;;
-        *) echo "Kein passender Geofabrik-Replikationsserver in $name." >&2; return 1 ;;
-    esac
-    sequence=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$name" 2>/dev/null) || return 1
-    case "$sequence" in ''|*[!0-9]*) return 1 ;; esac
-    stamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$name" 2>/dev/null) || stamp=
-    if [ "$compact" = 1 ]; then
-        printf 'Lokal  %s  #%s\n' "${stamp:-unbekannt}" "$sequence"
+read_revisions() {
+    replication=
+    sequence=
+    stamp=
+    feed="https://download.geofabrik.de/$region-updates"
+    diff_reason=
+    if [ ! -s "$name" ]; then
+        stamp="keine lokale PBF"
+        diff_reason=$stamp
+    elif ! command -v osmium >/dev/null 2>&1; then
+        diff_reason="osmium fehlt"
     else
-        printf 'Aktueller Stand: %s (Sequenz %s)\n' "${stamp:-unbekannt}" "$sequence"
+        stamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$name" 2>/dev/null) || stamp=
+        sequence=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$name" 2>/dev/null) || sequence=
+        replication=$(osmium fileinfo -g header.option.osmosis_replication_base_url "$name" 2>/dev/null) || replication=
+        case "$sequence" in ''|*[!0-9]*) sequence=; diff_reason="lokale Sequenz fehlt oder ist ungültig" ;; esac
+        # Never request an arbitrary feed from the PBF header.
+        case "${replication%/}" in
+            "https://download.geofabrik.de/$region/updates"|"http://download.geofabrik.de/$region/updates"|\
+            "https://download.geofabrik.de/$region-updates"|"http://download.geofabrik.de/$region-updates")
+                feed=${replication%/} ;;
+            *) diff_reason="kein passender Geofabrik-Replikationsserver in $name" ;;
+        esac
     fi
-    # Look up only the validated regional feed. If the preview fails, let
-    # pyosmium make its normal replication check before falling back.
-    state=$(curl --silent --show-error --fail --location --max-time 20 "${replication%/}/state.txt") || state=
+    if [ "$compact" = 1 ]; then
+        printf 'Lokal  %s  #%s\n' "${stamp:-unbekannt}" "${sequence:-?}"
+    else
+        printf 'Aktueller Stand: %s (Sequenz %s)\n' "${stamp:-unbekannt}" "${sequence:-unbekannt}"
+    fi
+    state=$(curl --silent --show-error --fail --location --max-time 20 "$feed/state.txt") || state=
     remote_sequence=$(printf '%s\n' "$state" | awk -F= '/^sequenceNumber=[0-9]+$/ {print $2; exit}')
     remote_stamp=$(printf '%s\n' "$state" | awk -F= '/^timestamp=/ {gsub(/\\/, "", $2); print $2; exit}')
-    if [ -n "$remote_sequence" ]; then
-        if [ "$compact" = 1 ]; then
-            printf 'Neu    %s  #%s\n' "${remote_stamp:-unbekannt}" "$remote_sequence"
-        else
-            printf 'Neuer Stand:     %s (Sequenz %s)\n' "${remote_stamp:-unbekannt}" "$remote_sequence"
-        fi
-        if [ "$sequence" -ge "$remote_sequence" ]; then
-            printf 'Unverändert: %s\n' "$name"
-            return 0
-        fi
+    if [ "$compact" = 1 ]; then
+        printf 'Neu    %s  #%s\n' "${remote_stamp:-unbekannt}" "${remote_sequence:-?}"
     else
-        printf 'Neuer Stand:     wird durch pyosmium geprüft\n'
+        printf 'Neuer Stand:     %s (Sequenz %s)\n' "${remote_stamp:-unbekannt}" "${remote_sequence:-unbekannt}"
     fi
-    printf 'Lade Änderungen für %s und aktualisiere die PBF …\n' "$name"
+    if [ -z "$remote_sequence" ]; then
+        printf 'Zielsequenz für %s aus %s/state.txt nicht ermittelbar.\n' "$region" "$feed" >&2
+    elif [ -z "$diff_reason" ] && [ "$sequence" -lt "$remote_sequence" ]; then
+        gap=$((remote_sequence - sequence))
+        unit=Sequenzschritte
+        [ "$gap" -ne 1 ] || unit=Sequenzschritt
+        printf 'Rückstand für %s: %s %s\n' "$region" "$gap" "$unit"
+    fi
+}
+
+update_with_diffs() {
+    printf 'Diff-Update für %s ab Sequenz %s …\n' "$name" "$sequence"
     update_dir=$(mktemp -d "./$name.update.part.XXXXXX") || exit 1
     diff_input="$name"
     diff_output="$update_dir/next.osm.pbf"
     while :; do
         diff_status=0
+        # pyosmium can spend minutes merging a single batch without logging.
+        python3 -u - "$diff_output" "$sequence" "$$" <<'PYTHON' &
+import os
+import sys
+import time
+
+output, sequence, parent = sys.argv[1:]
+start = time.monotonic()
+while True:
+    time.sleep(15)
+    if os.getppid() != int(parent):
+        break
+    try:
+        size = os.path.getsize(output)
+    except OSError:
+        size = 0
+    progress = f"{size / 2**20:.1f} MiB geschrieben" if size else "noch keine Ausgabedaten"
+    print(f"Diff ab #{sequence} · {int(time.monotonic() - start)} s · {progress}")
+PYTHON
+        monitor=$!
         pyosmium-up-to-date --server "$replication" --format pbf \
             --outfile "$diff_output" "$diff_input" || diff_status=$?
+        kill "$monitor" 2>/dev/null || :
+        wait "$monitor" 2>/dev/null || :
         case "$diff_status" in
             0|1) ;;
             130|143) exit "$diff_status" ;;
-            *) return 1 ;;
+            *) echo "pyosmium-up-to-date: Exitstatus $diff_status." >&2; return 1 ;;
         esac
         if [ -s "$diff_output" ]; then
-            next_sequence=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$diff_output" 2>/dev/null) || return 1
-            next_replication=$(osmium fileinfo -g header.option.osmosis_replication_base_url "$diff_output" 2>/dev/null) || return 1
-            case "$next_sequence" in ''|*[!0-9]*) return 1 ;; esac
+            next_sequence=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$diff_output" 2>/dev/null) || next_sequence=
+            next_replication=$(osmium fileinfo -g header.option.osmosis_replication_base_url "$diff_output" 2>/dev/null) || next_replication=
+            case "$next_sequence" in ''|*[!0-9]*) echo "Ungültige Sequenz in der Diff-Ausgabe." >&2; return 1 ;; esac
             if [ "${next_replication%/}" != "${replication%/}" ] || [ "$next_sequence" -le "$sequence" ]; then
                 echo "Diff-Update ohne gültigen Fortschritt für $name." >&2
                 return 1
@@ -103,7 +138,9 @@ update_with_diffs() {
             diff_input="$update_dir/current.osm.pbf"
             sequence=$next_sequence
             replication=$next_replication
+            printf 'Diff-Paket abgeschlossen: Sequenz %s (Ziel %s)\n' "$sequence" "${remote_sequence:-unbekannt}"
         elif [ "$diff_status" -ne 0 ] || [ -e "$diff_output" ]; then
+            echo "Fehlende oder leere Diff-Ausgabe (Exitstatus $diff_status)." >&2
             return 1
         fi
         [ "$diff_status" -eq 1 ] || break
@@ -126,21 +163,30 @@ for region in $PBF_REGIONS; do
     url="https://download.geofabrik.de/$region-latest.osm.pbf"
     validator_file="$name.http-headers"
     force_download=0
+    read_revisions
     if [ "$update_mode" = full ]; then
         force_download=1
-    elif [ -s "$name" ]; then
-        if command -v pyosmium-up-to-date >/dev/null 2>&1 && command -v osmium >/dev/null 2>&1; then
-            if update_with_diffs; then
-                [ -z "$update_dir" ] || rm -rf -- "$update_dir"
-                update_dir=
-                continue
-            fi
-            [ -z "$update_dir" ] || rm -rf -- "$update_dir"
-            update_dir=
-            echo "Diff-Update nicht möglich für $name; versuche vollständigen Download." >&2
-        else
-            echo "Diff-Update benötigt pyosmium-up-to-date und osmium; verwende den Download für $name." >&2
+        echo "Voll-Download für $name angefordert (--full)."
+    elif [ -z "$diff_reason" ] && [ -n "$remote_sequence" ] && [ "$sequence" -ge "$remote_sequence" ]; then
+        printf 'Unverändert: %s\n' "$name"
+        continue
+    elif ! command -v pyosmium-up-to-date >/dev/null 2>&1; then
+        echo "Download für $name: ${diff_reason:-pyosmium-up-to-date fehlt}." >&2
+    elif [ -n "$diff_reason" ]; then
+        echo "Download für $name: $diff_reason." >&2
+        if [ -s "$name" ] && command -v osmium >/dev/null 2>&1; then
+            force_download=1
         fi
+    else
+        if update_with_diffs; then
+            rm -rf -- "$update_dir"
+            update_dir=
+            continue
+        fi
+        rm -rf -- "$update_dir"
+        update_dir=
+        force_download=1
+        echo "Diff-Update nicht möglich für $name, versuche vollständigen Download." >&2
     fi
     partial=$(mktemp "./$name.part.XXXXXX")
     headers=$(mktemp "./$name.headers.part.XXXXXX")
@@ -160,7 +206,7 @@ for region in $PBF_REGIONS; do
         fi
     fi
     printf 'Prüfe vollständigen Download für %s …\n' "$name"
-    status=$(curl --silent --show-error --fail --location --retry 3 --dump-header "$headers" \
+    status=$(curl --show-error --fail --location --retry 3 --dump-header "$headers" \
         --write-out '%{http_code}' "$@" --output "$partial" "$url")
     if [ "$status" = 304 ] && [ "$#" -gt 0 ] && [ -s "$name" ]; then
         rm -f -- "$partial" "$headers"
@@ -183,5 +229,12 @@ for region in $PBF_REGIONS; do
     partial=
     mv -- "$headers" "$validator_file"
     headers=
+    if command -v osmium >/dev/null 2>&1; then
+        downloaded=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$name" 2>/dev/null) || downloaded=
+        case "$downloaded" in
+            ''|*[!0-9]*) ;;
+            *) printf 'Geladener Snapshot: Sequenz %s\n' "$downloaded" ;;
+        esac
+    fi
     printf 'Aktualisiert: %s\n' "$name"
 done

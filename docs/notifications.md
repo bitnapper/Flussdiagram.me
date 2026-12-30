@@ -100,6 +100,17 @@ Bei vorhandenen PBFs versucht `make update-pbf` zuerst ein Diff-Update mit
 `pip install osmium` das Pyosmium-Tool. Beide Befehle müssen im PATH liegen.
 Fehlen sie, bleibt der bisherige Download verfügbar.
 
+Vor der Auswahl des Verfahrens zeigt das Skript den lokalen PBF-Stand
+und den Stand des regionalen Geofabrik-Feeds aus `state.txt` an. Bei
+vergleichbaren Sequenzen nennt es auch den Rückstand. Ist die Abfrage
+erfolglos, prüft Pyosmium den Feed beim Diff-Update selbst. Bei längeren
+Diff-Paketen erscheinen alle 15 Sekunden die Laufzeit des Pakets und die
+Größe der temporären PBF. Die Größe lässt keinen sicheren Rückschluss auf
+den prozentualen Fortschritt zu. Nach jedem Paket erscheint die erreichte
+Sequenz. Beim Voll-Download zeigt curl den Transferfortschritt an. Der
+Snapshot kann vom Feed abweichen, daher wird seine Sequenz nach dem
+Download separat angezeigt, sofern sie mit `osmium` lesbar ist.
+
 Der PBF-Header muss eine numerische Replikationssequenz und den passenden
 Geofabrik-Feed der ausgewählten Region enthalten. Planet-Feeds und Feeds anderer
 Regionen werden nicht verwendet. Fehlende oder unbrauchbare Angaben führen zum
