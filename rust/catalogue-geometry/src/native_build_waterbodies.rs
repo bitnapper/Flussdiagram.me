@@ -378,6 +378,7 @@ pub(super) fn publish(
         count,
         &fallback,
         r.website.is_some(),
+        r.browser(),
         || {
             records
                 .next()

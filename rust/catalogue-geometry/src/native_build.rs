@@ -82,6 +82,21 @@ pub(super) struct Request {
     output_path: PathBuf,
 }
 
+impl Request {
+    fn browser(&self) -> bool {
+        self.website
+            .as_ref()
+            .is_some_and(|web| web.browser_wasm.is_some())
+    }
+    fn river_files(&self) -> &'static [&'static str] {
+        if self.browser() {
+            &["river.json"]
+        } else {
+            &["river.json", "river.geojson", "river.svg"]
+        }
+    }
+}
+
 // Preserve existing output and every completed river checkpoint on fatal errors.
 // Roll back only a new output directory without a completed checkpoint.
 struct Output {
@@ -258,32 +273,43 @@ fn publish(
     }
     let area_seconds = area_started.elapsed().as_secs_f64();
     let svg_started = Instant::now();
-    let mut svg = r.svg_request.clone();
-    if r.website.is_some() && svg["stylesheet_reference"].is_null() {
-        if let Some(css) = svg["stylesheet"].as_str() {
-            let name = crate::svg_reuse::stylesheet_name(css);
-            svg["stylesheet"] = Value::Null;
-            svg["stylesheet_reference"] = json!(format!("../../{name}"));
+    if !r.browser() {
+        let mut svg = r.svg_request.clone();
+        if r.website.is_some() && svg["stylesheet_reference"].is_null() {
+            if let Some(css) = svg["stylesheet"].as_str() {
+                let name = crate::svg_reuse::stylesheet_name(css);
+                svg["stylesheet"] = Value::Null;
+                svg["stylesheet_reference"] = json!(format!("../../{name}"));
+            }
         }
-    }
-    svg["output_path"] = json!(directory.join("river.svg"));
-    // Rendering expands the model into a document and a layout plan.
-    // Keep these temporary allocations out of subsequent isolated batches.
-    if written["bytes"].as_u64().unwrap_or(0) >= 256 * 1024
-        && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_BATCH_PROCESS")
-    {
-        processes::child_output("river-svg", (id, model, svg), std::process::Stdio::null())?;
-    } else {
-        crate::river_document::retained_file(model, id, svg)?;
+        svg["output_path"] = json!(directory.join("river.svg"));
+        // Rendering expands the model into a document and a layout plan.
+        // Keep these temporary allocations out of subsequent isolated batches.
+        if written["bytes"].as_u64().unwrap_or(0) >= 256 * 1024
+            && crate::runtime_profile::memory_option("FLUSSDIAGRAMME_BATCH_PROCESS")
+        {
+            processes::child_output("river-svg", (id, model, svg), std::process::Stdio::null())?;
+        } else {
+            crate::river_document::retained_file(model, id, svg)?;
+        }
     }
     let svg_seconds = svg_started.elapsed().as_secs_f64();
     let files_started = Instant::now();
     let geojson = row["geojson"]["file"]["output_path"]
         .as_str()
         .ok_or("missing prepared GeoJSON path")?;
-    fs::rename(geojson, directory.join("river.geojson")).map_err(|e| e.to_string())?;
+    if r.browser() {
+        publication::bundle(
+            &directory.join("river.json"),
+            Path::new(geojson),
+            r.file_limit_bytes,
+        )?;
+        fs::remove_file(geojson).map_err(|e| e.to_string())?;
+    } else {
+        fs::rename(geojson, directory.join("river.geojson")).map_err(|e| e.to_string())?;
+    }
     let mut files = Vec::new();
-    for name in ["river.json", "river.geojson", "river.svg"] {
+    for &name in r.river_files() {
         files.push(file(
             &directory.join(name),
             &format!("rivers/{id}/{name}"),
@@ -327,7 +353,7 @@ fn refresh_cached_areas(
     let changed = row["files"][0] != ack;
     if changed {
         row["files"][0] = ack;
-        for name in ["river.geojson", "river.svg"] {
+        for &name in &r.river_files()[1..] {
             let from = original.join(name);
             let to = directory.join(name);
             if fs::hard_link(&from, &to).is_err() {

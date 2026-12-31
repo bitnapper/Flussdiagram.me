@@ -51,7 +51,7 @@
     return matches.length === 1 ? matches[0] : null;
   }
 
-  function entriesFromWebIndex(index) {
+  function entriesFromWebIndex(index, bundled = false) {
     return index.rivers.map(([qid, name, relations, ways, lawa, directory, kind, connectedRiverIds, diagramAvailable, receiver, mouthWayId, searchNames]) => ({
       wikidata_id: qid.startsWith("Q") ? qid : null,
       ...(qid.startsWith("Q") ? {} : { river_id: qid }),
@@ -62,9 +62,11 @@
       ...(mouthWayId ? { mouth_way_id: mouthWayId } : {}),
       ...(Array.isArray(searchNames) ? { search_names: searchNames } : {}),
       artifacts: {
-        geojson: `${directory || `rivers/${qid}`}/${qid}.geojson`,
         river_json: `${directory || `rivers/${qid}`}/${kind === "waterbody" ? "waterbody.json" : "river.json"}`,
-        ...(kind === "waterbody" && diagramAvailable !== true ? {} : { svg: `${directory || `rivers/${qid}`}/${qid}.svg` })
+        ...(bundled ? { browser_diagram: true } : {
+          geojson: `${directory || `rivers/${qid}`}/${qid}.geojson`,
+          ...(kind === "waterbody" && diagramAvailable !== true ? {} : { svg: `${directory || `rivers/${qid}`}/${qid}.svg` })
+        })
       }
     }));
   }

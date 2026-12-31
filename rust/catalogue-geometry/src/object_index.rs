@@ -77,7 +77,12 @@ fn identities(raw: &RawValue, keys: &mut BTreeSet<String>) -> Result<(), String>
                     }
                 }
             }
-            for child in values.values() {
+            // The bundled geometry has no additional model identities. Avoid
+            // walking every coordinate when building the website object index.
+            for (field, child) in &values {
+                if field == "geojson" {
+                    continue;
+                }
                 identities(child, keys)?;
             }
         }

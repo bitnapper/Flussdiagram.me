@@ -60,7 +60,7 @@ def read_legal_metadata(path):
     html = path.read_text(encoding='utf-8')
     return {markers: section[1] for markers in (OSM_DATA_MARKERS, BUILD_TIME_MARKERS) if (section := _legal_section(html, markers)) is not None}
 
-def copy_web_assets(source, destination, *, legal_metadata=None):
+def copy_web_assets(source, destination, *, legal_metadata=None, installed_site=None):
     """Copy the web client and add SHA-256 versions to local asset URLs.
 
     Filenames remain stable so existing deployment scripts and server rules keep
@@ -72,6 +72,17 @@ def copy_web_assets(source, destination, *, legal_metadata=None):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     files = _read_tree(source)
+    # A pure asset refresh must keep the native build's renderer configuration.
+    installed = installed_site or destination
+    app = installed / 'app.js'
+    if app.is_file() and not app.is_symlink() and any(installed.glob('diagram-*.wasm')):
+        with app.open('rb') as previous:
+            line = previous.readline()
+        prefix = b'window.FLUSSDIAGRAMME_RENDERER = '
+        if line.startswith(prefix):
+            config = json.loads(line[len(prefix):].rstrip(b';\r\n'))
+            config['worker'] = 'diagram-worker.js?v=' + content_version(files['diagram-worker.js'])
+            files['app.js'] = prefix + json.dumps(config, separators=(',', ':')).encode() + b';\n' + files['app.js']
     if 'impressum.html' in files:
         html = files['impressum.html'].decode('utf-8')
         for markers, content in (legal_metadata or {}).items():

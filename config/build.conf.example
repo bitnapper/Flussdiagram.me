@@ -9,6 +9,9 @@ BUILD_OUTPUT='dist-germany'
 BUILD_JOBS=auto
 BUILD_NATIVE_CACHE_MIB=auto
 BUILD_ENGINE=rust
+# Optional browser rendering and one combined JSON file per waterway.
+# Install once with rustup target add wasm32-unknown-unknown
+# BUILD_BROWSER_DIAGRAMS=1
 BUILD_CATCHMENTS=catchment-de
 # Rust is the default. Build the release binary before the first build.
 # The build creates a missing GEOS/PROJ host profile automatically.

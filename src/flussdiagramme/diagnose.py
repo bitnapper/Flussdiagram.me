@@ -12,13 +12,15 @@ def _diagram_matches(manifest, output_dir, key, value):
     matches = []
     root = Path(output_dir).resolve()
     for river in manifest.get("rivers", []):
-        relative = river.get("artifacts", {}).get("geojson")
+        artifacts = river.get("artifacts", {})
+        relative = artifacts.get("river_json" if artifacts.get("browser_diagram") else "geojson")
         if not relative:
             continue
         path = (root / relative).resolve()
         if not path.is_relative_to(root):
             raise ValueError(f"GeoJSON-Pfad außerhalb des Builds: {relative}")
-        for feature in json.loads(path.read_text(encoding="utf-8")).get("features", []):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        for feature in document.get("geojson", document).get("features", []):
             properties = feature.get("properties", {})
             if properties.get("feature_type") == "diagram_object" and value in properties.get(key, []):
                 matches.append({"wikidata_id": river["wikidata_id"],

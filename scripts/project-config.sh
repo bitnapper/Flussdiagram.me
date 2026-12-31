@@ -10,6 +10,7 @@ elif [ -n "${FLUSSDIAGRAMME_CONFIG-}" ]; then
 fi
 : "${BUILD_OUTPUT=dist-germany}"
 : "${BUILD_ENGINE=rust}"
+: "${BUILD_BROWSER_DIAGRAMS=0}"
 : "${BUILD_JOBS=auto}"
 : "${BUILD_NATIVE_CACHE_MIB=auto}"
 : "${BUILD_RUST_COMMAND=}"

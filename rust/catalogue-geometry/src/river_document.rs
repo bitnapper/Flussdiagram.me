@@ -1077,7 +1077,10 @@ pub(crate) fn retained_file_owned(
         plan.insert("y_queries".into(), queries);
     }
     plan.insert("model".into(), model);
-    object.insert("schema_version".into(), json!(95));
+    object.insert(
+        "schema_version".into(),
+        json!(if cfg!(target_arch = "wasm32") { 94 } else { 95 }),
+    );
     let mut result = build_output(
         serde_json::from_value(request).map_err(|e| e.to_string())?,
         schema == 122 || schema == 125,

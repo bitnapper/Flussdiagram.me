@@ -191,7 +191,7 @@ def refresh_waterbodies(site, old_site, fresh_site, manifest, fresh_manifest, ca
         canonical = key.split(':', 1)[1]
         source = fresh_site if fresh else old_site
         model = read_json(safe_file(source, entry['artifacts']['river_json']))
-        geojson = read_json(safe_file(source, entry['artifacts']['geojson']))
+        geojson = model.pop('geojson', None) or read_json(safe_file(source, entry['artifacts']['geojson']))
         connections = {}
         if previous:
             prior = read_json(safe_file(old_site, previous['artifacts']['river_json']))
@@ -247,6 +247,27 @@ def check_river_identity(ident, fresh, manifest, fresh_catalogue):
                         'Bitte make incremental für die gesamte Region ausführen.')
 
 
+def bundle_preview(site, entry):
+    """Convert only newly created, private preview files before installing the snapshot."""
+    artifacts = entry['artifacts']
+    path = safe_file(site, artifacts['river_json'])
+    geometry = safe_file(site, artifacts['geojson'])
+    model = read_json(path)
+    model['geojson'] = read_json(geometry)
+    if entry.get('entity_kind') == 'waterbody':
+        from shapely.geometry import shape
+        polygon, = [f['geometry'] for f in model['geojson']['features']
+                    if (f.get('geometry') or {}).get('type') in ('Polygon', 'MultiPolygon')]
+        center = shape(polygon).centroid
+        model['diagram']['center'] = [center.x, center.y]
+    write_json(path, model)
+    geometry.unlink()
+    for key in ('svg', 'standalone_svg'):
+        if artifacts.get(key):
+            safe_file(site, artifacts[key]).unlink()
+    entry['artifacts'] = dict(river_json=artifacts['river_json'], browser_diagram=True)
+
+
 def prepare_snapshot(root, preview, stage, ident, command):
     from .catalogue_tiles import write_web_catalogue
     from .web_assets import build_object_index, build_seo_files, content_version, DEFAULT_SITE_URL
@@ -257,6 +278,7 @@ def prepare_snapshot(root, preview, stage, ident, command):
     if old_site.is_symlink():
         raise ValueError('Website-Ausgabe darf kein Symlink sein')
     manifest = read_json(old_site / 'manifest.json')
+    bundled = any(e.get('artifacts', {}).get('browser_diagram') for e in manifest['rivers'])
     fresh_catalogue = read_json(fresh_site / 'catalogue.geojson')
     if entity_kind == 'river':
         check_river_identity(ident, fresh_entry, manifest, fresh_catalogue)
@@ -277,6 +299,11 @@ def prepare_snapshot(root, preview, stage, ident, command):
     catalogue['features'] = [f for f in catalogue['features'] if entry_key(f.get('properties', {})) != ident] + replacement
     affected = ([ident] if entity_kind == 'waterbody' else refresh_waterbodies(site, old_site, fresh_site, manifest, fresh_manifest,
                                    catalogue, fresh_catalogue, ident, command))
+    if bundled:
+        changed = {ident, *affected}
+        for entry in manifest['rivers']:
+            if entry_key(entry) in changed:
+                bundle_preview(site, entry)
     boxes = [f['bbox'] for f in catalogue['features'] if f.get('bbox')]
     if boxes:
         catalogue['bbox'] = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
@@ -322,7 +349,14 @@ def prepare_snapshot(root, preview, stage, ident, command):
     build_object_index(site, manifest['rivers'], backend='rust', rust_command=command)
     build_seo_files(site, versions, origin, html_backend='rust', sitemap_backend='rust', rust_command=command)
     if entity_kind == 'river':
-        shutil.copytree(output / 'rivers' / ident, stage / 'new/rivers' / ident)
+        if bundled:
+            working = stage / 'new/rivers' / ident
+            working.mkdir(parents=True)
+            detail = working / 'river.json'
+            os.link(target / 'river.json', detail)
+            row['files'] = [dict(path=f'rivers/{ident}/river.json', bytes=detail.stat().st_size, sha256=digest(detail))]
+        else:
+            shutil.copytree(output / 'rivers' / ident, stage / 'new/rivers' / ident)
         # A one-target cache signature has different link scope. Force the normal build to recheck it.
         (stage / 'new/rivers' / ident / '.native-build-state.json').unlink(missing_ok=True)
     report = read_json(root / 'build-report.json')

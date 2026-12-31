@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 
 const RESULT: &str = ".native-finalization-result.json";
 
-fn ordinary(path: &Path) -> Result<(), String> {
+pub(super) fn ordinary(path: &Path) -> Result<(), String> {
     if !fs::symlink_metadata(path)
         .map_err(|e| e.to_string())?
         .file_type()
@@ -408,7 +408,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
         let files: Vec<Value> =
             serde_json::from_str(river.files.get()).map_err(|e| e.to_string())?;
         if river.status == "ok" {
-            if files.len() != 3 {
+            if files.len() != r.river_files().len() {
                 return Err("invalid finalization file list".into());
             }
             let root = r.output_path.join("rivers").join(&river.river_id);

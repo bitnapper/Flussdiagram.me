@@ -1,0 +1,160 @@
+"""Compare the actual WebAssembly worker with native SVGs for both diagram types."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from flussdiagramme.resources import default_web_dir
+from test_connected_waterbodies_rust import data
+from test_graph_rust import osmium, pbf_fixtures, worker
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which('node')
+
+
+def normalise(svg):
+    tree = ET.fromstring(svg)
+    for style in tree.iter('{http://www.w3.org/2000/svg}style'):
+        style.text = style.text.strip()
+    return ET.tostring(tree)
+
+
+@pytest.mark.skipif(not NODE, reason='requires Node.js')
+def test_browser_publication(worker, osmium, tmp_path):
+    wasm = os.environ.get('FLUSSDIAGRAMME_TEST_WASM')
+    if not wasm:
+        pytest.skip('set FLUSSDIAGRAMME_TEST_WASM to the compiled module')
+    config = tmp_path / 'runtime.json'
+    subprocess.run([sys.executable, ROOT / 'scripts/create-native-runtime-config.py', config], check=True)
+    source = pbf_fixtures.make_pbf(data('grouped')[0].to_overpass_json(), tmp_path / 'test.pbf', osmium)
+    env = os.environ.copy()
+    env.pop('FLUSSDIAGRAMME_BROWSER_WASM', None)
+
+    def build(path):
+        result = subprocess.run([worker, '--native-build', '--runtime-config', config,
+            '--osmium-command', osmium, '--pbf-input', source, '--river-id', 'Q1', '--areas',
+            '--waterbodies', '--website', '--web-assets', default_web_dir(), '--incremental',
+            '--output', path], capture_output=True, text=True, env=env, timeout=240)
+        assert result.returncode == 0, result.stderr
+        return path / 'site'
+
+    reference = build(tmp_path / 'reference')
+    env['FLUSSDIAGRAMME_BROWSER_WASM'] = str(Path(wasm).resolve())
+    site = build(tmp_path / 'browser')
+    manifest = json.loads((site / 'manifest.json').read_bytes())
+    assert len(manifest['rivers']) == 2
+    for entry in manifest['rivers']:
+        artifacts = entry['artifacts']
+        assert set(artifacts) == {'river_json', 'browser_diagram'}
+        detail = site / artifacts['river_json']
+        assert list(detail.parent.iterdir()) == [detail]
+        assert detail.samefile(site.parent / artifacts['river_json'])
+        ident = entry.get('river_id') or entry['wikidata_id']
+        original = reference / artifacts['river_json']
+        model = json.loads(detail.read_bytes())
+        assert model.pop('geojson') == json.loads(original.with_name(ident + '.geojson').read_bytes())
+        if entry.get('entity_kind') == 'waterbody':
+            assert len(model['diagram'].pop('center')) == 2
+        assert model == json.loads(original.read_bytes())
+        result = subprocess.run([NODE, '-e', RENDER, site, detail], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        svg = original.with_name(ident + '.svg').read_text()
+        css = original.parent / re.search(r'href="([^"]+css)"', svg)[1]
+        assert normalise(result.stdout) == normalise(svg.replace('<!--diagram-style-->', '<style>' + css.read_text() + '</style>'))
+
+    stamp = detail.stat().st_mtime_ns
+    build(site.parent)
+    assert detail.stat().st_mtime_ns == stamp
+
+
+RENDER = """
+const fs = require('node:fs'), vm = require('node:vm');
+const [site, path] = process.argv.slice(1);
+global.self = global.window = global;
+const app = fs.readFileSync(site + '/app.js', 'utf8');
+vm.runInThisContext(app.split('\\n')[0]);
+const config = window.FLUSSDIAGRAMME_RENDERER;
+const {geojson, ...model} = JSON.parse(fs.readFileSync(path));
+global.fetch = async name => ({ok:true, arrayBuffer: () => fs.readFileSync(site + '/' + name)});
+vm.runInThisContext(fs.readFileSync(site + '/' + config.worker.split('?')[0], 'utf8'));
+global.postMessage = ({svg,error}) => {
+  if (error) throw Error(error);
+  process.stdout.write(svg);
+};
+self.onmessage({data:{...config, model}});
+"""
+
+
+@pytest.mark.skipif(not NODE, reason='requires Node.js')
+def test_browser_detail_and_layer_switches():
+    script = """
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const source = fs.readFileSync(process.argv[1] + '/app.js', 'utf8');
+const ids = require(process.argv[1] + '/river-ids.js');
+const [entry] = ids.entriesFromWebIndex({rivers: [['Q1','River',[],[],[]]]}, true);
+assert.deepEqual(entry.artifacts, {browser_diagram:true, river_json:'rivers/Q1/river.json'});
+let calls = 0;
+const node = () => ({
+  children: [], append(...args) { this.children.push(...args); },
+  setAttribute() {}, addEventListener(name, fn) { this[name] = fn; },
+  replaceChildren() { this.children = []; },
+  get childElementCount() { return this.children.length; }
+});
+const legend = node();
+const ctx = {
+  state:{requestId:1}, FLUSSDIAGRAMME_RENDERER:{}, resolveFromManifest:p=>p,
+  async fetchJson(path) { calls++; assert.equal(path, entry.artifacts.river_json);
+    return {name:'River',geojson:{type:'FeatureCollection'}}; },
+  async renderInBrowser(model) {assert.equal(model.geojson, undefined); return '<svg/>';},
+  document:{createElement:node}, elements:{riverLegend:legend, legendButton:node()}
+};
+vm.createContext(ctx);
+for (const [begin,end] of [['  async function loadDetail(', '  function loadRiverGeometry('],
+                           ['  function setRiverLegendOpen(', '  function diagramJumpTargets(']]) {
+  vm.runInContext(source.slice(source.indexOf(begin),source.indexOf(end,source.indexOf(begin))),ctx);
+}
+(async()=>{
+  const [geometry,river,svg] = await ctx.loadDetail(entry,1);
+  assert.equal(geometry.type,'FeatureCollection');
+  assert.equal(river.name,'River');
+  assert.equal(svg,'<svg/>');
+  assert.equal(calls,1);
+  let hidden;
+  const layer = {childElementCount:1,classList:{toggle(name,value) {
+    assert.equal(name,'diagram-filtered'); hidden=value;
+  }}};
+  const diagram = {querySelectorAll:s=>s==='.event-layer'?[layer]:[],querySelector:()=>null};
+  ctx.renderRiverLegend(diagram);
+  const control = () => legend.children[0].children[1].children[0].children[0].children[0];
+  assert.equal(hidden,false);
+  control().checked=false;control().change();
+  assert.equal(hidden,true);
+  ctx.renderRiverLegend(diagram);
+  assert.equal(control().checked,false);
+  control().checked=true;control().change();
+  assert.equal(hidden,false);
+})();
+"""
+    subprocess.run([NODE, '-e', script, default_web_dir()], check=True)
+
+
+def test_refresh_preserves_browser_renderer(tmp_path):
+    from flussdiagramme.web_assets import copy_web_assets
+    site = tmp_path / 'installed'
+    site.mkdir()
+    config = dict(module='diagram-a.wasm', request={'schema_version': 125})
+    (site / 'app.js').write_text('window.FLUSSDIAGRAMME_RENDERER = ' + json.dumps(config) + ';\n')
+    (site / config['module']).touch()
+    target = tmp_path / 'stage'
+    versions = copy_web_assets(default_web_dir(), target, installed_site=site)
+    line = (target / 'app.js').read_text().splitlines()[0]
+    restored = json.loads(line.split(' = ')[1].rstrip(';'))
+    assert restored.pop('worker').startswith('diagram-worker.js?v=')
+    assert restored == config
+    assert versions['app.js'] in (target / 'index.html').read_text()

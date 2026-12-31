@@ -24,7 +24,7 @@ def _artifact(output_dir, relative):
         raise ValueError(f'Gewässerartefakt außerhalb des Ausgabeordners: {relative}')
     return path
 
-def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_geometries=None, standalone_svg=False, backend='rust', rust_command=None):
+def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_geometries=None, standalone_svg=False, browser=False, backend='rust', rust_command=None):
     """Read existing river artifacts; never construct a new main path for a lake."""
     from .backend_selection import validate_backend
     validate_backend(backend, rust_command)
@@ -36,7 +36,9 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
         artifacts = entries.get(identity, {}).get('artifacts', {})
         try:
             river = json.loads(_artifact(output_dir, artifacts.get('river_json', f'rivers/{identity}/river.json')).read_text(encoding='utf-8'))
-            geojson = json.loads(_artifact(output_dir, artifacts.get('geojson', f'rivers/{identity}/{identity}.geojson')).read_text(encoding='utf-8'))
+            geojson = river.pop('geojson', None)
+            if geojson is None:
+                geojson = json.loads(_artifact(output_dir, artifacts.get('geojson', f'rivers/{identity}/{identity}.geojson')).read_text(encoding='utf-8'))
         except (OSError, json.JSONDecodeError):
             unavailable.append(identity)
             river = {}
@@ -48,6 +50,9 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
     data, primary, reason = ports(model, geometry, rivers, fallback_geometries, backend=backend, rust_command=rust_command)
     data['primary_selection'] = reason
     model['diagram'] = {'kind': 'radial', 'ports': data['ports'], 'primary_outflow_id': primary, 'primary_selection': reason, 'unavailable_river_artifacts': unavailable}
+    if browser:
+        model['diagram']['center'] = data['center']
+        return None
     identity = model['river_id']
     directory = Path(output_dir) / 'waterbodies' / identity
     directory.mkdir(parents=True, exist_ok=True)
@@ -85,13 +90,18 @@ def refresh_waterbody_diagrams(output_dir, *, backend='rust', rust_command=None)
         if entry.get('entity_kind') != 'waterbody':
             continue
         model_path = _artifact(output_dir, entry['artifacts']['river_json'])
-        geometry_path = _artifact(output_dir, entry['artifacts']['geojson'])
+        bundled = entry['artifacts'].get('browser_diagram')
+        geometry_path = None if bundled else _artifact(output_dir, entry['artifacts']['geojson'])
         model = json.loads(model_path.read_text(encoding='utf-8'))
-        geojson = json.loads(geometry_path.read_text(encoding='utf-8'))
+        geojson = model.pop('geojson') if bundled else json.loads(geometry_path.read_text(encoding='utf-8'))
         geometries = [f['geometry'] for f in geojson['features'] if f.get('geometry')]
         from .connected_waterbodies_rust import measure
         geometry, model['perimeter_m'] = measure(geometries, backend=backend, rust_command=rust_command)
-        entry['artifacts']['svg'] = write_waterbody_diagram(model, geometry, output_dir, entries, fallback_geometries=fallback, standalone_svg=bool(entry['artifacts'].get('standalone_svg')), backend=backend, rust_command=rust_command)
+        svg = write_waterbody_diagram(model, geometry, output_dir, entries, browser=bundled, fallback_geometries=fallback, standalone_svg=bool(entry['artifacts'].get('standalone_svg')), backend=backend, rust_command=rust_command)
+        if bundled:
+            model['geojson'] = geojson
+        else:
+            entry['artifacts']['svg'] = svg
         entry['diagram_available'] = True
         _update_waterbody_search(entry, model)
         identity = model['river_id']
@@ -100,7 +110,8 @@ def refresh_waterbody_diagrams(output_dir, *, backend='rust', rust_command=None)
         for feature in geojson['features']:
             feature['properties']['diagram_available'] = True
         _write(model_path, model, backend=backend, rust_command=rust_command)
-        _write(geometry_path, geojson, backend=backend, rust_command=rust_command)
+        if not bundled:
+            _write(geometry_path, geojson, backend=backend, rust_command=rust_command)
         count += 1
     from .worker_session import RustWorkerSession
     if isinstance(rust_command, RustWorkerSession):

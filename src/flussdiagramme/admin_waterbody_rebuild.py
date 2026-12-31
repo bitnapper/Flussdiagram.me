@@ -24,8 +24,9 @@ def objects(model):
 
 def source_state(project, ident):
     from .admin_rebuild import digest
+    kinds = ('river_json',) if project.entries[ident]['artifacts'].get('browser_diagram') else ('river_json', 'geojson', 'svg')
     return {str(project.artifact(ident, kind).relative_to(project.root)): digest(project.artifact(ident, kind))
-            for kind in ('river_json', 'geojson', 'svg')}
+            for kind in kinds}
 
 
 def pbf_bounds(paths, references, directory, osmium):

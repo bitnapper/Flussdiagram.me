@@ -482,6 +482,55 @@
     state.tileViewKey = null;
   }
 
+  let diagramWorker;
+  let cancelDiagram;
+  function renderInBrowser(model) {
+    const config = globalThis.FLUSSDIAGRAMME_RENDERER;
+    return new Promise((resolve, reject) => {
+      diagramWorker ||= new Worker(resolveFromManifest(config.worker));
+      cancelDiagram = () => {
+        diagramWorker.terminate();
+        diagramWorker = cancelDiagram = null;
+        resolve(null);
+      };
+      diagramWorker.onmessage = ({ data }) => {
+        cancelDiagram = null;
+        if (data.error) reject(new Error(data.error));
+        else resolve(data.svg);
+      };
+      diagramWorker.onerror = (error) => {
+        diagramWorker.terminate();
+        diagramWorker = cancelDiagram = null;
+        reject(new Error(error.message || "Diagramm-Worker konnte nicht geladen werden."));
+      };
+      // The shared layout only needs underground sections from the potentially
+      // large metadata block. Keep QA records and OSM tags on the main thread.
+      const metadata = { underground_main_sections: model.metadata?.underground_main_sections || [] };
+      diagramWorker.postMessage({
+        model: { ...model, metadata }, request: config.request, module: resolveFromManifest(config.module)
+      });
+    });
+  }
+
+  async function loadDetail(entry, requestId) {
+    if (globalThis.FLUSSDIAGRAMME_RENDERER) {
+      const { geojson, ...river } = await fetchJson(resolveFromManifest(entry.artifacts.river_json));
+      if (requestId !== state.requestId) return [];
+      if (geojson?.type !== "FeatureCollection") throw new Error("Fehlende Gewässergeometrie");
+      const draw = entry.entity_kind !== "waterbody" || entry.diagram_available;
+      try {
+        return [geojson, river, draw ? await renderInBrowser(river) : null];
+      } catch (error) {
+        return [geojson, river, null, error];
+      }
+    }
+    return Promise.all([
+      loadRiverGeometry(entry),
+      fetchJson(resolveFromManifest(entry.artifacts.river_json)),
+      entry.artifacts.svg ? fetchDiagram(resolveFromManifest(entry.artifacts.svg)) : Promise.resolve(null)
+    ]);
+  }
+
   function loadRiverGeometry(entry) {
     const qid = entry.river_id || entry.wikidata_id;
     if (!state.riverGeometryByQid.has(qid)) {
@@ -3065,6 +3114,8 @@
     elements.legendButton.setAttribute("aria-expanded", String(open));
   }
 
+  const hiddenLayers = new Set();
+
   function renderRiverLegend(svg) {
     const legend = elements.riverLegend;
     setRiverLegendOpen(false);
@@ -3082,11 +3133,46 @@
         const item = document.createElement("li");
         const text = document.createElement("span");
         text.textContent = label;
-        item.append(graphic, text);
+        if (graphic.type === "checkbox") {
+          const control = document.createElement("label");
+          control.append(graphic, text);
+          item.append(control);
+        } else {
+          item.append(graphic, text);
+        }
         list.append(item);
       }
       group.append(heading, list);
       legend.append(group);
+    }
+
+    if (globalThis.FLUSSDIAGRAMME_RENDERER) {
+      const layers = [
+        [".branch-layer", "Nebenläufe"],
+        [".passage-layer", "Gewässerpassagen"],
+        [".event-layer", "Ereignisse"],
+        [".waterbody-diagram .waterway-link", "Anschlüsse"],
+        [".flow-indicator", "Fließrichtungen"],
+        ["text", "Beschriftungen"]
+      ];
+      const controls = [];
+      for (const [selector, label] of layers) {
+        const nodes = svg.querySelectorAll(selector);
+        if (!nodes.length || (selector.endsWith("-layer") && !nodes[0].childElementCount)) continue;
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = !hiddenLayers.has(selector);
+        checkbox.setAttribute("aria-label", label);
+        const apply = () => {
+          if (checkbox.checked) hiddenLayers.delete(selector);
+          else hiddenLayers.add(selector);
+          for (const node of nodes) node.classList.toggle("diagram-filtered", !checkbox.checked);
+        };
+        checkbox.addEventListener("change", apply);
+        apply();
+        controls.push([label, checkbox]);
+      }
+      addGroup("Anzeige", controls);
     }
 
     const lines = [
@@ -3179,6 +3265,7 @@
       return;
     }
 
+    cancelDiagram?.();
     const requestId = ++state.requestId;
     if (fromOverviewList || state.mode === "overview") {
       state.overviewOrigin = fromOverviewList ? qid : null;
@@ -3219,11 +3306,7 @@
     }
 
     try {
-      const [geometry, river, svgText] = await Promise.all([
-        loadRiverGeometry(entry),
-        fetchJson(resolveFromManifest(entry.artifacts.river_json)),
-        entry.artifacts.svg ? fetchDiagram(resolveFromManifest(entry.artifacts.svg)) : Promise.resolve(null)
-      ]);
+      const [geometry, river, svgText, diagramError] = await loadDetail(entry, requestId);
       if (requestId !== state.requestId) {
         return;
       }
@@ -3257,9 +3340,10 @@
       }
 
       updateOsmMapLink();
-      elements.diagram.hidden = !svgText;
+      elements.diagram.hidden = !svgText && !diagramError;
       const svg = svgText ? sanitiseSvg(svgText) : null;
       elements.diagram.replaceChildren(...(svg ? [svg] : []));
+      if (diagramError) elements.diagram.textContent = `Diagramm konnte nicht erzeugt werden: ${diagramError.message}`;
       renderRiverLegend(svg);
       elements.riverLoading.hidden = true;
       renderRiverMetadata(entry, river);
@@ -3281,6 +3365,7 @@
   }
 
   function showOverview(updateHistory) {
+    cancelDiagram?.();
     const requestId = ++state.requestId;
     const origin = state.overviewOrigin;
     state.overviewOrigin = null;
@@ -3348,7 +3433,7 @@
           !Array.isArray(index.tiles) || !(index.tile_size > 0)) {
         throw new Error("Unbekanntes Web-Index-Format");
       }
-      const rivers = riverIds.entriesFromWebIndex(index);
+      const rivers = riverIds.entriesFromWebIndex(index, Boolean(globalThis.FLUSSDIAGRAMME_RENDERER));
       state.manifest = { rivers };
       state.searchIndex = riverIds.buildSearchIndex(rivers);
       elements.riverSearch.disabled = false;

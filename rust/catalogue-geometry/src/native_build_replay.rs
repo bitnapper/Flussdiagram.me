@@ -120,7 +120,7 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
             return Err("invalid replay source status".into());
         }
         if river.status == "ok" {
-            if river.files.len() != 3 {
+            if river.files.len() != r.river_files().len() {
                 return Err("invalid replay river file list".into());
             }
             let input = source.join("rivers").join(&river.river_id);

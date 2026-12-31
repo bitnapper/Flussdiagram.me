@@ -281,6 +281,9 @@ pub(crate) fn run(args: &[OsString]) -> Result<BuildOutput, String> {
         let url = text("--site-url", "https://flussdiagram.me/")?;
         plan["website"] =
             json!({"assets_path":assets,"site_url":format!("{}/",url.trim_end_matches('/'))});
+        if let Some(path) = std::env::var_os("FLUSSDIAGRAMME_BROWSER_WASM") {
+            plan["website"]["browser_wasm"] = json!(absolute(Path::new(&path))?);
+        }
     }
     crate::worker_protocol::validate_river_plan(plan.clone())?;
     if let Some(path) = options.get("--plan") {

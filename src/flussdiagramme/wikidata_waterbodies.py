@@ -76,12 +76,14 @@ def load_import_model(path, dist=None, protected_paths=()):
         terminal = direction == 'inflow' and receiver and (receiver.object_type, receiver.osm_id) in body_objects
         node, lon, lat = None, port.get('lon'), port.get('lat')
         if terminal:
-            geo_relative = matches[0].get('artifacts', {}).get('geojson') if matches else None
+            artifacts = matches[0].get('artifacts', {}) if matches else {}
+            geo_relative = artifacts.get('river_json' if artifacts.get('browser_diagram') else 'geojson')
             geo_path = ((dist / geo_relative) if geo_relative else child_path.parent / f'{identity}.geojson').resolve()
             if not geo_path.is_relative_to(dist) or geo_path in protected:
                 raise ValueError('Ausgabe kollidiert mit gelesenem GeoJSON')
             try:
                 geojson = json.loads(geo_path.read_text(encoding='utf-8'))
+                geojson = geojson.get('geojson', geojson)
                 stems = [f for f in geojson['features'] if f.get('properties', {}).get('feature_type') == 'main_stem'
                          and f['properties'].get('coordinate_order') == 'source_to_mouth'
                          and f.get('geometry', {}).get('type') == 'LineString']

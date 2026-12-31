@@ -85,7 +85,7 @@ fn signature_document(r: &Request, inputs: &[String]) -> Result<Value, String> {
     }
     Ok(json!({"cache_schema":1,"inputs":inputs,"filters":r.filters,
         "casefold":r.casefold,"whitespace":r.whitespace,"model":r.model_configuration,
-        "svg":r.svg_request,"shared_styles":r.website.is_some(),"areas":r.areas,"libraries":libraries,
+        "svg":r.svg_request,"browser":r.browser(),"shared_styles":r.website.is_some(),"areas":r.areas,"libraries":libraries,
         "worker":digest(&std::env::current_exe().map_err(|e|e.to_string())?)?,
         "osmium":digest(&executable(&r.osmium_command)?)?}))
 }
@@ -349,7 +349,7 @@ fn artifacts(
     limit: u64,
 ) -> Option<Hit> {
     let expected = state.row["files"].as_array()?;
-    if expected.len() != 3 {
+    if !matches!(expected.len(), 1 | 3) {
         return None;
     }
     for (name, ack) in ["river.json", "river.geojson", "river.svg"]
