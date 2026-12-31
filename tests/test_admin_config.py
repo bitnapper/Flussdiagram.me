@@ -34,6 +34,7 @@ def test_console_initializes_selected_config_before_serving(tmp_path, monkeypatc
     def stop(project, jobs, *args, config, **kwargs):
         assert config.path == path
         fields = {field['key']: field['value'] for field in config.snapshot()['fields']}
+        assert fields['BUILD_BROWSER_DIAGRAMS'] == '1'
         if before is None:
             assert fields['PBF_REGIONS'] == 'europe/dach'
             assert fields['BUILD_OUTPUT'] == str(output)

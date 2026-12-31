@@ -134,10 +134,14 @@ def test_real_build_script_cleanup_and_modes_with_fake_backend(builds, monkeypat
     # Execute the unmodified operational script, substituting only the expensive backend.
     repo = Path(__file__).parents[1]
     root = builds.project_root
-    for relative in ('scripts/build.sh', 'scripts/project-config.sh'):
+    (root / 'src/flussdiagramme').mkdir(parents=True)
+    for relative in ('scripts/build.sh', 'scripts/project-config.sh', 'src/flussdiagramme/seo_reuse.py'):
         shutil.copyfile(repo / relative, root / relative)
     (root / 'scripts/notify-job.sh').write_text('while [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
     binary = root / 'fake-bin'; binary.mkdir()
+    cargo = binary / 'cargo'
+    cargo.write_text('#!/bin/sh\nexit 0\n')
+    cargo.chmod(0o755)
     backend = binary / 'flussdiagramme-regional-build'
     backend.write_text(f'#!{sys.executable}\n' + '''import json,sys
 from pathlib import Path

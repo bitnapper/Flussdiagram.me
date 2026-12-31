@@ -70,11 +70,10 @@ if [ "$build_engine" = rust ]; then
         echo "Fehler: BUILD_NATIVE_CACHE_MIB muss auto oder eine positive MiB-Zahl sein." >&2
         exit 2
     fi
-    if [ "${BUILD_BROWSER_DIAGRAMS:-0}" = 1 ]; then
-        cargo build --locked --release --target wasm32-unknown-unknown \
-            --manifest-path rust/browser-diagrams/Cargo.toml --target-dir rust/browser-diagrams/target
-        export FLUSSDIAGRAMME_BROWSER_WASM="$repo_root/rust/browser-diagrams/target/wasm32-unknown-unknown/release/browser_diagrams.wasm"
-    fi
+    case "$BUILD_BROWSER_DIAGRAMS" in
+        0|1) ;;
+        *) echo "Fehler: BUILD_BROWSER_DIAGRAMS muss 0 oder 1 sein." >&2; exit 2 ;;
+    esac
     if [ "${FLUSSDIAGRAMME_BUILD_LOCAL_WORKER:-0}" = 1 ]; then
         case "$build_rust_command" in
             "$local_worker"|"./$local_worker"|"$repo_root/$local_worker")
@@ -120,6 +119,16 @@ if [ "$build_engine" = rust ] && { [ ! -f "$build_runtime_config" ] || [ ! -s "$
     fi
     PYTHONPATH="$repo_root/src${PYTHONPATH:+:$PYTHONPATH}" \
         "${PYTHON:-python3}" scripts/create-native-runtime-config.py "$build_runtime_config" || exit 2
+fi
+
+unset FLUSSDIAGRAMME_BROWSER_WASM
+if [ "$BUILD_BROWSER_DIAGRAMS" = 1 ]; then
+    cargo build --locked --release --target wasm32-unknown-unknown \
+        --manifest-path rust/browser-diagrams/Cargo.toml --target-dir rust/browser-diagrams/target || {
+        echo "WebAssembly-Build fehlgeschlagen. Bei fehlendem Rust-Ziel: rustup target add wasm32-unknown-unknown" >&2
+        exit 1
+    }
+    export FLUSSDIAGRAMME_BROWSER_WASM="$repo_root/rust/browser-diagrams/target/wasm32-unknown-unknown/release/browser_diagrams.wasm"
 fi
 
 unset FLUSSDIAGRAMME_PREVIOUS_HTML

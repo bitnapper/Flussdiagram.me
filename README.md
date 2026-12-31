@@ -112,6 +112,10 @@ und macht die installierten CLI-Befehle direkt verfügbar.
 
 ## Regionalen Build einrichten
 
+Der regionale Build rendert Diagramme standardmäßig im Browser. Installiere
+dafür einmalig das Rust-Ziel mit `rustup target add wasm32-unknown-unknown`.
+Für statische SVG-Dateien genügt `BUILD_BROWSER_DIAGRAMS=0` in `config/build.local.conf`.
+
 Die vollständige Einrichtung mit Python-Umgebung, Rust-Worker, lokaler Konfiguration und PBF-Download steht in [REGIONAL.md](REGIONAL.md#einrichtung-im-checkout).
 
 ## Nutzung
@@ -357,7 +361,7 @@ generated indexes and river directories. The whole `test-output/` directory can
 therefore be copied to an ordinary web server without a build step or
 server-side code.
 
-From the configured minimum zoom (default 13), the overview loads Catalogue tiles for the viewport. Detailed River GeoJSON, River JSON and the web SVG are loaded only after selecting a river.
+From the configured minimum zoom (default 13), the overview loads Catalogue tiles for the viewport. Selecting a river loads its compressed model and GeoJSON together. The browser renders the SVG on demand by default.
 
 For a local preview:
 

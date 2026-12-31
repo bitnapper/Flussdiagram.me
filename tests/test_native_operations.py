@@ -39,6 +39,9 @@ if name=='flussdiagramme-catchments' and os.environ.get('MOCK_CATCHMENT_FAIL'):r
 '''
     for name in ['flussdiagramme-regional-build', 'flussdiagramme-catchments', 'apprise', 'rsync']:
         path = commands/name; path.write_text(program); path.chmod(0o755)
+    cargo = commands / 'cargo'
+    cargo.write_text('#!/bin/sh\nexit 0\n')
+    cargo.chmod(0o755)
     worker = root/'worker'; worker.write_text('#!/bin/sh\nexit 0\n'); worker.chmod(0o755)
     runtime = root/'runtime.json'; runtime.write_text('{}')
     config = root/'test.conf'; config.write_text("BUILD_OUTPUT='dist-test'\nBUILD_JOBS=auto\n")

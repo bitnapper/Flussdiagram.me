@@ -17,6 +17,7 @@ Wikidata, GKZ und Höhenwerkzeuge.
 ```sh
 git clone git@github.com:bitnapper/Flussdiagram.me.git
 cd Flussdiagram.me
+rustup target add wasm32-unknown-unknown
 make setup && . .venv/bin/activate
 test -e config/build.local.conf || cp config/build.conf.example config/build.local.conf
 ```
@@ -59,6 +60,14 @@ Cache-Verzeichnisse mit gültigen Prüfsummen und ohne zusätzliche Dateien.
 (`removed`), übersprungener Kandidaten (`skipped`) und die geschätzten
 freigegebenen Bytes (`freed_bytes`). Unter Unix zählen nur belegte Dateiblöcke
 ohne weitere Hardlinks. Der separate GKZ-Import läuft anschließend.
+
+Standardmäßig erzeugen `make build`, `make incremental` und die Admin-Oberfläche
+eine komprimierte JSON-Datei je Gewässer. Der Browser zeichnet das Diagramm
+mit WebAssembly. Für vorab erzeugte SVGs setze `BUILD_BROWSER_DIAGRAMS=0`
+in `config/build.local.conf`. Dann entfällt die Installation des WebAssembly-Ziels.
+Ein Formatwechsel ist mit `make incremental` im bisherigen Ausgabeordner möglich.
+Dabei werden die Gewässer neu verarbeitet. Die Bereinigung entfernt nur geprüfte,
+veraltete Checkpoints ohne zusätzliche Dateien.
 
 Die Make-Ziele verwenden die vorhandene `.venv` ohne Aktivierung.
 `make setup` aktualisiert pip in der lokalen Umgebung und installiert die Betriebshelfer.

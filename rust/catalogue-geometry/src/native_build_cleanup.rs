@@ -3,8 +3,10 @@ use super::*;
 
 fn checkpoint_bytes(path: &Path, id: &str, limit: u64) -> Option<u64> {
     let saved = state(path, None, id, limit)?;
-    artifacts(path, saved, None, id, limit)?;
-    // The four expected files were checked above. Never remove extra content.
+    let verified = artifacts(path, saved, None, id, limit)?;
+    // The state file plus the verified bundle or three classic artifacts.
+    // Never delete a directory containing additional files.
+    let expected = 1 + verified.row["files"].as_array()?.len();
     let mut count = 0;
     let mut bytes = 0;
     for entry in fs::read_dir(path).ok()? {
@@ -25,7 +27,7 @@ fn checkpoint_bytes(path: &Path, id: &str, limit: u64) -> Option<u64> {
             bytes += metadata.len();
         }
     }
-    (count == 4).then_some(bytes)
+    (count == expected).then_some(bytes)
 }
 
 pub(in super::super) fn prune(
