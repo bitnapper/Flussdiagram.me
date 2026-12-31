@@ -95,3 +95,27 @@ def test_native_way_index_preserves_direct_and_indirect_nodes(worker, osmium, tm
             assert info["dataset_counts"] == dict(zip(("nodes", "ways", "relations"), counts))
         records = session.dataset_records("mixed", node_ids=[1, 2, 5, 6], way_ids=[10, 12])
         assert [e["nodes"] for e in records["elements"] if e["type"] == "way"] == [[2, 1], [6, 5]]
+
+
+def test_duplicate_ways_merge_only_within_the_same_extract(worker, osmium, tmp_path, monkeypatch):
+    monkeypatch.setenv("FLUSSDIAGRAMME_NATIVE_PBF", "1")
+    nodes = [{"type": "node", "id": i, "lat": 49, "lon": i} for i in [1, 2]]
+
+    def extract(name, extra):
+        ways = [
+            {"type": "way", "id": 10, "nodes": [1, 2],
+             "tags": {"waterway": "river", extra: "yes", "name": "old"}},
+            {"type": "way", "id": 10, "nodes": [],
+             "tags": {"waterway": "stream", "name": name}},
+        ]
+        return pbf_fixtures.make_pbf({"elements": nodes + ways}, tmp_path / f"{name}.pbf", osmium)
+
+    first = extract("First", "tunnel")
+    second = extract("Second", "bridge")
+    with RustWorkerSession(worker) as session:
+        for name, paths, extra in [("First", [first], "tunnel"), ("Second", [first, second], "bridge")]:
+            session.import_pbf(name, paths, filters=["w/waterway"], preserve_tag_order=True,
+                               osmium_command="no-osmium")
+            way, = session.dataset_records(name, way_ids=[10], preserve_tag_order=True)["elements"]
+            assert way["nodes"] == [1, 2]
+            assert way["tags"] == {"waterway": "stream", extra: "yes", "name": name}

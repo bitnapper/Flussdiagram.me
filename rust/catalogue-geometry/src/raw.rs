@@ -14,6 +14,26 @@ impl Tags {
         Self(tags.into_inner())
     }
 
+    // Arc header, the flat vector itself and allocator slack for both
+    // allocations. Short SmartStrings already live inside the pair.
+    pub(crate) fn shared_bytes(&self) -> usize {
+        let header = size_of::<Tags>() + 2 * size_of::<usize>() + 32;
+        self.iter().fold(
+            header.saturating_add(
+                self.capacity()
+                    .saturating_mul(size_of::<(TagText, TagText)>()),
+            ),
+            |mut bytes, (key, value)| {
+                for text in [key, value] {
+                    if !text.is_inline() {
+                        bytes = bytes.saturating_add(text.capacity()).saturating_add(16);
+                    }
+                }
+                bytes
+            },
+        )
+    }
+
     pub(crate) fn strings(&self) -> impl Iterator<Item = (String, String)> + '_ {
         self.iter().map(|(k, v)| (k.to_string(), v.to_string()))
     }
