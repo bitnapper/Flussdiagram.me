@@ -386,17 +386,17 @@ fn read_objects(
                                     reserve_ways = false;
                                     if let Some(selected) = &selection {
                                         let ids = selected.way_ids();
+                                        if index == 0 {
+                                            if let Some(order) = &mut order {
+                                                order.ways.reserve_exact(ids.len());
+                                            }
+                                        }
                                         if ids.len() > ways.capacity() - ways.len() {
                                             ways.reserve_missing(ids);
                                         }
                                     }
                                 }
                                 let id = w.id.0;
-                                if let Some(order) = &mut order {
-                                    if archive.is_none() && !ways.contains_key(&id) {
-                                        order.ways.push(id);
-                                    }
-                                }
                                 let mut record = raw::RawWay {
                                     id,
                                     nodes: w.nodes.into_iter().map(|n| n.0).collect(),
@@ -407,22 +407,34 @@ fn read_objects(
                                     out.push_way(record, !seen_ways.insert(id))?;
                                     continue;
                                 }
-                                if full_dataset {
-                                    if let Some(orders) = &mut tag_orders {
-                                        crate::pbf_tag_order::update(
-                                            &mut orders.ways,
-                                            id,
-                                            object_keys,
-                                            &record.tags,
-                                            if seen_ways.contains(&id) {
-                                                ways.get(&id).map(|w| w.tags.as_ref())
-                                            } else {
-                                                None
-                                            },
-                                        );
+                                // The first input starts with an empty map. It already
+                                // tracks every way seen in this extract. Later extracts
+                                // must distinguish replacements from local duplicates.
+                                let known = ways.contains_key(&id);
+                                if !known {
+                                    if let Some(order) = &mut order {
+                                        order.ways.push(id);
                                     }
                                 }
-                                if !seen_ways.insert(id) {
+                                let duplicate = if index == 0 {
+                                    known
+                                } else {
+                                    !seen_ways.insert(id)
+                                };
+                                if let Some(orders) = &mut tag_orders {
+                                    crate::pbf_tag_order::update(
+                                        &mut orders.ways,
+                                        id,
+                                        object_keys,
+                                        &record.tags,
+                                        if duplicate {
+                                            ways.get(&id).map(|w| w.tags.as_ref())
+                                        } else {
+                                            None
+                                        },
+                                    );
+                                }
+                                if duplicate {
                                     if let Some(previous) = ways.remove(&id) {
                                         if record.nodes.is_empty() {
                                             record.nodes = previous.nodes;

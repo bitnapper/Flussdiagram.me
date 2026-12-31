@@ -657,7 +657,7 @@ impl Store {
         let mut bytes = data
             .nodes
             .retained_bytes()
-            .saturating_add(data.ways.capacity().saturating_mul(160))
+            .saturating_add(data.ways.table_bytes())
             .saturating_add(data.relations.capacity().saturating_mul(128));
         let tags = |t: &crate::raw::Tags| -> usize {
             t.iter()
@@ -667,9 +667,19 @@ impl Store {
         for t in data.node_tags.values() {
             bytes = bytes.saturating_add(tags(t)).saturating_add(64);
         }
+        // Count frequent shared allocations once within this dataset only.
+        // Rare maps are charged in full per way, keeping the temporary set
+        // small even for millions of distinct names. Never divide by the
+        // reference count: other datasets may release their references.
+        let mut common = HashSet::new();
         for w in data.ways.values() {
+            if std::sync::Arc::strong_count(&w.tags) < 32
+                || common.insert(std::sync::Arc::as_ptr(&w.tags))
+            {
+                bytes = bytes.saturating_add(w.tags.shared_bytes());
+            }
+            // Even mapped sequences can be traversed in full by geometry code.
             bytes = bytes
-                .saturating_add(tags(&w.tags))
                 .saturating_add(w.nodes.len().saturating_mul(8))
                 .saturating_add(w.name_key.allocated_bytes());
         }
@@ -1759,6 +1769,40 @@ mod model_update_tests {
             .unwrap();
         exact_accounting(&s);
     }
+    #[test]
+    fn way_budget_counts_shared_maps_once_and_separate_allocations_individually() {
+        use crate::raw::{RawWay, Tags};
+        use std::sync::Arc;
+        let tags = Arc::new(Tags::from([("name".into(), "Fluss".repeat(30))]));
+        let mut data = crate::pbf::Imported {
+            nodes: Default::default(),
+            ways: (1..=64)
+                .map(|id| {
+                    (
+                        id,
+                        RawWay {
+                            id,
+                            nodes: vec![id, id + 1].into(),
+                            tags: tags.clone(),
+                            name_key: Default::default(),
+                        },
+                    )
+                })
+                .collect(),
+            relations: HashMap::new(),
+            node_tags: HashMap::new(),
+            tag_orders: None,
+            order: None,
+        };
+        let shared = Store::estimated_dataset_bytes(&data);
+        assert!(shared >= data.ways.table_bytes() + 64 * 16 + tags.shared_bytes());
+        let independent = Arc::new((*tags).clone());
+        let extra = independent.shared_bytes();
+        data.ways.get_mut(&1).unwrap().tags = independent;
+        assert_eq!(Store::estimated_dataset_bytes(&data), shared + extra);
+        assert!(store(shared).retain_dataset("ways".into(), data).is_err());
+    }
+
     #[test]
     fn indexed_file_budget_counts_pages_and_rejects_insufficient_space() {
         let dir = tempfile::tempdir().unwrap();

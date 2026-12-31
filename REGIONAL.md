@@ -95,6 +95,12 @@ Schätzbudget mit Reserve; es ist keine RSS-Grenze. `--jobs N` erlaubt 1 bis 32
 Worker. `--native-model-batch-size` begrenzt die gemeinsam gehaltenen Modelle.
 `--verbose` zeigt zusätzliche Fortschrittsmeldungen, `--stats` eine Statistik.
 
+Beim regionalen Import berücksichtigt die Schätzung die reservierte Kapazität
+der Way-Tabellen. Häufig gemeinsam genutzte Tag-Sammlungen zählen pro Datensatz
+nur einmal. Die Knotenlisten der Ways zählen weiterhin vollständig, auch wenn
+sie in einer Datei liegen. Spätere Phasen wie der Indexaufbau prüfen ihren
+Speicherbedarf erneut.
+
 Mit `--wikidata-id Q123` beziehungsweise `R123`/`W123` lässt sich eine Auswahl
 bauen. Das Argument ist wiederholbar. `--region-bbox WEST,SÜD,OST,NORD`
 begrenzt die Veröffentlichung; ausgewählte Gewässer behalten ihren im PBF
