@@ -192,8 +192,22 @@ fn file(path: &Path, relative: &str, limit: u64) -> Result<Value, String> {
         bytes += count as u64;
         hash.update(&buffer[..count]);
     }
-    if bytes == 0 || bytes > limit {
-        return Err("native build output byte limit exceeded".into());
+    if bytes == 0 {
+        return Err(format!(
+            "native build output is empty: {relative} ({})",
+            path.display()
+        ));
+    }
+    if bytes > limit {
+        let size = stream
+            .get_ref()
+            .metadata()
+            .map(|m| m.len())
+            .unwrap_or(bytes);
+        return Err(format!(
+            "native build output byte limit exceeded: {relative} ({}): {size} bytes, limit {limit} bytes",
+            path.display()
+        ));
     }
     Ok(json!({"path":relative,"bytes":bytes,"sha256":format!("{:x}",hash.finalize())}))
 }

@@ -271,6 +271,42 @@ def test_standing_water_passage_flowline(case):
     else:
         assert not findings
 
+
+@pytest.mark.parametrize("value", ["yes", "culvert", "flooded", "no"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_tunnel_tag_exempts_only_its_main_path_edges(value, reverse):
+    dataset, result, model = prepared("flowline_split")
+    dataset.ways[10].tags.update(waterway="stream", tunnel=value)
+    if reverse:
+        dataset.ways[10].node_ids.reverse()
+
+    def warnings():
+        return [f for f in qa.collect_osm_qa_findings(dataset, result, model)
+                if f.code == "standing_water_passage_flowline"]
+
+    assert not warnings()
+    dataset.ways[40].tags["waterway"] = "stream"
+    assert len(warnings()) == 1
+    dataset.ways[40].tags["tunnel"] = "culvert"
+    assert not warnings()
+
+
+def test_tunnel_at_missing_shore_does_not_require_flowline():
+    dataset, result, model = prepared("flowline_split")
+    dataset.ways[30].node_ids = [5, 3, 7, 5]
+    dataset.ways[10].tags.update(waterway="river", tunnel="culvert")
+    findings = qa.collect_osm_qa_findings(dataset, result, model)
+    assert not any(f.code == "standing_water_passage_flowline" for f in findings)
+
+
+def test_tunnel_keeps_independent_water_geometry_warning():
+    dataset, result, model = prepared("water_geometry_outside")
+    dataset.ways[10].tags.update(waterway="stream", tunnel="yes")
+    codes = {f.code for f in qa.collect_osm_qa_findings(dataset, result, model)}
+    assert "standing_water_passage_flowline" not in codes
+    assert "standing_water_passage_leaves_water" in codes
+
+
 @pytest.mark.parametrize("case", WATER_GEOMETRY_CASES)
 def test_water_geometry_finding(case):
     dataset, result, model = prepared(case)

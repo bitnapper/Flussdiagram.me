@@ -25,6 +25,7 @@ class ProgressWriter:
             return
         message = message.rstrip('\n')
         match = re.match(r'^(GKZ-Prüfung:|Rust: processed|NLWKN:) (\d+)(?:/(\d+))?\b', message)
+        diff_progress = message.startswith('Diff ab #')
         curl_progress = re.match(r'^\s*\d+\s+\S+\s+\d+\s+\S+\s+\d+\s+', message)
         rsync_progress = re.match(r'^\s*\S+\s+\d+%\s+\S+/s\s+\S+', message)
         file_list = re.fullmatch(r'\s*([\d,.]+) files\.\.\.\s*', message)
@@ -45,7 +46,7 @@ class ProgressWriter:
                     compact = f'Abgleich {done * 100 // total}% · {done}/{total}'
                     message = f'{compact} Einträge · {size} · {rate}'
         waiting = self.upload and re.fullmatch(r'Upload · seit (\d+) s keine neue rsync-Meldung', message)
-        if (match or curl_progress or rsync_progress or file_list or waiting) and not self.verbose:
+        if (match or diff_progress or curl_progress or rsync_progress or file_list or waiting) and not self.verbose:
             if self.terminal:
                 # Leave one column free to avoid wrapping the progress line.
                 limit = max(1, shutil.get_terminal_size().columns - 1)
@@ -71,7 +72,9 @@ class ProgressWriter:
                 return
             now = self.clock()
             key = match[1] if match else 'curl'
-            if rsync_progress:
+            if diff_progress:
+                key = 'pbf-diff'
+            elif rsync_progress:
                 key = 'rsync'
             elif file_list:
                 key = 'flist'
@@ -82,7 +85,7 @@ class ProgressWriter:
                 key = 'rsync-final'
                 complete = False
             previous = self.last.get(key)
-            interval = {'rsync': 5, 'rsync-final': 5, 'flist': 5, 'waiting': 10}.get(key, 60)
+            interval = {'pbf-diff': 15, 'rsync': 5, 'rsync-final': 5, 'flist': 5, 'waiting': 10}.get(key, 60)
             if not self.relay and previous is not None and now - previous < interval and not complete:
                 return
             self.last[key] = now

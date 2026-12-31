@@ -666,8 +666,12 @@ fn build_with_nodes(
         .enumerate()
         .map(|(i, n)| (*n, i))
         .collect();
+    // The tunnel=* exception belongs only to the flowline check. Mark
+    // individual main-path edges so adjacent open stretches are still checked.
+    let mut tunnel_edges = vec![false; m.main_path.len().saturating_sub(1)];
     for id in &main_ids {
         let Some(way) = ways.get(id) else { continue };
+        let tunnel = way.tags.contains_key("tunnel");
         let mut up = 0;
         let mut down = 0;
         for pair in way.nodes.windows(2) {
@@ -676,6 +680,9 @@ fn build_with_nodes(
             };
             if a.abs_diff(*b) != 1 {
                 continue;
+            }
+            if tunnel {
+                tunnel_edges[*a.min(b)] = true;
             }
             if b > a {
                 up += 1
@@ -786,7 +793,8 @@ fn build_with_nodes(
         }
         let endpoints = [downstream, upstream];
         let segment = &m.main_path[start..=end];
-        let mut flowline_edges = vec![false; end - start];
+        let tunnels = &tunnel_edges[start..end];
+        let mut flowline_edges = tunnels.to_vec();
         let mut missing = Vec::new();
         // A submerged connection can cross the shoreline in the middle of
         // a tunnel. Require the actual exterior path edge, in either direction.
@@ -840,7 +848,14 @@ fn build_with_nodes(
                 missing.push(node);
             }
         }
-        if missing.is_empty() {
+        let shore_covered = missing.iter().all(|node| {
+            if *node == downstream {
+                tunnels[0]
+            } else {
+                tunnels[tunnels.len() - 1]
+            }
+        });
+        if shore_covered {
             for way in main_ids.iter().filter_map(|id| ways.get(id)) {
                 if raw::tag(&way.tags, "waterway") != "flowline" || way.nodes.len() < 2 {
                     continue;
@@ -920,7 +935,9 @@ fn build_with_nodes(
             if route_outside == Some(false) {
                 let mut missing_edges: BTreeMap<_, BTreeSet<_>> = segment
                     .windows(2)
-                    .map(|pair| {
+                    .zip(tunnels)
+                    .filter(|(_, tunnel)| !**tunnel)
+                    .map(|(pair, _)| {
                         (
                             (pair[0].min(pair[1]), pair[0].max(pair[1])),
                             BTreeSet::new(),

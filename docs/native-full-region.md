@@ -50,7 +50,7 @@ für Python-Unterprozesse sichern die Grenze zum nativen Kern.
 Der [maschinelle Nachweis](migration-proofs/native-full-region-20261021.json)
 enthält den Abschlussstatus, Quellen und Eingabehash, Fortschritt beziehungsweise
 Ergebnisse und Reporthashes. Der komprimierte vollständige Erstbericht ist einmal
-im unveränderlichen [Erstbuild-Checkpoint](https://github.com/bitnapper/osm-river-fahrplan/blob/1693a13d70ad2623397967627244cb03cf5eefbb/docs/migration-proofs/native-full-region-20261021.json)
+im unveränderlichen [Erstbuild-Checkpoint](https://github.com/bitnapper/Flussdiagram.me/blob/1693a13d70ad2623397967627244cb03cf5eefbb/docs/migration-proofs/native-full-region-20261021.json)
 gesichert; `fresh_report` im Abschlussnachweis verweist mit Commit, Pfad und
 Berichtshash darauf. Die große Datei lässt sich mit `git show COMMIT:PFAD`
 auslesen und das dortige Feld `fresh_report.zlib_base64` dekodieren.

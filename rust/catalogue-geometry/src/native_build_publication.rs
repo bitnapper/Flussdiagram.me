@@ -261,9 +261,9 @@ fn link(source: &Path, target: &Path, limit: u64) -> Result<(), String> {
     Ok(())
 }
 #[derive(Clone, Copy)]
-struct Limits {
-    file: u64,
-    publication: u64,
+pub(super) struct Limits {
+    pub(super) file: u64,
+    pub(super) publication: u64,
 }
 
 impl From<&Request> for Limits {
@@ -613,6 +613,7 @@ pub(super) fn build(
         }
         manifest.push(&crate::manifest::staged_entry(id, &directory, &target)?)?;
     }
+    let publication_limit = Limits::from(r).publication;
     let mut water_index = if r.waterbodies {
         for ack in water["files"].as_array().ok_or("missing waterbody files")? {
             let path = ack["path"].as_str().ok_or("invalid waterbody path")?;
@@ -626,7 +627,7 @@ pub(super) fn build(
         }
         let mut file = fs::File::open(r.output_path.join("waterbodies/index.json"))
             .map_err(|e| e.to_string())?;
-        visit_index_array(&mut file, r.file_limit_bytes, "entries", |mut e| {
+        visit_index_array(&mut file, publication_limit, "entries", |mut e| {
             if r.browser() {
                 e["artifacts"]["browser_diagram"] = json!(true);
             }
@@ -638,7 +639,6 @@ pub(super) fn build(
     };
     let page_count = manifest.count;
     let largest_entry = manifest.largest_entry;
-    let publication_limit = Limits::from(r).publication;
     let manifest_len = manifest.finish(None, publication_limit)?;
     phase.complete();
     memory::release_unused("manifest");
@@ -700,7 +700,7 @@ pub(super) fn build(
     }
     store.discard_batch_key("region");
     let water_count = if let Some(mut file) = water_index.take() {
-        visit_index_array(&mut file, r.file_limit_bytes, "features", emit)?
+        visit_index_array(&mut file, publication_limit, "features", emit)?
     } else {
         0
     };
