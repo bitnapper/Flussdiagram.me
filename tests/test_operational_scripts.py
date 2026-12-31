@@ -34,12 +34,19 @@ def sandbox(tmp_path, script):
     with (repo/'config/build.local.conf').open('a') as stream:stream.write(f'BUILD_RUST_COMMAND={worker}\nBUILD_RUNTIME_CONFIG={runtime}\n')
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
+    if script == 'scripts/build.sh':
+        fake_command(bin_dir, 'cargo', '''import sys
+from pathlib import Path
+assert sys.argv[sys.argv.index('--target')+1] == 'wasm32-unknown-unknown'
+Path('wasm-built').touch()
+''')
     apprise = bin_dir / "apprise"
     apprise.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$NOTIFICATION_LOG"\n')
     apprise.chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
            "NOTIFICATION_LOG": str(tmp_path / "notification.txt"),
            "COMMAND_LOG": str(tmp_path / "command.json")}
+    env.pop('BUILD_BROWSER_DIAGRAMS', None)
     return repo, bin_dir, env
 
 
@@ -472,3 +479,25 @@ raise SystemExit(1)
     result = run(repo, 'scripts/build.sh', env)
     assert result.returncode != 0
     assert not Path(Path(env['COMMAND_LOG']).read_text()).exists()
+
+
+def test_browser_default_and_explicit_static_build(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
+    env['FLUSSDIAGRAMME_BROWSER_WASM'] = 'stale.wasm'
+    fake_command(bin_dir, 'flussdiagramme-regional-build', """import os
+from pathlib import Path
+Path(os.environ['COMMAND_LOG']).write_text(os.environ.get('FLUSSDIAGRAMME_BROWSER_WASM', 'static'))
+root = Path('dist-germany')
+root.mkdir(exist_ok=True)
+(root / 'build-report.json').write_text('{"summary":{"rendered_rivers":0,"failed_rivers":0,"requested_rivers":0}}')
+""")
+    result = run(repo, 'scripts/build.sh', env, '--incremental')
+    assert result.returncode == 0, result.stderr
+    assert Path(env['COMMAND_LOG']).read_text().endswith('/browser_diagrams.wasm')
+    (repo / 'wasm-built').unlink()
+    with (repo / 'config/build.local.conf').open('a') as config:
+        config.write('BUILD_BROWSER_DIAGRAMS=0\n')
+    result = run(repo, 'scripts/build.sh', env, '--incremental')
+    assert result.returncode == 0, result.stderr
+    assert Path(env['COMMAND_LOG']).read_text() == 'static'
+    assert not (repo / 'wasm-built').exists()

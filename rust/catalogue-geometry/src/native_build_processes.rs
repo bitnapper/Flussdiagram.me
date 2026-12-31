@@ -867,10 +867,15 @@ mod cached_finalization_tests {
         let (_root, input) = fixture();
         let mut r: Request = serde_json::from_value(input["plan"].clone()).unwrap();
         let rivers = r.output_path.join("rivers");
-        for id in ["W1", "W2", "W3", "W4", "W5", "W6", "W7"] {
+        for id in ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W9", "W10", "W11"] {
             let path = rivers.join(id);
             fs::create_dir(&path).unwrap();
-            let files: Vec<_> = ["river.json", "river.geojson", "river.svg"]
+            let names: &[&str] = if matches!(id, "W9" | "W10" | "W11") {
+                &["river.json.gz"]
+            } else {
+                &["river.json", "river.geojson", "river.svg"]
+            };
+            let files: Vec<_> = names
                 .iter()
                 .map(|name| {
                     fs::write(path.join(name), name).unwrap();
@@ -888,6 +893,8 @@ mod cached_finalization_tests {
             )
             .unwrap();
         }
+        fs::write(rivers.join("W10/manual"), "keep").unwrap();
+        fs::write(rivers.join("W11/river.json.gz"), "modified").unwrap();
         fs::write(rivers.join("W5/manual"), "keep").unwrap();
         fs::write(rivers.join("W6/river.json"), "modified").unwrap();
         std::os::unix::fs::symlink(rivers.join("W5"), rivers.join("W8")).unwrap();
@@ -905,11 +912,14 @@ mod cached_finalization_tests {
         assert!(prune(&r, &pending).unwrap().is_null());
         assert!(rivers.join("W1").exists());
         let stats = prune(&r, &report).unwrap();
-        assert_eq!(stats["removed"], 1);
-        assert_eq!(stats["skipped"], 3);
+        assert_eq!(stats["removed"], 2);
+        assert_eq!(stats["skipped"], 5);
+        assert!(!rivers.join("W9").exists());
         assert!(stats["freed_bytes"].as_u64().unwrap() > 0);
         assert!(!rivers.join("W1").exists());
-        for id in ["QTEST", "W2", "W3", "W4", "W5", "W6", "W7", "W8"] {
+        for id in [
+            "QTEST", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W10", "W11",
+        ] {
             assert!(rivers.join(id).exists());
         }
         assert_eq!(prune(&r, &report).unwrap()["removed"], 0);

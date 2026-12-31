@@ -11,21 +11,20 @@ The public application is branded **Flussdiagram.me – World Wide Waterways**. 
 
 ## Browser-rendered diagrams
 
-The native regional build supports an optional WebAssembly renderer. Install
-the Rust target once on the build host and use a separate output directory
-for the first trial.
+Regional builds via Make and the admin interface render diagrams in the
+browser by default. Install the Rust WebAssembly target once on the build host.
 
 ```sh
 rustup target add wasm32-unknown-unknown
-make incremental BUILD_BROWSER_DIAGRAMS=1 ARGS="--output dist-browser"
+make incremental ARGS="--output dist-browser"
 ```
 
-The example uses the configured PBF inputs. To keep this format on subsequent
-builds, set `BUILD_BROWSER_DIAGRAMS=1` in `config/build.local.conf` and select
-the desired output there. The admin build settings expose the same option.
+The example uses the configured PBF inputs. To pre-render static SVG files,
+set `BUILD_BROWSER_DIAGRAMS=0` in `config/build.local.conf` or select 0 in
+the admin build settings. Existing explicit settings remain in effect.
 Use the local worker built from this checkout. Switching formats invalidates
 the river checkpoints. A website-only refresh retains the installed renderer
-and cannot convert older data. The default value `0` keeps static SVGs.
+and cannot convert older data.
 
 In browser mode each published river or standing water has one detail file,
 `rivers/<id>/river.json.gz` or `waterbodies/<id>/waterbody.json.gz`. The top-level
