@@ -1,5 +1,7 @@
 """Native tile clipping/serialization with validated index-last publication."""
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -69,6 +71,8 @@ def write(catalogue, manifest, output_dir, *, backend='rust', rust_command, refe
     validate_backend(backend, rust_command)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    compressed = any(e.get('artifacts', {}).get('river_json', '').endswith('.gz') for e in manifest['rivers'])
+    suffix = '.geojson.gz' if compressed else '.geojson'
     library, version = geos_runtime()
     with tempfile.TemporaryDirectory(prefix='.flussdiagramme-tiles-', dir=output_dir) as directory:
         staged = Path(directory)
@@ -88,12 +92,17 @@ def write(catalogue, manifest, output_dir, *, backend='rust', rust_command, refe
             names = []
             valid_ids = {f['id'] for f in catalogue['features']}
             for tile, record in zip(index['tiles'], value['files']):
-                if type(tile) is not list or len(tile) != 3 or any((type(n) is not int for n in tile[:2])) or (type(tile[2]) is not str) or (not re.fullmatch('-?\\d+_-?\\d+-[a-f0-9]{12}\\.geojson', tile[2])) or (type(record) is not dict) or (set(record) != {'filename', 'sha256'}) or (record['filename'] != tile[2]) or (type(record['sha256']) is not str):
+                if type(tile) is not list or len(tile) != 3 or any((type(n) is not int for n in tile[:2])) or (type(tile[2]) is not str) or (not re.fullmatch('-?\\d+_-?\\d+-[a-f0-9]{12}' + re.escape(suffix), tile[2])) or (type(record) is not dict) or (set(record) != {'filename', 'sha256'}) or (record['filename'] != tile[2]) or (type(record['sha256']) is not str):
                     raise ValueError('invalid native tile identity')
                 content = (staged / 'catalogue-tiles' / tile[2]).read_bytes()
                 digest = hashlib.sha256(content).hexdigest()
-                if digest != record['sha256'] or tile[2] != f'{tile[0]}_{tile[1]}-{digest[:12]}.geojson':
+                if digest != record['sha256'] or tile[2] != f'{tile[0]}_{tile[1]}-{digest[:12]}{suffix}':
                     raise ValueError('invalid native tile content hash')
+                if compressed:
+                    with gzip.GzipFile(fileobj=io.BytesIO(content), mode='rb') as stream:
+                        content = stream.read(INPUT_LIMIT + 1)
+                    if len(content) > INPUT_LIMIT:
+                        raise ValueError('decoded tile exceeds input limit')
                 data = json.loads(content)
                 if type(data) is not dict or set(data) != {'type', 'features'} or data['type'] != 'FeatureCollection' or (not isinstance(data['features'], list)) or (not data['features']) or any((f.get('id') not in valid_ids for f in data['features'])):
                     raise ValueError('invalid native tile features')
@@ -115,7 +124,8 @@ def write(catalogue, manifest, output_dir, *, backend='rust', rust_command, refe
             if not target.is_file():
                 os.replace(staged / 'catalogue-tiles' / name, target)
         os.replace(staged / 'web-index.json', index_path)
-        for path in tile_dir.glob('*.geojson'):
-            if path.name not in set(names) | previous:
+        retained = set(names) | previous
+        for path in tile_dir.iterdir():
+            if path.name.endswith(('.geojson', '.geojson.gz')) and path.name not in retained:
                 path.unlink()
         return (index_path, len(names))

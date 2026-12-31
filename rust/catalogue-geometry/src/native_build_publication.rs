@@ -229,19 +229,23 @@ pub(super) fn bundle(model: &Path, geometry: &Path, limit: u64) -> Result<(), St
         .ok_or("invalid detail model")?
         .len();
     let mut source = fs::File::open(geometry).map_err(|e| e.to_string())?;
-    let mut out = BufWriter::new(fs::File::create(model).map_err(|e| e.to_string())?);
+    let output = model.with_extension("json.gz");
+    let file = BufWriter::new(fs::File::create(output).map_err(|e| e.to_string())?);
+    let mut out = flate2::write::GzEncoder::new(file, flate2::Compression::default());
     out.write_all(&content.as_bytes()[..end])
         .and_then(|_| out.write_all(b",\"geojson\":"))
         .map_err(|e| e.to_string())?;
     drop(content);
-    std::io::copy(&mut (&mut source).take(limit), &mut out).map_err(|e| e.to_string())?;
-    out.write_all(b"}\n")
-        .and_then(|_| out.flush())
-        .map_err(|e| e.to_string())?;
-    if out.get_ref().metadata().map_err(|e| e.to_string())?.len() > limit {
+    let copied =
+        std::io::copy(&mut (&mut source).take(limit), &mut out).map_err(|e| e.to_string())?;
+    if copied.saturating_add(end as u64 + b",\"geojson\":}\n".len() as u64) > limit {
         return Err("combined detail exceeds file limit".into());
     }
-    Ok(())
+    out.write_all(b"}\n").map_err(|e| e.to_string())?;
+    out.finish()
+        .and_then(|mut file| file.flush())
+        .map_err(|e| e.to_string())?;
+    fs::remove_file(model).map_err(|e| e.to_string())
 }
 
 fn link(source: &Path, target: &Path, limit: u64) -> Result<(), String> {
@@ -593,11 +597,16 @@ pub(super) fn build(
         if r.browser() {
             let from = r.output_path.join("rivers").join(id);
             link(
-                &from.join("river.json"),
-                &directory.join("river.json"),
+                &from.join("river.json.gz"),
+                &directory.join("river.json.gz"),
                 r.file_limit_bytes,
             )?;
-            manifest.push(&crate::manifest::browser_entry(id, &directory, &target)?)?;
+            manifest.push(&crate::manifest::browser_entry(
+                id,
+                &directory,
+                &target,
+                r.file_limit_bytes,
+            )?)?;
             continue;
         }
         for (source, name) in [
@@ -805,6 +814,7 @@ fn finish_pending(
     let mut catalogue_count = 0;
     let tile_count = crate::catalogue_tiles::publish(
         tile_request,
+        r.browser(),
         |emit| {
             catalogue_count = visit_index_array(&mut file, publication_limit, "features", emit)?;
             Ok(())

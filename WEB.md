@@ -28,11 +28,18 @@ the river checkpoints. A website-only refresh retains the installed renderer
 and cannot convert older data. The default value `0` keeps static SVGs.
 
 In browser mode each published river or standing water has one detail file,
-`rivers/<id>/river.json` or `waterbodies/<id>/waterbody.json`. The top-level
+`rivers/<id>/river.json.gz` or `waterbodies/<id>/waterbody.json.gz`. The top-level
 model includes a `geojson` FeatureCollection. The manifest identifies this
 layout with `artifacts.browser_diagram: true` and `artifacts.river_json`.
 The regular build links its working copy into the site when possible. Map
 tiles, catchment downloads, overview indices and HTML pages remain separate.
+
+Browser builds also store map tiles as `.geojson.gz`. Serve these files directly
+at their published URLs. No server-side decompression or second copy is needed.
+The viewer uses `DecompressionStream("gzip")` when the response still has a gzip
+header. It also accepts responses already decoded by HTTP and older sites
+with uncompressed detail files. Deploy the updated viewer and indexes together
+with the data. The classic SVG build keeps its original filenames.
 
 The first diagram loads a same-origin Web Worker and a shared, content-versioned
 WASM module. The worker runs the Rust layout and SVG code on the selected model

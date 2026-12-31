@@ -186,6 +186,12 @@ fn read(root: &Path, relative: &str, limit: u64) -> Result<ReadArtifact, String>
         Ok(f) => f,
         Err(_) => return Ok(ReadArtifact::Missing),
     };
+    if relative.ends_with(".gz") {
+        let bytes = crate::compressed::decode(file, limit)?;
+        return Ok(decode_content(
+            std::str::from_utf8(&bytes).map_err(|e| e.to_string())?,
+        ));
+    }
     let mut content = String::new();
     match file.take(limit + 1).read_to_string(&mut content) {
         Ok(_) => {}
@@ -249,9 +255,17 @@ impl Outputs<'_> {
             .create_new(true)
             .open(target)
             .map_err(|e| e.to_string())?;
-        file.write_all(content.as_bytes())
-            .map_err(|e| e.to_string())?;
-        self.files.push(json!({"path":path,"bytes":content.len(),"sha256":format!("{:x}",Sha256::digest(content.as_bytes()))}));
+        let compressed;
+        let bytes = if path.ends_with(".gz") {
+            compressed = crate::compressed::encode(content.as_bytes())?;
+            compressed.as_slice()
+        } else {
+            content.as_bytes()
+        };
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+        self.files.push(
+            json!({"path":path,"bytes":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes))}),
+        );
         Ok(())
     }
     fn json(&mut self, path: &str, node: &Node) -> Result<(), String> {
@@ -416,7 +430,11 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
                     .map(text)
                     .unwrap_or(Ok(default))
             };
-            let river_path = path("river_json", format!("rivers/{river_id}/river.json"))?;
+            let river_path = if native.as_ref().is_some_and(|p| p.browser) {
+                format!("rivers/{river_id}/river.json.gz")
+            } else {
+                path("river_json", format!("rivers/{river_id}/river.json"))?
+            };
             let river = read(&source, &river_path, r.input_limit_bytes)?;
             let pair = match river {
                 ReadArtifact::Missing => None,
@@ -520,7 +538,7 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
         } else {
             remove.push(standalone.clone());
         }
-        let model_path = format!("{base}/waterbody.json");
+        let model_path = format!("{base}/waterbody.json{}", if browser { ".gz" } else { "" });
         let geo_path = format!("{base}/{id}.geojson");
         if browser {
             model.set("geojson".into(), geojson.clone())?;

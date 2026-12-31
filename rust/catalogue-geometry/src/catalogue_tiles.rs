@@ -243,7 +243,17 @@ fn build(mut r: Request) -> Result<Value, String> {
         .and_then(Value::as_array_mut)
         .ok_or("invalid catalogue features")?;
     let features = std::mem::take(features);
-    let (tiles, files) = generate_tiles(&r, |emit| features.into_iter().try_for_each(emit))?;
+    let (tiles, files) = generate_tiles(
+        &r,
+        r.manifest["rivers"].as_array().is_some_and(|entries| {
+            entries.iter().any(|e| {
+                e["artifacts"]["river_json"]
+                    .as_str()
+                    .is_some_and(|s| s.ends_with(".gz"))
+            })
+        }),
+        |emit| features.into_iter().try_for_each(emit),
+    )?;
     let rivers = required(&r.manifest, "rivers")?
         .as_array()
         .ok_or("invalid manifest rivers")?
@@ -261,6 +271,7 @@ fn build(mut r: Request) -> Result<Value, String> {
 
 fn generate_tiles(
     r: &Request,
+    compressed: bool,
     visit: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
     if r.schema_version != 53 {
@@ -344,12 +355,20 @@ fn generate_tiles(
                 format!("[{}]", fragments.trim_end_matches('\n').replace('\n', ",")),
             ),
         ]);
-        let hash = format!("{:x}", Sha256::digest(content.as_bytes()));
-        let filename = format!("{x}_{y}-{}.geojson", &hash[..12]);
-        crate::artifact_json::write(
-            &r.output_dir.join("catalogue-tiles").join(&filename),
-            &content,
-        )?;
+        let bytes = if compressed {
+            crate::compressed::encode(content.as_bytes())?
+        } else {
+            content.into_bytes()
+        };
+        let hash = format!("{:x}", Sha256::digest(&bytes));
+        let filename = format!(
+            "{x}_{y}-{}.geojson{}",
+            &hash[..12],
+            if compressed { ".gz" } else { "" }
+        );
+        let dir = r.output_dir.join("catalogue-tiles");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join(&filename), bytes).map_err(|e| e.to_string())?;
         entries.push(json!([x, y, filename]));
         files.push(json!({"filename":filename,"sha256":hash}));
     }
@@ -411,11 +430,12 @@ pub fn run() -> Result<Value, String> {
 
 pub(crate) fn publish(
     request: Value,
+    compressed: bool,
     features: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
     rivers: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
 ) -> Result<usize, String> {
     let r: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
-    let (tiles, files) = generate_tiles(&r, features)?;
+    let (tiles, files) = generate_tiles(&r, compressed, features)?;
     let count = files.len();
     drop(files);
     write_index(&r.output_dir, &index_header(&r, tiles), |emit| {

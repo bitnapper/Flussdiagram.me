@@ -1,4 +1,5 @@
 """Publish connected standing waters with detail data and radial diagrams."""
+from .detail_io import read_json, write_gzip_json
 from .backend_selection import validate_backend
 import json
 from pathlib import Path
@@ -15,6 +16,8 @@ def _kind(tags):
 
 def _write(path, value, *, backend='rust', rust_command=None):
     validate_backend(backend, rust_command)
+    if path.suffix == '.gz':
+        return write_gzip_json(path, value)
     from .json_writer_rust import write_json
     write_json(value, path, backend=backend, rust_command=rust_command, newline=True)
 
@@ -35,7 +38,7 @@ def write_waterbody_diagram(model, geometry, output_dir, entries, *, fallback_ge
         identity = connection['river_id']
         artifacts = entries.get(identity, {}).get('artifacts', {})
         try:
-            river = json.loads(_artifact(output_dir, artifacts.get('river_json', f'rivers/{identity}/river.json')).read_text(encoding='utf-8'))
+            river = read_json(_artifact(output_dir, artifacts.get('river_json', f'rivers/{identity}/river.json')))
             geojson = river.pop('geojson', None)
             if geojson is None:
                 geojson = json.loads(_artifact(output_dir, artifacts.get('geojson', f'rivers/{identity}/{identity}.geojson')).read_text(encoding='utf-8'))
@@ -92,7 +95,7 @@ def refresh_waterbody_diagrams(output_dir, *, backend='rust', rust_command=None)
         model_path = _artifact(output_dir, entry['artifacts']['river_json'])
         bundled = entry['artifacts'].get('browser_diagram')
         geometry_path = None if bundled else _artifact(output_dir, entry['artifacts']['geojson'])
-        model = json.loads(model_path.read_text(encoding='utf-8'))
+        model = read_json(model_path)
         geojson = model.pop('geojson') if bundled else json.loads(geometry_path.read_text(encoding='utf-8'))
         geometries = [f['geometry'] for f in geojson['features'] if f.get('geometry')]
         from .connected_waterbodies_rust import measure

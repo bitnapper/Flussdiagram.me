@@ -178,3 +178,25 @@ def test_deprecated_or_unknown_relation_requires_review(tmp_path):
         lines, rows = build_export(model, entities)
         assert not any(line.startswith('Q100|P402') for line in lines)
         assert any(row['qid']=='Q100' and row.get('property')=='P402' and row['status']=='review' for row in rows)
+
+
+def test_compressed_models_preserve_waterbody_connections(tmp_path):
+    from flussdiagramme.detail_io import write_gzip_json
+    path, expected, _ = fixture(tmp_path)
+    entries = []
+    for river in (tmp_path / 'rivers').glob('*/river.json'):
+        identity = river.parent.name
+        geometry = river.with_name(identity + '.geojson')
+        compressed = river.with_suffix('.json.gz')
+        write_gzip_json(compressed, dict(json.loads(river.read_text()), geojson=json.loads(geometry.read_text())))
+        entries.append(dict(river_id=identity, artifacts=dict(browser_diagram=True,
+                            river_json=compressed.relative_to(tmp_path).as_posix())))
+        river.unlink()
+        geometry.unlink()
+    (tmp_path / 'manifest.json').write_text(json.dumps(dict(rivers=entries)))
+    lake = path.with_suffix('.json.gz')
+    write_gzip_json(lake, json.loads(path.read_text()))
+    path.unlink()
+    actual = load_import_model(lake)
+    assert actual.branches == expected.branches
+    assert actual.outflows == expected.outflows

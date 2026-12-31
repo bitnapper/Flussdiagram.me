@@ -1,7 +1,6 @@
 """Generate review evidence for unnamed Catchment-DE watercourses."""
 
 from collections import Counter, defaultdict
-import json
 
 from pyproj import Transformer
 from shapely import transform
@@ -9,6 +8,7 @@ from shapely.errors import GEOSException
 from shapely.geometry import Point, shape
 from shapely.ops import substring, unary_union
 
+from .detail_io import detail_path, read_json
 from . import catchment_de
 from .catchments import _polygon
 
@@ -32,10 +32,10 @@ def _evidence(output, row, polygons):
     folder = output / 'rivers' / river_id
 
     def load(filename):
-        path = (folder / filename).resolve()
+        path = detail_path(folder / filename).resolve()
         if not path.is_relative_to(root):
             raise ValueError('Datei liegt außerhalb der Website')
-        return json.loads(path.read_text(encoding='utf-8'))
+        return read_json(path)
 
     model = load('river.json')
     if (model.get('river_id') or model.get('wikidata_id')) != river_id:

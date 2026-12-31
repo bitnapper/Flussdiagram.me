@@ -14,6 +14,7 @@ import signal
 import subprocess
 import tempfile
 
+from .detail_io import write_gzip_json
 from .build_locks import build_lock_paths
 from .admin_reports import entry_key, identity, read_json, safe_file
 
@@ -247,7 +248,7 @@ def check_river_identity(ident, fresh, manifest, fresh_catalogue):
                         'Bitte make incremental für die gesamte Region ausführen.')
 
 
-def bundle_preview(site, entry):
+def bundle_preview(site, entry, compressed=False):
     """Convert only newly created, private preview files before installing the snapshot."""
     artifacts = entry['artifacts']
     path = safe_file(site, artifacts['river_json'])
@@ -260,7 +261,12 @@ def bundle_preview(site, entry):
                     if (f.get('geometry') or {}).get('type') in ('Polygon', 'MultiPolygon')]
         center = shape(polygon).centroid
         model['diagram']['center'] = [center.x, center.y]
-    write_json(path, model)
+    if compressed:
+        write_gzip_json(path.with_name(path.name + '.gz'), model)
+        path.unlink()
+        artifacts['river_json'] += '.gz'
+    else:
+        write_json(path, model)
     geometry.unlink()
     for key in ('svg', 'standalone_svg'):
         if artifacts.get(key):
@@ -278,6 +284,7 @@ def prepare_snapshot(root, preview, stage, ident, command):
     if old_site.is_symlink():
         raise ValueError('Website-Ausgabe darf kein Symlink sein')
     manifest = read_json(old_site / 'manifest.json')
+    compressed = any(e.get('artifacts', {}).get('river_json', '').endswith('.gz') for e in manifest['rivers'])
     bundled = any(e.get('artifacts', {}).get('browser_diagram') for e in manifest['rivers'])
     fresh_catalogue = read_json(fresh_site / 'catalogue.geojson')
     if entity_kind == 'river':
@@ -303,7 +310,7 @@ def prepare_snapshot(root, preview, stage, ident, command):
         changed = {ident, *affected}
         for entry in manifest['rivers']:
             if entry_key(entry) in changed:
-                bundle_preview(site, entry)
+                bundle_preview(site, entry, compressed)
     boxes = [f['bbox'] for f in catalogue['features'] if f.get('bbox')]
     if boxes:
         catalogue['bbox'] = [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
@@ -352,9 +359,9 @@ def prepare_snapshot(root, preview, stage, ident, command):
         if bundled:
             working = stage / 'new/rivers' / ident
             working.mkdir(parents=True)
-            detail = working / 'river.json'
-            os.link(target / 'river.json', detail)
-            row['files'] = [dict(path=f'rivers/{ident}/river.json', bytes=detail.stat().st_size, sha256=digest(detail))]
+            detail = working / ('river.json.gz' if compressed else 'river.json')
+            os.link(target / detail.name, detail)
+            row['files'] = [dict(path=f'rivers/{ident}/{detail.name}', bytes=detail.stat().st_size, sha256=digest(detail))]
         else:
             shutil.copytree(output / 'rivers' / ident, stage / 'new/rivers' / ident)
         # A one-target cache signature has different link scope. Force the normal build to recheck it.

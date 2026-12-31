@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from .detail_io import read_json
 
 
 def _diagram_matches(manifest, output_dir, key, value):
@@ -19,7 +20,7 @@ def _diagram_matches(manifest, output_dir, key, value):
         path = (root / relative).resolve()
         if not path.is_relative_to(root):
             raise ValueError(f"GeoJSON-Pfad außerhalb des Builds: {relative}")
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = read_json(path)
         for feature in document.get("geojson", document).get("features", []):
             properties = feature.get("properties", {})
             if properties.get("feature_type") == "diagram_object" and value in properties.get(key, []):

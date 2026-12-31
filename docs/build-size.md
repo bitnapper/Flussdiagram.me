@@ -37,14 +37,17 @@ und die Schreibweise von Zahlen können von der Originaldatei abweichen.
 Jedes Byte zählt nur in einer Zeile. Beispielsweise sind Tags aus den
 OSM-Objekten und Koordinaten aus dem übrigen GeoJSON herausgerechnet.
 
-Unter `details` enthält die JSON-Ausgabe die Originalgröße (`raw_bytes`), die
+Unter `details` enthält die JSON-Ausgabe die entpackte Größe (`raw_bytes`), die
 kompakte Vergleichsgröße (`compact_bytes`) und die Aufteilung (`parts_bytes`).
 `repeated_value_bytes` zählt ab dem zweiten Vorkommen pro Datei die Werte
 identischer nicht leerer Tag-Objekte und kompletter Koordinatenlisten in
 gleicher Reihenfolge. Das ist eine Obergrenze für die Einsparung durch
 Wiederverwendung dieser Werte, da Verweise ebenfalls Platz benötigen.
-`gzip_bytes` summiert die tatsächlich mit gzip auf Stufe 6 komprimierten
-Originaldateien. Dieser Transfervergleich ist unabhängig von der
+`stored_bytes` summiert die gespeicherten Dateigrößen der Gewässerdetails.
+`compressed_files` zählt die bereits als gzip vorliegenden Dateien. Für
+`gzip_bytes` zählen diese mit ihrer tatsächlichen Größe. Nur unkomprimierte
+Dateien werden probeweise mit gzip auf Stufe 6 komprimiert.
+Dieser Vergleich ist unabhängig von der
 Wiederholungsanalyse. Die Einsparungen lassen sich nicht addieren.
 
 ## JSON ohne Neuberechnung verkleinern

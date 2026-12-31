@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import threading
 
+from .detail_io import read_json as read_json
 from .admin_qa import QaIndex, report_items
 
 IDENTITY = re.compile(r'[QRW][1-9][0-9]*\Z')
@@ -256,11 +257,6 @@ def catalogue_records(path, wanted):
 def catalogue_boxes(path, wanted):
     return {key: record['bbox'] for key, record in catalogue_records(path, wanted).items()
             if record['bbox']}
-
-
-def read_json(path):
-    with path.open(encoding='utf-8') as stream:
-        return json.load(stream)
 
 
 class AdminProject:

@@ -136,7 +136,7 @@ pub(super) fn prepare(r: &Request, limit: u64, svg: &Value) -> Result<Prepared, 
         let worker = files
             .get("diagram-worker.js")
             .ok_or("missing diagram-worker.js")?;
-        let config = json!({"module":name,"request":svg,"worker":format!("diagram-worker.js?v={}",version(worker))});
+        let config = json!({"compressed":true,"module":name,"request":svg,"worker":format!("diagram-worker.js?v={}",version(worker))});
         let app = files.get_mut("app.js").unwrap();
         let mut code = format!("window.FLUSSDIAGRAMME_RENDERER = {config};\n").into_bytes();
         code.append(app);
@@ -535,11 +535,20 @@ pub(super) fn publish(
             };
             let waterbody = entry.waterbody;
             let area = if waterbody {
-                let model = root.join(format!("waterbodies/{id}/waterbody.json"));
+                let model = root.join(format!(
+                    "waterbodies/{id}/waterbody.json{}",
+                    if request.browser() { ".gz" } else { "" }
+                ));
                 fs::metadata(&model)
                     .ok()
                     .filter(|metadata| metadata.len() <= limit.min(16 * 1024 * 1024))
-                    .and_then(|_| fs::read(model).ok())
+                    .and_then(|_| {
+                        if request.browser() {
+                            crate::compressed::read(&model, limit.min(16 * 1024 * 1024)).ok()
+                        } else {
+                            fs::read(model).ok()
+                        }
+                    })
                     .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
                     .and_then(|model| model["area_m2"].as_f64())
             } else {

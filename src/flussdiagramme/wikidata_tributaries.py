@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .detail_io import read_json
 from .model import RiverBranch
 from .model_io import load_river_model_file
 from .wikidata_export_paths import _site_from_model_path, export_model_path, export_site
@@ -76,15 +77,15 @@ def _source_coordinates(model, model_path, *, dist=None, protected_paths=(), req
     """Read a locally published source point, tied to this model by both ends."""
     if require_source_branches and not getattr(model, 'source_branches', ()):
         return None
-    for name in (f'{model.wikidata_id}.geojson', 'river.geojson'):
+    for name in (f'{model.wikidata_id}.geojson', 'river.geojson', Path(model_path).name):
         path = Path(model_path).with_name(name).resolve()
         if path in protected_paths:
             raise ValueError('Ausgabe kollidiert mit dem GeoJSON des Quellgewässers')
         if dist is not None and not path.is_relative_to(dist):
             continue
         try:
-            data = json.loads(path.read_text(encoding='utf-8'))
-            stem = data['features'][0]
+            data = read_json(path)
+            stem = data.get('geojson', data)['features'][0]
             props = stem['properties']
             geometry = stem['geometry']
             if (props['feature_type'] == 'main_stem'

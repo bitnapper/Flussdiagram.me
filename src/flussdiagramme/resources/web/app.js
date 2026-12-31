@@ -260,6 +260,14 @@
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}: ${url}`);
     }
+    if (String(url).split(/[?#]/, 1)[0].endsWith(".gz")) {
+      // HTTP Content-Encoding may already have been decoded by fetch.
+      const blob = await response.blob();
+      const header = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+      if (header[0] !== 0x1f || header[1] !== 0x8b) return blob.text();
+      if (!globalThis.DecompressionStream) throw new Error("Dieser Browser unterstützt keine gzip-Dekompression.");
+      return new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    }
     return response.text();
   }
 
@@ -3433,7 +3441,7 @@
           !Array.isArray(index.tiles) || !(index.tile_size > 0)) {
         throw new Error("Unbekanntes Web-Index-Format");
       }
-      const rivers = riverIds.entriesFromWebIndex(index, Boolean(globalThis.FLUSSDIAGRAMME_RENDERER));
+      const rivers = riverIds.entriesFromWebIndex(index, Boolean(globalThis.FLUSSDIAGRAMME_RENDERER), globalThis.FLUSSDIAGRAMME_RENDERER?.compressed);
       state.manifest = { rivers };
       state.searchIndex = riverIds.buildSearchIndex(rivers);
       elements.riverSearch.disabled = false;

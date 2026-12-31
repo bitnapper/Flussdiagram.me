@@ -16,6 +16,7 @@ from urllib.parse import urlencode, urlsplit
 
 import requests
 
+from .detail_io import detail_path, read_json
 from .wikidata_export_paths import export_site
 from .wikidata_redirects import canonical, osm_replacements
 
@@ -232,10 +233,10 @@ def enrich_osm_tags(candidates, output):
     for candidate in candidates:
         grouped.setdefault(candidate['river_id'], []).append(candidate)
     for river_id, rows in grouped.items():
-        path = (output / 'rivers' / river_id / 'river.json').resolve()
+        path = detail_path(output / 'rivers' / river_id / 'river.json').resolve()
         if not path.is_relative_to(output) or not path.is_file():
             continue
-        model = json.loads(path.read_text(encoding='utf-8'))
+        model = read_json(path)
         objects = model.get('metadata', {}).get('osm_objects', [])
         for row in rows:
             selected = set(row.get('osm_objects', []))

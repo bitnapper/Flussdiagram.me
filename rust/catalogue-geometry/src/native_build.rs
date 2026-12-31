@@ -90,7 +90,7 @@ impl Request {
     }
     fn river_files(&self) -> &'static [&'static str] {
         if self.browser() {
-            &["river.json"]
+            &["river.json.gz"]
         } else {
             &["river.json", "river.geojson", "river.svg"]
         }
@@ -351,17 +351,22 @@ fn refresh_cached_areas(
     let (river_signature, area_signature) = signatures;
     let original = r.output_path.join("rivers").join(id);
     fs::create_dir(directory).map_err(|e| e.to_string())?;
-    let refreshed = directory.join("river.json");
+    let name = r.river_files()[0];
+    let refreshed = directory.join(name);
     crate::area_json::enrich_dataset(
         json!({"schema_version":106,"river_id":id,
-            "input_path":original.join("river.json"),"output_path":refreshed,
+            "input_path":original.join(name),"output_path":refreshed,
             "input_limit_bytes":r.file_limit_bytes}),
         &store.area_indices["areas"],
         &store.datasets["region"].0,
     )?;
+    if r.browser() {
+        let bytes = fs::read(&refreshed).map_err(|e| e.to_string())?;
+        fs::write(&refreshed, crate::compressed::encode(&bytes)?).map_err(|e| e.to_string())?;
+    }
     let ack = file(
         &refreshed,
-        &format!("rivers/{id}/river.json"),
+        &format!("rivers/{id}/{name}"),
         r.file_limit_bytes,
     )?;
     let changed = row["files"][0] != ack;

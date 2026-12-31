@@ -3,6 +3,7 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from .detail_io import detail_path, read_json
 from .wikidata_redirects import canonical, osm_replacements
 
 
@@ -27,11 +28,11 @@ def targets(candidates, output):
             t['relation_reason'] = 'no_osm_relation'
         else:
             if rid not in models:
-                path = root / 'rivers' / rid / 'river.json'
+                path = detail_path(root / 'rivers' / rid / 'river.json')
                 if not path.resolve().is_relative_to(root):
                     raise ValueError('River path escapes build directory')
                 try:
-                    models[rid] = json.loads(path.read_text(encoding='utf-8'))
+                    models[rid] = read_json(path)
                 except (OSError, ValueError):
                     models[rid] = None
             model = models[rid]

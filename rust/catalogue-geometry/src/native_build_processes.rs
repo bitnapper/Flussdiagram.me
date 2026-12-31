@@ -413,10 +413,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
             }
             let root = r.output_path.join("rivers").join(&river.river_id);
             cache::directory(&root)?;
-            for (name, ack) in ["river.json", "river.geojson", "river.svg"]
-                .into_iter()
-                .zip(&files)
-            {
+            for (&name, ack) in r.river_files().iter().zip(&files) {
                 let path = root.join(name);
                 ordinary(&path)?;
                 if file(

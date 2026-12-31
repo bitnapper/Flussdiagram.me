@@ -352,10 +352,12 @@ fn artifacts(
     if !matches!(expected.len(), 1 | 3) {
         return None;
     }
-    for (name, ack) in ["river.json", "river.geojson", "river.svg"]
-        .into_iter()
-        .zip(expected)
-    {
+    let names: &[&str] = if expected.len() == 1 {
+        &["river.json.gz"]
+    } else {
+        &["river.json", "river.geojson", "river.svg"]
+    };
+    for (&name, ack) in names.iter().zip(expected) {
         let path = directory.join(name);
         if !fs::symlink_metadata(&path).ok()?.file_type().is_file() {
             return None;

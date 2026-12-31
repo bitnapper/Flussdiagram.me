@@ -127,10 +127,7 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
             cache::directory(&input)?;
             let target = output_path.join("rivers").join(&river.river_id);
             fs::create_dir(&target).map_err(|e| e.to_string())?;
-            for (name, ack) in ["river.json", "river.geojson", "river.svg"]
-                .into_iter()
-                .zip(&river.files)
-            {
+            for (&name, ack) in r.river_files().iter().zip(&river.files) {
                 let input = input.join(name);
                 ordinary_file(&input)?;
                 if fs::metadata(&input).map_err(|e| e.to_string())?.len() > r.file_limit_bytes {

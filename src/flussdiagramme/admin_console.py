@@ -17,6 +17,7 @@ import re
 from urllib.parse import parse_qs, unquote, urlsplit
 import webbrowser
 
+from .detail_io import read_json
 from .admin_jobs import JobManager
 from .admin_reports import AdminProject, bounds, report_source, safe_file
 from .admin_config import ConfigEditor, ConfigConflict, editor_state, effective, pbf_inventory
@@ -225,7 +226,9 @@ class Handler(BaseHTTPRequestHandler):
                 _, _, ident, kind = path.split('/')
                 artifact = project.artifact(ident, kind)
                 if kind == 'geojson' and project.entries[ident]['artifacts'].get('browser_diagram'):
-                    self.send(200, json.loads(artifact.read_bytes())['geojson'])
+                    self.send(200, read_json(artifact)['geojson'])
+                elif kind == 'river_json' and artifact.suffix == '.gz':
+                    self.send(200, read_json(artifact))
                 elif kind == 'svg':
                     self.send(200, standalone_svg(project.site, artifact), 'image/svg+xml', svg=True)
                 else:

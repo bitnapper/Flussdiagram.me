@@ -1,4 +1,5 @@
 """Compare the actual WebAssembly worker with native SVGs for both diagram types."""
+import gzip
 import json
 import os
 from pathlib import Path
@@ -49,6 +50,13 @@ def test_browser_publication(worker, osmium, tmp_path):
     site = build(tmp_path / 'browser')
     manifest = json.loads((site / 'manifest.json').read_bytes())
     assert len(manifest['rivers']) == 2
+    tiles = json.loads((site / 'web-index.json').read_bytes())['tiles']
+    assert tiles
+    for x, y, filename in tiles:
+        assert filename.endswith('.geojson.gz')
+        original_tile, = (reference / 'catalogue-tiles').glob(f'{x}_{y}-*.geojson')
+        assert gzip.decompress((site / 'catalogue-tiles' / filename).read_bytes()) == original_tile.read_bytes()
+    assert not list((site / 'catalogue-tiles').glob('*.geojson'))
     for entry in manifest['rivers']:
         artifacts = entry['artifacts']
         assert set(artifacts) == {'river_json', 'browser_diagram'}
@@ -56,8 +64,9 @@ def test_browser_publication(worker, osmium, tmp_path):
         assert list(detail.parent.iterdir()) == [detail]
         assert detail.samefile(site.parent / artifacts['river_json'])
         ident = entry.get('river_id') or entry['wikidata_id']
-        original = reference / artifacts['river_json']
-        model = json.loads(detail.read_bytes())
+        assert detail.suffix == '.gz'
+        original = reference / artifacts['river_json'].removesuffix('.gz')
+        model = json.loads(gzip.decompress(detail.read_bytes()))
         assert model.pop('geojson') == json.loads(original.with_name(ident + '.geojson').read_bytes())
         if entry.get('entity_kind') == 'waterbody':
             assert len(model['diagram'].pop('center')) == 2
@@ -80,7 +89,7 @@ global.self = global.window = global;
 const app = fs.readFileSync(site + '/app.js', 'utf8');
 vm.runInThisContext(app.split('\\n')[0]);
 const config = window.FLUSSDIAGRAMME_RENDERER;
-const {geojson, ...model} = JSON.parse(fs.readFileSync(path));
+const {geojson, ...model} = JSON.parse(require("node:zlib").gunzipSync(fs.readFileSync(path)));
 global.fetch = async name => ({ok:true, arrayBuffer: () => fs.readFileSync(site + '/' + name)});
 vm.runInThisContext(fs.readFileSync(site + '/' + config.worker.split('?')[0], 'utf8'));
 global.postMessage = ({svg,error}) => {
@@ -158,3 +167,25 @@ def test_refresh_preserves_browser_renderer(tmp_path):
     assert restored.pop('worker').startswith('diagram-worker.js?v=')
     assert restored == config
     assert versions['app.js'] in (target / 'index.html').read_text()
+
+
+@pytest.mark.skipif(not NODE, reason='requires Node.js')
+def test_browser_fetch_gzip_and_decoded_responses():
+    script = """
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const source = fs.readFileSync(process.argv[1] + '/app.js', 'utf8');
+const ids = require(process.argv[1] + '/river-ids.js');
+const [entry] = ids.entriesFromWebIndex({rivers: [['Q1','River',[],[],[]]]}, true, true);
+assert.equal(entry.artifacts.river_json, 'rivers/Q1/river.json.gz');
+vm.runInThisContext(source.slice(source.indexOf('  async function fetchText('),
+                                source.indexOf('  // The XML stylesheet')));
+(async () => {
+  const raw = '{"name":"Mühle"}';
+  for (const body of [require('node:zlib').gzipSync(raw), raw]) {
+    global.fetch = async () => new Response(body);
+    assert.equal(await fetchText(entry.artifacts.river_json + '?v=1'), raw);
+  }
+  assert.equal(await fetchText('river.json'), raw);
+})().catch(err => {console.error(err); process.exitCode = 1;});
+"""
+    subprocess.run([NODE, '-e', script, default_web_dir()], check=True)

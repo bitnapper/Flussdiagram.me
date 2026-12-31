@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 
+from .detail_io import read_json
 from .build_locks import build_lock_paths
 from .admin_reports import identity, report_source, safe_file
 
@@ -121,7 +122,6 @@ class JobManager:
                     if job['status'] == 'completed' and job['action'] not in EXPORT_REVIEWS:
                         self._reports(job)
                 self._refresh_export_reports()
-                from .admin_reports import read_json
                 updates = {u.get('preview_job'): u for u in read_json(project.root / 'build-report.json').get('admin_updates', [])
                            if isinstance(u, dict)} if (project.root / 'build-report.json').is_file() else {}
                 for job in self.jobs.values():
@@ -479,7 +479,7 @@ class JobManager:
             source = self.project.artifact(ident, 'river_json')
             bundled = self.project.entries[ident].get('artifacts', {}).get('browser_diagram')
             if bundled:
-                model = json.loads(source.read_bytes())
+                model = read_json(source)
                 geometry = model.pop('geojson')
                 (directory / 'model.json').write_text(json.dumps(model), encoding='utf-8')
             else:
@@ -610,7 +610,6 @@ class JobManager:
                             job['error'] = f'Programm beendet mit Status {code}; siehe Protokoll.'
                     if job['action'] == 'publish':
                         from .admin_rebuild import build_lock, recover
-                        from .admin_reports import read_json
                         with build_lock(self.project.root, exclusive=True):
                             recover(self.project.root)
                             updates = read_json(self.project.root / 'build-report.json').get('admin_updates', [])
