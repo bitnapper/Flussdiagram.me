@@ -137,7 +137,14 @@ fn water_entry(v: &Value) -> String {
         ("connected_river_ids", encode(&v["connected_river_ids"])),
         (
             "artifacts",
-            object(&v["artifacts"], &["river_json", "geojson", "svg"]),
+            object(
+                &v["artifacts"],
+                if v["artifacts"]["browser_diagram"] == true {
+                    &["river_json", "browser_diagram"]
+                } else {
+                    &["river_json", "geojson", "svg"]
+                },
+            ),
         ),
     ]);
     for key in ["mouth_receiver_name", "search_names"] {
@@ -163,7 +170,7 @@ fn read(path: &Path, limit: u64) -> Result<String, String> {
 // their own directory. Keep a single stylesheet inode at the two roots.
 pub(super) fn styles(r: &Request) -> Vec<(String, &str)> {
     let mut files = Vec::new();
-    if r.website.is_some() {
+    if r.website.is_some() && !r.browser() {
         if let Some(css) = r.svg_request["stylesheet"].as_str() {
             files.push((crate::svg_reuse::stylesheet_name(css), css));
         }
@@ -207,6 +214,32 @@ pub(super) fn install_styles(r: &Request) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         tmp.write_all(css.as_bytes()).map_err(|e| e.to_string())?;
         tmp.persist(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+// Preserve the ordered model and coordinate precision without decoding two trees.
+pub(super) fn bundle(model: &Path, geometry: &Path, limit: u64) -> Result<(), String> {
+    // Only called on private, freshly written staging files, before checksumming.
+    processes::ordinary(geometry)?;
+    let content = read(model, limit)?;
+    let end = content
+        .trim_end()
+        .strip_suffix('}')
+        .ok_or("invalid detail model")?
+        .len();
+    let mut source = fs::File::open(geometry).map_err(|e| e.to_string())?;
+    let mut out = BufWriter::new(fs::File::create(model).map_err(|e| e.to_string())?);
+    out.write_all(&content.as_bytes()[..end])
+        .and_then(|_| out.write_all(b",\"geojson\":"))
+        .map_err(|e| e.to_string())?;
+    drop(content);
+    std::io::copy(&mut (&mut source).take(limit), &mut out).map_err(|e| e.to_string())?;
+    out.write_all(b"}\n")
+        .and_then(|_| out.flush())
+        .map_err(|e| e.to_string())?;
+    if out.get_ref().metadata().map_err(|e| e.to_string())?.len() > limit {
+        return Err("combined detail exceeds file limit".into());
     }
     Ok(())
 }
@@ -407,7 +440,7 @@ fn prepare(
     let web = r
         .website
         .as_ref()
-        .map(|w| website::prepare(w, r.file_limit_bytes))
+        .map(|w| website::prepare(w, r.file_limit_bytes, &r.svg_request))
         .transpose()?;
     // Preserve the sorted JSON field order used by existing snapshots.
     #[derive(serde::Serialize)]
@@ -557,6 +590,16 @@ pub(super) fn build(
     )?;
     for id in &selected {
         let directory = target.join("rivers").join(id);
+        if r.browser() {
+            let from = r.output_path.join("rivers").join(id);
+            link(
+                &from.join("river.json"),
+                &directory.join("river.json"),
+                r.file_limit_bytes,
+            )?;
+            manifest.push(&crate::manifest::browser_entry(id, &directory, &target)?)?;
+            continue;
+        }
         for (source, name) in [
             ("river.json", "river.json".to_owned()),
             ("river.svg", format!("{id}.svg")),
@@ -584,7 +627,10 @@ pub(super) fn build(
         }
         let mut file = fs::File::open(r.output_path.join("waterbodies/index.json"))
             .map_err(|e| e.to_string())?;
-        visit_index_array(&mut file, publication_limit, "entries", |e| {
+        visit_index_array(&mut file, publication_limit, "entries", |mut e| {
+            if r.browser() {
+                e["artifacts"]["browser_diagram"] = json!(true);
+            }
             manifest.push(&water_entry(&e))
         })?;
         Some(file)

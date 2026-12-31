@@ -477,11 +477,20 @@ class JobManager:
                     command += ['--pbf-input', path]
         elif action == 'svg':
             source = self.project.artifact(ident, 'river_json')
-            shutil.copyfile(source, directory / 'model.json')
+            bundled = self.project.entries[ident].get('artifacts', {}).get('browser_diagram')
+            if bundled:
+                model = json.loads(source.read_bytes())
+                geometry = model.pop('geojson')
+                (directory / 'model.json').write_text(json.dumps(model), encoding='utf-8')
+            else:
+                shutil.copyfile(source, directory / 'model.json')
             from .admin_svg_publish import prepare
             context = prepare(self.project, ident, directory)
             if self.project.entries[ident].get('entity_kind') == 'waterbody':
-                shutil.copyfile(self.project.artifact(ident, 'geojson'), directory / 'geometry.geojson')
+                if bundled:
+                    (directory / 'geometry.geojson').write_text(json.dumps(geometry), encoding='utf-8')
+                else:
+                    shutil.copyfile(self.project.artifact(ident, 'geojson'), directory / 'geometry.geojson')
                 command = [sys.executable, '-m', 'flussdiagramme.admin_svg',
                            '--model-input', str(directory / 'model.json'),
                            '--geojson-input', str(directory / 'geometry.geojson'),

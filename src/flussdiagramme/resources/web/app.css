@@ -1606,3 +1606,6 @@ body:not(.debug-mode) .metadata-fact-comparison {
 .site-statistics-lists li span {
   white-space: nowrap;
 }
+
+.diagram svg .diagram-filtered { display: none !important; }
+.river-legend label { display: flex; align-items: center; gap: 0.55rem; cursor: pointer; }

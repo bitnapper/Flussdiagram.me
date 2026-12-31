@@ -44,7 +44,7 @@ def _evidence(output, row, polygons):
     if type(mouth_id) is not int or mouth_id <= 0:
         raise ValueError('Kein eindeutiger Mündungsknoten')
     matches = [
-        f for f in load(f'{river_id}.geojson')['features']
+        f for f in (model.get('geojson') or load(f'{river_id}.geojson'))['features']
         if f['properties'].get('feature_type') == 'main_stem'
         and f['properties'].get('coordinate_order') == 'source_to_mouth'
         and f['properties'].get('mouth_node_id') == mouth_id

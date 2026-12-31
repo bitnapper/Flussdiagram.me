@@ -224,7 +224,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path.startswith('/artifact/'):
                 _, _, ident, kind = path.split('/')
                 artifact = project.artifact(ident, kind)
-                if kind == 'svg':
+                if kind == 'geojson' and project.entries[ident]['artifacts'].get('browser_diagram'):
+                    self.send(200, json.loads(artifact.read_bytes())['geojson'])
+                elif kind == 'svg':
                     self.send(200, standalone_svg(project.site, artifact), 'image/svg+xml', svg=True)
                 else:
                     self.file(artifact)

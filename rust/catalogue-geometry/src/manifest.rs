@@ -31,7 +31,11 @@ fn entry_json(entry: &Value) -> String {
         fields.push((key, crate::artifact_json::encode(&entry[key])));
     }
     let artifacts = &entry["artifacts"];
-    let mut keys = vec!["svg", "river_json", "geojson"];
+    let mut keys = if artifacts["browser_diagram"] == true {
+        vec!["river_json", "browser_diagram"]
+    } else {
+        vec!["svg", "river_json", "geojson"]
+    };
     if artifacts.get("standalone_svg").is_some() {
         keys.push("standalone_svg")
     }
@@ -278,11 +282,26 @@ pub(crate) fn osm_search_names(model: &Value) -> BTreeSet<&str> {
 }
 
 fn entry(case: &Path, base: &Path) -> Result<Value, String> {
+    detail_entry(case, base, false)
+}
+pub(crate) fn browser_entry(id: &str, case: &Path, base: &Path) -> Result<String, String> {
+    let value = detail_entry(case, base, true)?;
+    if identity(&value).as_str() != Some(id) {
+        return Err("manifest identity differs from directory".into());
+    }
+    Ok(entry_json(&value))
+}
+fn detail_entry(case: &Path, base: &Path, browser: bool) -> Result<Value, String> {
     let model_path = case.join("river.json");
     if !model_path.is_file() {
         return Err(format!("River-JSON fehlt: {}", model_path.display()));
     }
-    let model = read(&model_path)?;
+    let mut model = read(&model_path)?;
+    let bundled = if browser {
+        Some(model["geojson"].take())
+    } else {
+        None
+    };
     let id = identity(&model);
     let name = get(&model, "name");
     if !truth(id) || !truth(name) {
@@ -297,6 +316,9 @@ fn entry(case: &Path, base: &Path) -> Result<Value, String> {
         ("river_json", model_path),
         ("geojson", case.join(format!("{id}.geojson"))),
     ];
+    if browser {
+        paths.retain(|(key, _)| *key == "river_json");
+    }
     let missing: Vec<_> = paths
         .iter()
         .filter(|(_, p)| !p.is_file())
@@ -308,25 +330,31 @@ fn entry(case: &Path, base: &Path) -> Result<Value, String> {
             missing.join(", ")
         ));
     }
-    let mut svg = Vec::new();
-    std::fs::File::open(&paths[0].1)
-        .map_err(|e| e.to_string())?
-        .take(1024 * 1024)
-        .read_to_end(&mut svg)
-        .map_err(|e| e.to_string())?;
-    let marker = b"data-embedded=\"true\"";
-    if !svg.windows(marker.len()).any(|window| window == marker) {
-        return Err(format!(
-            "Web-SVG ist nicht eingebettet: {}",
-            paths[0].1.display()
-        ));
+    if !browser {
+        let mut svg = Vec::new();
+        std::fs::File::open(&paths[0].1)
+            .map_err(|e| e.to_string())?
+            .take(1024 * 1024)
+            .read_to_end(&mut svg)
+            .map_err(|e| e.to_string())?;
+        let marker = b"data-embedded=\"true\"";
+        if !svg.windows(marker.len()).any(|window| window == marker) {
+            return Err(format!(
+                "Web-SVG ist nicht eingebettet: {}",
+                paths[0].1.display()
+            ));
+        }
+        let standalone = case.join(format!("{id}-standalone.svg"));
+        if standalone.is_file() {
+            paths.push(("standalone_svg", standalone))
+        }
     }
-    let standalone = case.join(format!("{id}-standalone.svg"));
-    if standalone.is_file() {
-        paths.push(("standalone_svg", standalone))
-    }
-    let geo = read(&paths[2].1)?;
-    let (props, bbox) = validate(&geo, &paths[2].1)?;
+    let geo = if let Some(geo) = bundled {
+        geo
+    } else {
+        read(&paths[2].1)?
+    };
+    let (props, bbox) = validate(&geo, if browser { &paths[0].1 } else { &paths[2].1 })?;
     if identity(props) != identity(&model) {
         return Err(format!(
             "QID stimmt zwischen River-JSON und GeoJSON nicht überein: {id} != {}",
@@ -375,6 +403,9 @@ fn entry(case: &Path, base: &Path) -> Result<Value, String> {
     }
     ways.sort();
     let mut artifacts = serde_json::Map::new();
+    if browser {
+        artifacts.insert("browser_diagram".into(), json!(true));
+    }
     for (key, path) in paths {
         artifacts.insert(key.into(), json!(relative(&path, base)?));
     }

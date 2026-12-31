@@ -25,6 +25,8 @@ const ASSETS: &[&str] = &[
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Request {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_wasm: Option<PathBuf>,
     pub assets_path: PathBuf,
     pub site_url: String,
 }
@@ -108,7 +110,7 @@ fn walk(
     }
     Ok(())
 }
-pub(super) fn prepare(r: &Request, limit: u64) -> Result<Prepared, String> {
+pub(super) fn prepare(r: &Request, limit: u64, svg: &Value) -> Result<Prepared, String> {
     validate(r)?;
     let mut files = BTreeMap::new();
     walk(&r.assets_path, &r.assets_path, 0, limit, &mut files)?;
@@ -120,6 +122,26 @@ pub(super) fn prepare(r: &Request, limit: u64) -> Result<Prepared, String> {
         if !files.contains_key(*name) {
             return Err(format!("missing website asset {name}"));
         }
+    }
+    if let Some(path) = &r.browser_wasm {
+        processes::ordinary(path)?;
+        if fs::metadata(path).map_err(|e| e.to_string())?.len() > limit {
+            return Err("renderer exceeds website asset limit".into());
+        }
+        let wasm = fs::read(path).map_err(|e| e.to_string())?;
+        if !wasm.starts_with(b"\0asm\x01\0\0\0") {
+            return Err("invalid browser renderer".into());
+        }
+        let name = format!("diagram-{}.wasm", version(&wasm));
+        let worker = files
+            .get("diagram-worker.js")
+            .ok_or("missing diagram-worker.js")?;
+        let config = json!({"module":name,"request":svg,"worker":format!("diagram-worker.js?v={}",version(worker))});
+        let app = files.get_mut("app.js").unwrap();
+        let mut code = format!("window.FLUSSDIAGRAMME_RENDERER = {config};\n").into_bytes();
+        code.append(app);
+        *app = code;
+        files.insert(name, wasm);
     }
     let signatures: BTreeMap<_, _> = files.iter().map(|(p, b)| (p, digest(b))).collect();
     let estimated_bytes = files

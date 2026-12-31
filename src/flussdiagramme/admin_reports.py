@@ -479,7 +479,10 @@ class AdminProject:
             entry = self.entries.get(ident)
             if entry is None or kind not in {'river_json', 'svg', 'geojson'}:
                 raise ValueError('Für dieses Objekt ist keine passende Datei vorhanden')
-            return safe_file(self.site, entry.get('artifacts', {}).get(kind))
+            artifacts = entry.get('artifacts', {})
+            if kind == 'geojson' and artifacts.get('browser_diagram'):
+                kind = 'river_json'
+            return safe_file(self.site, artifacts.get(kind))
 
     def detail(self, key):
         self.reload()

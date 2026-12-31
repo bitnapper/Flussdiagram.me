@@ -9,6 +9,51 @@ the local asset URLs before deployment.
 
 The public application is branded **Flussdiagram.me – World Wide Waterways**. Its canonical production URL is `https://flussdiagram.me/`; `https://www.flussdiagram.me/` is an equivalent hostname provided by the hosting configuration. The HTML canonical link always points to the non-`www` origin.
 
+## Browser-rendered diagrams
+
+The native regional build supports an optional WebAssembly renderer. Install
+the Rust target once on the build host and use a separate output directory
+for the first trial.
+
+```sh
+rustup target add wasm32-unknown-unknown
+make incremental BUILD_BROWSER_DIAGRAMS=1 ARGS="--output dist-browser"
+```
+
+The example uses the configured PBF inputs. To keep this format on subsequent
+builds, set `BUILD_BROWSER_DIAGRAMS=1` in `config/build.local.conf` and select
+the desired output there. The admin build settings expose the same option.
+Use the local worker built from this checkout. Switching formats invalidates
+the river checkpoints. A website-only refresh retains the installed renderer
+and cannot convert older data. The default value `0` keeps static SVGs.
+
+In browser mode each published river or standing water has one detail file,
+`rivers/<id>/river.json` or `waterbodies/<id>/waterbody.json`. The top-level
+model includes a `geojson` FeatureCollection. The manifest identifies this
+layout with `artifacts.browser_diagram: true` and `artifacts.river_json`.
+The regular build links its working copy into the site when possible. Map
+tiles, catchment downloads, overview indices and HTML pages remain separate.
+
+The first diagram loads a same-origin Web Worker and a shared, content-versioned
+WASM module. The worker runs the Rust layout and SVG code on the selected model
+without the map geometry. It reuses the compiled module and creates a fresh
+instance per selection. The viewer sanitises the SVG before inserting it into
+the page. The legend controls hide diagram layers without moving the remaining
+elements. Preferences last until the page is reloaded.
+
+Serve the entire site over HTTP(S), including `diagram-worker.js` and
+`diagram-*.wasm`. The worker loads the binary as an ArrayBuffer. If a content
+security policy is configured, it must permit same-origin workers and
+WebAssembly compilation. Direct links to individual SVG and GeoJSON files
+are unavailable in this mode. Keep the static format for consumers requiring
+those URLs. The WASM renderer needs a current browser with JavaScript enabled.
+
+For the native comparison test, set `FLUSSDIAGRAMME_TEST_RUST_COMMAND` to the
+built native worker and `FLUSSDIAGRAMME_TEST_WASM` to
+`rust/browser-diagrams/target/wasm32-unknown-unknown/release/browser_diagrams.wasm`.
+Run `python -m pytest tests/test_browser_diagrams.py` with Node.js and osmium
+available.
+
 ## Deployable output
 
 `scripts/render-test-series.sh` prepares the complete web application in its

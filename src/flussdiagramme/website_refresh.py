@@ -72,7 +72,7 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
         with tempfile.TemporaryDirectory(prefix='.website-refresh-', dir=root) as temporary:
             stage = Path(temporary)
             shutil.copyfile(site / 'manifest.json', stage / 'manifest.json')
-            versions = copy_web_assets(source, stage, legal_metadata=legal_metadata)
+            versions = copy_web_assets(source, stage, legal_metadata=legal_metadata, installed_site=site)
             count = build_seo_files(stage, versions, site_url, html_backend=seo_backend,
                                     sitemap_backend=seo_backend, rust_command=rust_command, model_root=site)
             # Validate every destination before installing any prepared page.

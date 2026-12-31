@@ -19,7 +19,7 @@ pub(super) fn input(r: &Request, plan: &Value) -> Result<String, String> {
     let web = r
         .website
         .as_ref()
-        .map(|w| website::prepare(w, r.file_limit_bytes))
+        .map(|w| website::prepare(w, r.file_limit_bytes, &r.svg_request))
         .transpose()?
         .map(|w| w.signature);
     Ok(format!(

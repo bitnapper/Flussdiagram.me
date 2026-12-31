@@ -265,6 +265,7 @@ pub fn run() -> Result<Value, String> {
 
 /// Reuse the same publisher inside the direct build without a worker roundtrip.
 struct NativePlan<'a> {
+    browser: bool,
     shared_styles: bool,
     count: usize,
     fallback: &'a crate::connected_waterbodies::CompactGeometry,
@@ -276,11 +277,13 @@ pub(crate) fn publish(
     count: usize,
     fallback: &crate::connected_waterbodies::CompactGeometry,
     shared_styles: bool,
+    browser: bool,
     mut next: impl FnMut() -> Result<String, String>,
 ) -> Result<Value, String> {
     build(
         serde_json::from_value(value).map_err(|e| e.to_string())?,
         Some(NativePlan {
+            browser,
             shared_styles,
             count,
             fallback,
@@ -417,6 +420,13 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
             let river = read(&source, &river_path, r.input_limit_bytes)?;
             let pair = match river {
                 ReadArtifact::Missing => None,
+                ReadArtifact::Value(mut m) if native.as_ref().is_some_and(|p| p.browser) => {
+                    let geometry = m
+                        .as_object_mut()
+                        .and_then(|o| o.remove("geojson"))
+                        .ok_or("missing bundled river geometry")?;
+                    Some((m, geometry))
+                }
                 river => {
                     let geo_path = if native.is_some() {
                         format!("rivers/{river_id}/river.geojson")
@@ -483,18 +493,24 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
             "unavailable_river_artifacts".into(),
             scalar(json!(unavailable))?,
         )?;
+        let browser = native.as_ref().is_some_and(|p| p.browser);
+        if browser {
+            diagram.set("center".into(), scalar(data["center"].clone())?)?;
+        }
         model.set("diagram".into(), diagram)?;
         let base = format!("waterbodies/{id}");
         let svg = format!("{base}/{id}.svg");
-        out.write(
-            &svg,
-            &crate::radial_svg::publication_svg(
-                data,
-                &result["primary"],
-                true,
-                native.as_ref().is_some_and(|p| p.shared_styles),
-            )?,
-        )?;
+        if !browser {
+            out.write(
+                &svg,
+                &crate::radial_svg::publication_svg(
+                    data,
+                    &result["primary"],
+                    true,
+                    native.as_ref().is_some_and(|p| p.shared_styles),
+                )?,
+            )?;
+        }
         let standalone = format!("{base}/{id}-standalone.svg");
         if r.standalone_svg {
             out.write(
@@ -506,8 +522,12 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
         }
         let model_path = format!("{base}/waterbody.json");
         let geo_path = format!("{base}/{id}.geojson");
+        if browser {
+            model.set("geojson".into(), geojson.clone())?;
+        } else {
+            out.json(&geo_path, geojson)?;
+        }
         out.json(&model_path, &model)?;
-        out.json(&geo_path, geojson)?;
         let mut entry = field(feature, "properties")?.clone();
         entry.set("bbox".into(), field(feature, "bbox")?.clone())?;
         entry.set("lawa_ids".into(), scalar(json!([]))?)?;
@@ -517,11 +537,11 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
             .map(|c| text(field(c, "river_id")?))
             .collect::<Result<Vec<_>, _>>()?;
         entry.set("connected_river_ids".into(), scalar(json!(connection_ids))?)?;
-        let mut artifacts = object(&[
-            ("river_json", json!(model_path)),
-            ("geojson", json!(geo_path)),
-            ("svg", json!(svg)),
-        ])?;
+        let mut artifacts = object(&[("river_json", json!(model_path))])?;
+        if !browser {
+            artifacts.set("geojson".into(), scalar(json!(geo_path))?)?;
+            artifacts.set("svg".into(), scalar(json!(svg))?)?;
+        }
         if r.standalone_svg {
             artifacts.set("standalone_svg".into(), scalar(json!(standalone))?)?;
         }

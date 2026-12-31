@@ -184,7 +184,9 @@ fn index_row(e: &Value) -> Result<Value, String> {
     if water {
         row.push(json!("waterbody"));
         row.push(e.get("connected_river_ids").cloned().unwrap_or(json!([])));
-        if truth(&e["diagram_available"]) && truth(&artifacts["svg"]) {
+        if truth(&e["diagram_available"])
+            && (truth(&artifacts["svg"]) || artifacts["browser_diagram"] == true)
+        {
             row.push(json!(true));
         }
     }

@@ -18,6 +18,8 @@ FIELDS = [
     dict(key='PBF_REGIONS', label='Geofabrik-Extrakte', default='', placeholder='europe/dach', help='Durch Leerzeichen trennen. Pflicht, wenn PBF-Dateien nicht per --pbf-input angegeben werden.'),
     dict(key='BUILD_OUTPUT', label='Ausgabeordner', default='dist-germany'),
     dict(key='BUILD_ENGINE', label='Build-Engine', default='rust', choices=['rust']),
+    dict(key='BUILD_BROWSER_DIAGRAMS', label='Diagramme im Browser', default='0', choices=['0', '1'],
+         help='1 aktiviert WebAssembly und eine gemeinsame JSON-Datei je Gewässer. Benötigt das Rust-Ziel wasm32-unknown-unknown.'),
     dict(key='BUILD_JOBS', label='Parallele Worker', default='auto', help='auto oder positive Ganzzahl; für Rust höchstens 32.'),
     dict(key='BUILD_NATIVE_CACHE_MIB', label='Natives Speicherbudget in MiB', default='auto', help='auto oder positive MiB-Zahl; keine Begrenzung des gesamten Prozessspeichers.'),
     dict(key='BUILD_RUST_COMMAND', label='Rust-Worker', default='', placeholder='rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry'),
