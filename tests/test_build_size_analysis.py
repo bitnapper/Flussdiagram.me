@@ -108,3 +108,79 @@ def test_make_size_config_and_override(tmp_path):
     (root / 'web-index.json').write_bytes(b'{}')
     assert measure()['purposes']['Website']['files'] == 1
     assert measure(f'OUTPUT={tmp_path}')['total']['files'] == 2
+
+
+def test_details_partition_bundled_payload_and_count_repeated_values(tmp_path):
+    import gzip
+    import json
+    import subprocess
+    import sys
+
+    def compact(value):
+        return json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
+
+    tags = {'name': 'Mühlbach', 'waterway': 'stream'}
+    coordinates = [[10.25, 51.1], [10.26, 51.2]]
+    line = {'type': 'LineString', 'coordinates': coordinates}
+    model = {
+        'name': 'Mühlbach', 'main_path': [1, 2], 'branches': [], 'events': [{'kind': 'weir'}],
+        'passages': [], 'metadata': {'osm_objects': [{'tags': tags, 'id': i} for i in range(3)],
+                                    'qa_findings': [{'message': 'Prüfung'}]},
+        'geojson': {'type': 'FeatureCollection', 'features': [
+            {'geometry': line}, {'geometry': {'type': 'GeometryCollection', 'geometries': [line]}},
+            {'geometry': None}]},
+    }
+    lake = {'diagram': {'ports': []}, 'connections': [], 'geojson': {'features': []}}
+    site = tmp_path / 'site'
+    river = site / 'rivers/Q1/river.json'
+    body = site / 'waterbodies/Q2/waterbody.json'
+    for path, data in ((river, model), (body, lake)):
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(data, indent=2), encoding='utf-8')
+    (site / 'web-index.json').write_bytes(b'{}')
+    (site / 'manifest.json').write_bytes(b'never parsed')
+    (site / 'rivers/Q1/.native-build-state.json').write_bytes(b'never parsed')
+    (tmp_path / 'rivers/Q1').mkdir(parents=True)
+    (tmp_path / 'rivers/Q1/river.json').hardlink_to(river)
+    (site / 'rivers/Q3').symlink_to(river.parent, target_is_directory=True)
+    raw = [river.read_bytes(), body.read_bytes()]
+    result = json.loads(subprocess.check_output(
+        ['make', 'size', f'OUTPUT={tmp_path}', f'PYTHON={sys.executable}', 'ARGS=--details --json'],
+        cwd=SCRIPT.parents[1]))
+    report = result['details']
+    assert report['files'] == {'rivers': 1, 'waterbodies': 1}
+    assert report['raw_bytes'] == sum(map(len, raw))
+    assert report['gzip_bytes'] == sum(len(gzip.compress(b, compresslevel=6, mtime=0)) for b in raw)
+    assert sum(report['parts_bytes'].values()) == report['compact_bytes'] == len(compact(model)) + len(compact(lake))
+    assert report['repeated_value_bytes'] == {'tags': 2 * len(compact(tags)), 'coordinates': len(compact(coordinates))}
+    assert report['parts_bytes']['tags'] == 3 * len(b'"tags":' + compact(tags) + b',')
+    assert report['parts_bytes']['coordinates'] == 2 * len(b'"coordinates":' + compact(coordinates) + b',')
+    assert report == runpy.run_path(str(SCRIPT))['disk_usage'](site, details=True)['details']
+    assert raw == [river.read_bytes(), body.read_bytes()]
+
+
+def test_details_separate_files_exclude_tiles_and_working_tree(tmp_path, capsys):
+    module = runpy.run_path(str(SCRIPT))
+    folder = tmp_path / 'site/rivers/Q1'
+    folder.mkdir(parents=True)
+    (folder / 'river.json').write_bytes(b'{"metadata":null}')
+    (folder / 'Q1.geojson').write_bytes(b'{"features":[{"geometry":{"coordinates":[1,2]}}]}')
+    (tmp_path / 'site/catalogue-tiles').mkdir()
+    (tmp_path / 'site/catalogue-tiles/0.geojson').write_bytes(b'not detail data')
+    (tmp_path / 'rivers/Q1').mkdir(parents=True)
+    (tmp_path / 'rivers/Q1/river.json').write_bytes(b'not detail data')
+    module['main']([str(tmp_path), '--details'])
+    text = capsys.readouterr().out
+    assert 'Separate GeoJSON-Dateien: 1' in text and 'Koordinaten' in text and 'gzip' in text
+    assert 'details' not in module['disk_usage'](tmp_path)
+
+
+def test_details_error_identifies_file_and_default_skips_payload(tmp_path):
+    import pytest
+    module = runpy.run_path(str(SCRIPT))
+    river = tmp_path / 'site/rivers/Q1/river.json'
+    river.parent.mkdir(parents=True)
+    river.write_bytes(b'{')
+    assert module['disk_usage'](tmp_path)['total']['files'] == 1
+    with pytest.raises(ValueError, match='Q1/river.json'):
+        module['disk_usage'](tmp_path, details=True)

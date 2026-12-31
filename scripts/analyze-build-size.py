@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Measure on-disk output by artefact type without parsing large JSON files."""
+"""Measure on-disk output by artefact type with optional per-waterway JSON analysis."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import gzip
 import json
 import os
 import stat
+import sys
 from pathlib import Path
 
 
@@ -133,12 +134,144 @@ def purpose(path):
     return "Sonstiges"
 
 
-def disk_usage(root):
-    """Count directory entries and unique regular files without reading payloads."""
+# Only published detail documents are decoded. Keep the much larger aggregate
+# indexes, reports, tile files and working copies out of the analysis.
+DETAIL_FIELDS = {
+    "main_path": "Hauptlauf",
+    "events": "Ereignisse",
+    "branches": "Nebenläufe",
+    "passages": "Passagen",
+    "connections": "Anschlüsse",
+    "diagram": "Diagrammdaten",
+    "osm_objects": "OSM-Objekte ohne Tags",
+    "tags": "OSM-Tags",
+    "qa_findings": "QA-Meldungen",
+    "metadata": "Übrige Metadaten",
+    "coordinates": "Koordinaten",
+    "geojson": "Übriges GeoJSON",
+    "other": "Übrige Modelldaten",
+}
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+
+
+def measure_document(raw, separate_geometry):
+    """Partition compact UTF-8 bytes by removing nested fields before their parents."""
+    model = json.loads(raw)
+    if not isinstance(model, dict):
+        raise ValueError("JSON-Objekt erwartet")
+    sizes = Counter()
+    repeats = Counter()
+    seen = {"tags": set(), "coordinates": set()}
+
+    def charge(parent, key):
+        if not isinstance(parent, dict) or key not in parent:
+            return
+        value = parent.pop(key)
+        encoded = compact(value)
+        # All selected keys are plain ASCII. Removing one member also removes
+        # exactly one comma unless the object is now empty.
+        sizes[key] += len(key) + 3 + len(encoded) + bool(parent)
+        if key in seen and value:
+            if encoded in seen[key]:
+                repeats[key] += len(encoded)
+            else:
+                seen[key].add(encoded)
+
+    def geometry(obj):
+        if isinstance(obj, dict):
+            charge(obj, "coordinates")
+            for child in obj.get("geometries") or ():
+                geometry(child)
+
+    geo = model if separate_geometry else model.get("geojson")
+    if isinstance(geo, dict):
+        for feature in geo.get("features") or ():
+            if isinstance(feature, dict):
+                geometry(feature.get("geometry"))
+    if separate_geometry:
+        sizes["geojson"] += len(compact(model))
+    else:
+        charge(model, "geojson")
+        metadata = model.get("metadata")
+        if isinstance(metadata, dict):
+            for record in metadata.get("osm_objects") or ():
+                charge(record, "tags")
+            charge(metadata, "osm_objects")
+            charge(metadata, "qa_findings")
+        for field in ("metadata", "main_path", "events", "branches", "passages", "connections", "diagram"):
+            charge(model, field)
+        sizes["other"] += len(compact(model))
+    return sizes, repeats
+
+
+class DetailAnalysis:
+    def __init__(self):
+        self.parts = Counter()
+        self.repeated = Counter(tags=0, coordinates=0)
+        self.files = Counter()
+        self.raw = self.compressed = 0
+
+    def visit(self, path, relative):
+        if len(relative.parts) != 4 or relative.parts[0] != "site":
+            return
+        _, folder, ident, name = relative.parts
+        expected = {"rivers": "river.json", "waterbodies": "waterbody.json"}.get(folder)
+        if not expected or name not in (expected, f"{ident}.geojson"):
+            return
+        raw = Path(path).read_bytes()
+        separate = name != expected
+        try:
+            sizes, repeats = measure_document(raw, separate)
+        except (ValueError, TypeError, RecursionError) as error:
+            raise ValueError(f"{path}: {error}") from error
+        self.files["geojson" if separate else folder] += 1
+        self.parts.update(sizes)
+        self.repeated.update(repeats)
+        self.raw += len(raw)
+        self.compressed += len(gzip.compress(raw, compresslevel=6, mtime=0))
+        count = sum(self.files.values())
+        if count % 10000 == 0 and sys.stderr.isatty():
+            print(f"Detailanalyse · {count} Dateien gelesen", file=sys.stderr)
+
+    def report(self):
+        return dict(files=dict(self.files), raw_bytes=self.raw, compact_bytes=sum(self.parts.values()),
+                    parts_bytes=dict(self.parts), repeated_value_bytes=dict(self.repeated),
+                    gzip_bytes=self.compressed)
+
+
+def print_details(details):
+    counts = details["files"]
+    print("\nGewässerdetails")
+    print(f"Flüsse: {counts.get('rivers', 0)} · Stehende Gewässer: {counts.get('waterbodies', 0)} · "
+          f"Separate GeoJSON-Dateien: {counts.get('geojson', 0)}")
+    if not counts:
+        print("Keine Gewässerdateien in der Website gefunden.")
+        return
+    total = details["compact_bytes"]
+    print(f"{'Inhalt (kompaktes JSON)':<28} {'Größe':>12} {'Anteil':>9}")
+    for key, size in sorted(details["parts_bytes"].items(), key=lambda item: (-item[1], item[0])):
+        print(f"{DETAIL_FIELDS[key]:<28} {human(size):>12} {size / total:>9.1%}")
+    print(f"{'Gesamt':<28} {human(total):>12} {'100 %':>9}")
+    print("\nWiederholte Werte innerhalb einzelner Dateien (bereits oben enthalten):")
+    for key, size in details["repeated_value_bytes"].items():
+        print(f"  {DETAIL_FIELDS[key]:<26} {human(size):>12}")
+    print("Obergrenze ohne Referenzkosten. Nur identische, nicht leere Tag-Objekte und Koordinatenlisten.")
+    raw, compressed = details["raw_bytes"], details["gzip_bytes"]
+    print(f"Transfervergleich je Datei mit gzip (Stufe 6), summiert: {human(raw)} → {human(compressed)} "
+          f"({(compressed - raw) / raw:+.1%}).")
+    print("Keine Änderung am Build. Die gzip-Größe betrifft nur die Übertragung der Gewässerdetails.")
+
+
+def disk_usage(root, *, details=False):
+    """Count directory entries and unique regular files and optionally inspect published details."""
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"Build-Verzeichnis fehlt: {root}")
     standalone = (root / "web-index.json").is_file() and not (root / "site").is_dir()
+    analysis = DetailAnalysis() if details else None
     seen = defaultdict(set)
     skipped = 0
 
@@ -168,6 +301,8 @@ def disk_usage(root):
                     device = seen[metadata.st_dev]
                     duplicate = metadata.st_ino in device
                     device.add(metadata.st_ino)
+                if analysis is not None and not duplicate:
+                    analysis.visit(entry.path, path)
                 suffix = path.suffix.lower() or "(ohne Endung)"
                 for group in (total, purposes[purpose(path)], types[suffix]):
                     group["paths"] += 1
@@ -184,8 +319,11 @@ def disk_usage(root):
     if has_site:
         visit(site, Path("site"))
     visit(root, Path("site") if standalone else Path())
-    return dict(root=str(root), total=total, purposes=dict(purposes), types=dict(types),
-                skipped=skipped, hardlink_aliases=total["paths"] - total["files"])
+    report = dict(root=str(root), total=total, purposes=dict(purposes), types=dict(types),
+                  skipped=skipped, hardlink_aliases=total["paths"] - total["files"])
+    if analysis is not None:
+        report["details"] = analysis.report()
+    return report
 
 
 def print_disk(report):
@@ -211,15 +349,18 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_dir", type=Path, help="Buildordner oder öffentlicher Webordner (Rust: OUTPUT/site)")
     parser.add_argument("--disk", action="store_true", help="Gesamten Build inklusive Arbeitsdaten vermessen")
+    parser.add_argument("--details", action="store_true", help="Gewässer-JSON nach Inhalt und Wiederholungen analysieren (inklusive --disk)")
     parser.add_argument("--top", type=int, default=10, help="Anzahl größter GeoJSON-Dateien")
     parser.add_argument("--gzip-startup", action="store_true",
                         help="Startdateien testweise mit gzip komprimieren (zusätzliche Lesezeit)")
     parser.add_argument("--json", action="store_true", help="Maschinenlesbare Ausgabe")
     args = parser.parse_args(argv)
+    if args.details:
+        args.disk = True
     if args.top < 0:
         parser.error("--top muss nichtnegativ sein")
     try:
-        result = disk_usage(args.build_dir) if args.disk else analyse(args.build_dir, args.top, args.gzip_startup)
+        result = disk_usage(args.build_dir, details=args.details) if args.disk else analyse(args.build_dir, args.top, args.gzip_startup)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     if args.json:
@@ -227,6 +368,8 @@ def main(argv=None):
         return
     if args.disk:
         print_disk(result)
+        if args.details:
+            print_details(result["details"])
         return
     print(f"{result['root']}: {human(result['total_bytes'])} in {result['file_count']} Dateien")
     for name, group in sorted(result["categories"].items(), key=lambda item: -item[1]["bytes"]):
