@@ -5,7 +5,7 @@ PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
 .PHONY: help size validate setup update-pbf build incremental website catchments upload benchmark
 help:
-	@printf '%s\n' 'make size         Measure local build and site (OUTPUT=path ARGS=--json)'
+	@printf '%s\n' 'make size         Measure local build and site (OUTPUT=path ARGS="--details --json")'
 	@printf '%s\n' 'make validate     Check an existing site with Nu (optional, SITE=path/to/site)'
 	@printf '%s\n' 'make setup        Prepare .venv and build the local Rust worker'
 	@printf '%s\n' 'make website      Refresh website from existing manifest (no rendering)'

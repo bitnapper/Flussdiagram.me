@@ -17,6 +17,36 @@ Wichtige nächste Entscheidungen anhand der Messung:
 - Viele gleichzeitig geladene Einzeldateien: Vorladen sichtbarer Gewässer begrenzen und den Cache im Browser beschränken.
 - Relevanter SVG-Anteil: Eigenständige Exporte nur mit `--standalone-svg` erzeugen.
 
+## Inhalte der Gewässerdateien messen
+
+```sh
+make size OUTPUT=dist-browser ARGS="--details"
+make size OUTPUT=dist-browser ARGS="--details --json"
+```
+
+Ohne `--details` liest die Größenmessung nur Dateiinformationen. Die Option
+ergänzt die Auswertung um die veröffentlichten Fluss- und Gewässermodelle.
+Sie berücksichtigt eingebettetes GeoJSON und die separaten Geometriedateien
+älterer Builds. Arbeitskopien, Katalogkacheln, Vollindizes und Berichte bleiben
+aus dieser Detailtabelle heraus. Das Skript verarbeitet die Inhalte Datei für
+Datei und schreibt keine Änderungen. Im Terminal meldet es den Fortschritt
+alle 10.000 Gewässerdateien auf der Standardfehlerausgabe.
+
+Die Tabelle basiert auf kompakt serialisiertem UTF-8-JSON. Leerraum, Escapes
+und die Schreibweise von Zahlen können von der Originaldatei abweichen.
+Jedes Byte zählt nur in einer Zeile. Beispielsweise sind Tags aus den
+OSM-Objekten und Koordinaten aus dem übrigen GeoJSON herausgerechnet.
+
+Unter `details` enthält die JSON-Ausgabe die Originalgröße (`raw_bytes`), die
+kompakte Vergleichsgröße (`compact_bytes`) und die Aufteilung (`parts_bytes`).
+`repeated_value_bytes` zählt ab dem zweiten Vorkommen pro Datei die Werte
+identischer nicht leerer Tag-Objekte und kompletter Koordinatenlisten in
+gleicher Reihenfolge. Das ist eine Obergrenze für die Einsparung durch
+Wiederverwendung dieser Werte, da Verweise ebenfalls Platz benötigen.
+`gzip_bytes` summiert die tatsächlich mit gzip auf Stufe 6 komprimierten
+Originaldateien. Dieser Transfervergleich ist unabhängig von der
+Wiederholungsanalyse. Die Einsparungen lassen sich nicht addieren.
+
 ## JSON ohne Neuberechnung verkleinern
 
 Ab der nächsten Erzeugung schreibt der Build Katalog, Manifest, River-JSON und Gewässer-GeoJSON kompakt. Einen bereits vollständig erzeugten Build kannst du nach dem Update direkt umformatieren:
