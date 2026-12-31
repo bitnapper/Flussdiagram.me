@@ -630,6 +630,8 @@ def test_qa_pages_stream_both_sources_and_refresh(http, monkeypatch):
 
     server, call = http
     report = server.project.root / 'build-report.json'
+    code, _, body = call('/assets/osm-editor.js')
+    assert code == 200 and b'josmRemoteUrl' in body
     finding = dict(code='missing_water_type', severity='warning', message='Gewässertyp fehlt',
                    object_type='way', osm_id=42, wikidata_id='W42', details={'natural': 'water'})
     write(report, {'structural_qa': {'findings': [finding]},

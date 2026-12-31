@@ -151,6 +151,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/':
                 page = files('flussdiagramme.resources').joinpath('admin/index.html').read_text(encoding='utf-8')
                 self.send(200, page.replace('__TOKEN__', self.server.token), 'text/html; charset=utf-8')
+            elif path == '/assets/osm-editor.js':
+                body = files('flussdiagramme.resources').joinpath('web/osm-editor.js').read_bytes()
+                self.send(200, body, 'text/javascript; charset=utf-8')
             elif path in {'/assets/admin.js', '/assets/admin.css', '/assets/admin-config.js'}:
                 name = path.rsplit('/', 1)[1]
                 body = files('flussdiagramme.resources').joinpath('admin', name).read_bytes()

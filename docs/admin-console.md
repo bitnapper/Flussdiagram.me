@@ -34,7 +34,12 @@ Schweregrad bezieht sich auf den jeweiligen Befund.
 Kategorie, Schweregrad und Prüfquelle lassen sich mit der Suche nach Namen,
 Kennungen und Meldungstext kombinieren. Die Zahlen im Kategoriemenü beziehen
 sich auf alle Befunde. Die Trefferliste zeigt 50 Einträge pro Seite.
-OSM-Links führen zum betroffenen Objekt. „Details“ zeigt die Prüfdaten.
+Die OSM-Links führen zu den einzelnen Objekten des Befunds. „In JOSM laden“
+öffnet den Knoten, Weg oder die Relation über die lokale JOSM-Fernsteuerung.
+Für Relationen lädt „Mit Mitgliedern laden“ zusätzlich die Mitglieder.
+Das kann bei großen Flüssen länger dauern. JOSM muss auf dem Rechner mit
+dem Browser laufen und die Fernsteuerung muss aktiviert sein. Die Befunde
+selbst lösen keine Anfragen an JOSM aus. „Details“ zeigt die Prüfdaten.
 
 Die Konsole liest den Bericht mit `ijson` abschnittsweise und legt einen
 temporären SQLite-Index an. Er wird bei geänderten Eingabedateien erneuert
