@@ -282,21 +282,36 @@ pub(crate) fn osm_search_names(model: &Value) -> BTreeSet<&str> {
 }
 
 fn entry(case: &Path, base: &Path) -> Result<Value, String> {
-    detail_entry(case, base, false)
+    detail_entry(case, base, None)
 }
-pub(crate) fn browser_entry(id: &str, case: &Path, base: &Path) -> Result<String, String> {
-    let value = detail_entry(case, base, true)?;
+pub(crate) fn browser_entry(
+    id: &str,
+    case: &Path,
+    base: &Path,
+    limit: u64,
+) -> Result<String, String> {
+    let value = detail_entry(case, base, Some(limit))?;
     if identity(&value).as_str() != Some(id) {
         return Err("manifest identity differs from directory".into());
     }
     Ok(entry_json(&value))
 }
-fn detail_entry(case: &Path, base: &Path, browser: bool) -> Result<Value, String> {
-    let model_path = case.join("river.json");
+fn detail_entry(case: &Path, base: &Path, limit: Option<u64>) -> Result<Value, String> {
+    let browser = limit.is_some();
+    let model_path = case.join(if browser {
+        "river.json.gz"
+    } else {
+        "river.json"
+    });
     if !model_path.is_file() {
         return Err(format!("River-JSON fehlt: {}", model_path.display()));
     }
-    let mut model = read(&model_path)?;
+    let mut model = if let Some(limit) = limit {
+        serde_json::from_slice(&crate::compressed::read(&model_path, limit)?)
+            .map_err(|e| e.to_string())?
+    } else {
+        read(&model_path)?
+    };
     let bundled = if browser {
         Some(model["geojson"].take())
     } else {

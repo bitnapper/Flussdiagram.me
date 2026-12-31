@@ -122,6 +122,7 @@ if [ "$build_engine" = rust ] && { [ ! -f "$build_runtime_config" ] || [ ! -s "$
         "${PYTHON:-python3}" scripts/create-native-runtime-config.py "$build_runtime_config" || exit 2
 fi
 
+unset FLUSSDIAGRAMME_PREVIOUS_HTML
 if [ "$clean_output" = 1 ] && { [ -e "$build_output" ] || [ -L "$build_output" ]; }; then
     if [ -L "${build_output%/}" ] || [ ! -d "$build_output" ]; then
         echo "Fehler: Cleanup-Ziel muss ein echtes Verzeichnis sein: $build_output" >&2
@@ -143,6 +144,13 @@ if [ "$clean_output" = 1 ] && { [ -e "$build_output" ] || [ -L "$build_output" ]
         echo "Fehler: Cleanup-Ziel enthält keinen erkennbaren Build: $build_output" >&2
         exit 2
     fi
+    # Keep only candidate pages outside the cleaned output until publication.
+    if [ -d "$cleanup_dir/site/rivers" ]; then
+        FLUSSDIAGRAMME_PREVIOUS_HTML=$(mktemp -d "$repo_root/.dist-previous-html.XXXXXXXX")
+        export FLUSSDIAGRAMME_PREVIOUS_HTML
+        trap 'rm -rf -- "$FLUSSDIAGRAMME_PREVIOUS_HTML"' EXIT
+        "${PYTHON:-python3}" src/flussdiagramme/seo_reuse.py "$cleanup_dir/site" "$FLUSSDIAGRAMME_PREVIOUS_HTML"
+    fi
     echo "Cleanup: $build_output"
     find "$cleanup_dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 fi
@@ -157,4 +165,10 @@ if [ "$build_engine" = rust ]; then
             "$BUILD_CATCHMENT_CACHE" "$BUILD_CATCHMENT_JOBS" -- "$@"
     fi
 fi
-exec bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- "$@"
+set -- bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- "$@"
+if [ -n "${FLUSSDIAGRAMME_PREVIOUS_HTML:-}" ]; then
+    # Return to this shell so the EXIT trap removes the temporary links.
+    "$@"
+else
+    exec "$@"
+fi

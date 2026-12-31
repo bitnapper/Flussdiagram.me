@@ -452,3 +452,24 @@ def test_single_rebuild_detects_split_and_ignores_waterbody_identity():
         rebuild.check_river_identity('W1', fresh, old, catalogue)
     props['entity_kind'] = 'waterbody'
     rebuild.check_river_identity('W1', fresh, old, catalogue)
+
+
+def test_publish_preserves_compressed_site(build, preview, reference_generators):
+    directory, command = preview
+    site = build / 'site'
+    manifest = rebuild.read_json(site / 'manifest.json')
+    lake = site / 'waterbodies/Q10/waterbody.json'
+    write(lake, dict(rebuild.read_json(lake), diagram={}))
+    for entry in manifest['rivers']:
+        rebuild.bundle_preview(site, entry, compressed=True)
+    write(site / 'manifest.json', manifest)
+    proof = rebuild.read_json(directory / 'rebuild.json')
+    write(directory / 'rebuild.json', dict(proof, base=rebuild.base_state(build)))
+    rebuild.publish(build, directory, 'Q1', command)
+    detail = site / 'rivers/Q1/river.json.gz'
+    assert detail.samefile(build / 'rivers/Q1/river.json.gz')
+    assert rebuild.read_json(detail)['name'] == 'Neu'
+    assert not detail.with_suffix('').exists()
+    assert rebuild.read_json(site / 'waterbodies/Q10/waterbody.json.gz')['diagram']['center']
+    tiles = rebuild.read_json(site / 'web-index.json')['tiles']
+    assert tiles and all(name.endswith('.geojson.gz') for _, _, name in tiles)

@@ -391,7 +391,8 @@ def source_formation():
     return model, entities
 
 @pytest.mark.parametrize('matching_geojson', [True, False])
-def test_source_formation_cli_exports_p885_and_reverse_p403(tmp_path, monkeypatch, matching_geojson):
+@pytest.mark.parametrize('compressed', [False, True])
+def test_source_formation_cli_exports_p885_and_reverse_p403(tmp_path, monkeypatch, matching_geojson, compressed):
     import json
     from flussdiagramme import wikidata_tributaries
 
@@ -405,6 +406,16 @@ def test_source_formation_cli_exports_p885_and_reverse_p403(tmp_path, monkeypatc
                        'mouth_node_id': model.mouth_node_id, 'coordinate_order': 'source_to_mouth'},
         'geometry': {'type': 'LineString', 'coordinates': [[10.25, 51.5], [10.3, 51.6]]},
     }]}))
+    if compressed:
+        from flussdiagramme.detail_io import write_gzip_json
+        geometry = path.with_name('Q90675957.geojson')
+        bundle = path.with_suffix('.json.gz')
+        write_gzip_json(bundle, dict(json.loads(path.read_text()), geojson=json.loads(geometry.read_text())))
+        path.unlink()
+        geometry.unlink()
+        entry = dict(wikidata_id=model.wikidata_id, artifacts=dict(browser_diagram=True,
+                     river_json=bundle.relative_to(tmp_path).as_posix()))
+        (tmp_path / 'manifest.json').write_text(json.dumps(dict(rivers=[entry])))
     entities[model.wikidata_id]['claims']['P974'] = [claim('Q400')]
 
     def fetch(qids, **kwargs):

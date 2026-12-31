@@ -139,6 +139,8 @@ class RiverModel:
     def from_dict(cls, data):
         """Restore the neutral model written by :meth:`as_dict`."""
         values = dict(data)
+        # Browser publications bundle map geometry alongside the neutral model.
+        values.pop("geojson", None)
         values["wikidata_id"] = values.get("wikidata_id") or values.pop("river_id", None)
         values.pop("river_id", None)
         values["events"] = [RiverEvent(**item) for item in values.get("events", [])]

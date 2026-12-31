@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 from urllib.parse import quote
 
+from .detail_io import detail_path
 from .model_io import load_river_model_file
 from .wikidata_gkz import GKZ, _codes, _confirmed, fetch_code_owners, load_audit_candidates, load_candidates
 from .wikidata_import import KILOMETRE, _reference, statement
@@ -26,7 +27,7 @@ def _child_metadata(entry, subject, parent_id, site, protected, site_url, retrie
     osm = entry['osm']
     if not re.fullmatch(r'[RW][1-9][0-9]*', identity := entry.get('river_id') or ''):
         return
-    path = (site / 'rivers' / identity / 'river.json').resolve()
+    path = detail_path(site / 'rivers' / identity / 'river.json').resolve()
     if not path.is_relative_to(site):
         return
     if path in protected:

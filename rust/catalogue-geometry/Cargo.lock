@@ -155,6 +155,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "flat_map",
+ "flate2",
  "geographiclib-rs",
  "libloading",
  "mach2",

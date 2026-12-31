@@ -8,6 +8,7 @@ mod branch_geometry;
 mod branch_topology;
 mod canal_orientation;
 mod catalogue_tiles;
+mod compressed;
 mod connected_waterbodies;
 mod crossings;
 mod dam_boundaries;

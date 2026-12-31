@@ -132,6 +132,10 @@ fn read_content(
     if river_id.is_empty() || river_id.len() > 256 || limit == 0 || limit == u64::MAX {
         return Err("invalid area JSON file request".into());
     }
+    if input_path.extension().is_some_and(|ext| ext == "gz") {
+        return String::from_utf8(crate::compressed::read(input_path, limit)?)
+            .map_err(|e| e.to_string());
+    }
     let mut content = String::new();
     std::fs::File::open(input_path)
         .map_err(|e| e.to_string())?

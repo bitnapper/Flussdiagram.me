@@ -11,6 +11,7 @@ import re
 import time
 from shapely.errors import GEOSException
 
+from .detail_io import detail_path, read_json
 from .catchments import download_nlwkn, prepare_catchment, publish_catchment, _code, _write_json, NLWKN
 from .wikidata_gkz import build_candidates, _codes, _name, _source_valid, _wikidata_ids, REASONS
 from . import catchment_de
@@ -92,10 +93,10 @@ def _model_ids(output):
 
 
 def _read_model(output, river_id):
-    path = output / 'rivers' / river_id / 'river.json'
+    path = detail_path(output / 'rivers' / river_id / 'river.json')
     if not path.resolve().is_relative_to(output.resolve()):
         raise ValueError('River path escapes output directory')
-    model = json.loads(path.read_text(encoding='utf-8'))
+    model = read_json(path)
     if not isinstance(model, dict):
         raise ValueError('Invalid river model')
     if (model.get('river_id') or model.get('wikidata_id')) != river_id:

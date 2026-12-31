@@ -8,6 +8,7 @@ import json
 import os
 import stat
 import sys
+import zlib
 from pathlib import Path
 
 
@@ -16,7 +17,7 @@ FULL_INDEX_FILES = ("manifest.json", "catalogue.geojson")
 
 def category(relative):
     if len(relative.parts) >= 3 and relative.parts[0] == "rivers":
-        name = relative.name
+        name = relative.name.removesuffix(".gz")
         if name.endswith("-standalone.svg"):
             return "river export SVG"
         if name.endswith("-embedded.svg"):
@@ -212,26 +213,31 @@ class DetailAnalysis:
         self.parts = Counter()
         self.repeated = Counter(tags=0, coordinates=0)
         self.files = Counter()
-        self.raw = self.compressed = 0
+        self.raw = self.compressed = self.stored = self.compressed_files = 0
 
     def visit(self, path, relative):
         if len(relative.parts) != 4 or relative.parts[0] != "site":
             return
         _, folder, ident, name = relative.parts
+        compressed = name.endswith(".gz")
+        name = name.removesuffix(".gz")
         expected = {"rivers": "river.json", "waterbodies": "waterbody.json"}.get(folder)
         if not expected or name not in (expected, f"{ident}.geojson"):
             return
-        raw = Path(path).read_bytes()
+        stored = Path(path).read_bytes()
         separate = name != expected
         try:
+            raw = gzip.decompress(stored) if compressed else stored
             sizes, repeats = measure_document(raw, separate)
-        except (ValueError, TypeError, RecursionError) as error:
+        except (ValueError, TypeError, RecursionError, gzip.BadGzipFile, EOFError, zlib.error) as error:
             raise ValueError(f"{path}: {error}") from error
         self.files["geojson" if separate else folder] += 1
         self.parts.update(sizes)
         self.repeated.update(repeats)
         self.raw += len(raw)
-        self.compressed += len(gzip.compress(raw, compresslevel=6, mtime=0))
+        self.compressed_files += compressed
+        self.stored += len(stored)
+        self.compressed += len(stored) if compressed else len(gzip.compress(raw, compresslevel=6, mtime=0))
         count = sum(self.files.values())
         if count % 10000 == 0 and sys.stderr.isatty():
             print(f"Detailanalyse · {count} Dateien gelesen", file=sys.stderr)
@@ -239,7 +245,7 @@ class DetailAnalysis:
     def report(self):
         return dict(files=dict(self.files), raw_bytes=self.raw, compact_bytes=sum(self.parts.values()),
                     parts_bytes=dict(self.parts), repeated_value_bytes=dict(self.repeated),
-                    gzip_bytes=self.compressed)
+                    gzip_bytes=self.compressed, compressed_files=self.compressed_files, stored_bytes=self.stored)
 
 
 def print_details(details):
@@ -260,9 +266,15 @@ def print_details(details):
         print(f"  {DETAIL_FIELDS[key]:<26} {human(size):>12}")
     print("Obergrenze ohne Referenzkosten. Nur identische, nicht leere Tag-Objekte und Koordinatenlisten.")
     raw, compressed = details["raw_bytes"], details["gzip_bytes"]
+    if details["compressed_files"]:
+        stored = details["stored_bytes"]
+        print(f"Gewässerdetails · {details['compressed_files']} gzip-Dateien · entpackt {human(raw)} · "
+              f"gespeichert {human(stored)} ({(stored - raw) / raw:+.1%}).")
+        if details["compressed_files"] == sum(counts.values()):
+            return
     print(f"Transfervergleich je Datei mit gzip (Stufe 6), summiert: {human(raw)} → {human(compressed)} "
           f"({(compressed - raw) / raw:+.1%}).")
-    print("Keine Änderung am Build. Die gzip-Größe betrifft nur die Übertragung der Gewässerdetails.")
+    print("Unkomprimierte Dateien wurden nur zum Vergleich komprimiert.")
 
 
 def disk_usage(root, *, details=False):

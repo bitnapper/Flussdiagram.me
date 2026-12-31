@@ -15,6 +15,7 @@ from shapely.geometry import shape, mapping
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
+from .detail_io import detail_path, read_json
 from .wikidata_gkz import build_candidates
 from . import catchment_de
 
@@ -373,7 +374,7 @@ def main():
             raise ValueError('Einzelimport benötigt --gkz; --audit-only und --refresh gelten nur mit --all')
         if not re.fullmatch(r'(Q|R|W)[1-9][0-9]*', args.river_id):
             raise ValueError('Invalid river ID')
-        river = json.loads((args.output / 'rivers' / args.river_id / 'river.json').read_text())
+        river = read_json(detail_path(args.output / 'rivers' / args.river_id / 'river.json'))
         if (river.get('river_id') or river.get('wikidata_id')) != args.river_id:
             raise ValueError('River identity does not match the requested diagram')
         if use_bfg:

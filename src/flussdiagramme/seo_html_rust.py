@@ -1,7 +1,7 @@
 """Prepare Python scalar semantics, validate and adopt native SEO HTML files."""
+from .detail_io import detail_path, read_json
 from .backend_selection import validate_backend
 import hashlib
-import json
 import math
 import os
 from pathlib import Path
@@ -51,9 +51,9 @@ def _records(entries, root, site_url, model_root=None):
         if waterbody:
             try:
                 base = (model_root or root).resolve()
-                model = (base / 'waterbodies' / qid / 'waterbody.json').resolve()
+                model = detail_path(base / 'waterbodies' / qid / 'waterbody.json').resolve()
                 if model.is_relative_to(base) and model.stat().st_size <= INPUT_LIMIT:
-                    area = json.loads(model.read_bytes()).get('area_m2')
+                    area = read_json(model, limit=INPUT_LIMIT).get('area_m2')
             except (OSError, ValueError, AttributeError):
                 pass
         numeric_length = _finite_number(entry.get('length_km'))

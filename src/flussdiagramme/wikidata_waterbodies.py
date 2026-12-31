@@ -4,15 +4,15 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
-from .model import RiverBranch
-from .model_io import load_river_model_file
+from .detail_io import read_json
+from .model import RiverBranch, RiverModel
 
 
 def load_import_model(path, dist=None, protected_paths=()):
     path = Path(path).resolve()
-    data = json.loads(path.read_text(encoding='utf-8'))
+    data = read_json(path)
     if data.get('entity_kind') != 'waterbody':
-        return load_river_model_file(path)
+        return RiverModel.from_dict(data)
     if 'ports' not in data.get('diagram', {}):
         raise ValueError('Wasserflächen-Anschlüsse fehlen; zuerst flussdiagramme-web-assets DIST --waterbody-diagrams ausführen')
     dist = Path(dist).resolve() if dist else path.parents[2]
@@ -49,7 +49,8 @@ def load_import_model(path, dist=None, protected_paths=()):
         if not child_path.is_relative_to(dist) or child_path in protected:
             raise ValueError(f'Unsicherer/mit Ausgabe kollidierender Fluss-Artefaktpfad: {child_path}')
         try:
-            child = load_river_model_file(child_path)
+            child_data = read_json(child_path)
+            child = RiverModel.from_dict(child_data)
             if child.wikidata_id != identity:
                 raise ValueError('Flusskennung passt nicht zum Anschluss')
             if any(f.get('severity') == 'error' or f.get('code') in {'reversed_main_way','mixed_main_way_direction'}
@@ -82,7 +83,7 @@ def load_import_model(path, dist=None, protected_paths=()):
             if not geo_path.is_relative_to(dist) or geo_path in protected:
                 raise ValueError('Ausgabe kollidiert mit gelesenem GeoJSON')
             try:
-                geojson = json.loads(geo_path.read_text(encoding='utf-8'))
+                geojson = child_data if geo_path == child_path else read_json(geo_path)
                 geojson = geojson.get('geojson', geojson)
                 stems = [f for f in geojson['features'] if f.get('properties', {}).get('feature_type') == 'main_stem'
                          and f['properties'].get('coordinate_order') == 'source_to_mouth'

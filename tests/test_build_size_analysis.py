@@ -184,3 +184,17 @@ def test_details_error_identifies_file_and_default_skips_payload(tmp_path):
     assert module['disk_usage'](tmp_path)['total']['files'] == 1
     with pytest.raises(ValueError, match='Q1/river.json'):
         module['disk_usage'](tmp_path, details=True)
+
+
+def test_details_measure_actual_gzip_bytes(tmp_path):
+    import gzip
+    module = runpy.run_path(str(SCRIPT))
+    river = tmp_path / 'site/rivers/Q1/river.json.gz'
+    river.parent.mkdir(parents=True)
+    raw = b'{"events":[],"name":"' + b'a' * 2000 + b'"}'
+    stored = gzip.compress(raw, compresslevel=1)
+    river.write_bytes(stored)
+    details = module['disk_usage'](tmp_path, details=True)['details']
+    assert details['compressed_files'] == details['files']['rivers'] == 1
+    assert details['stored_bytes'] == details['gzip_bytes'] == len(stored)
+    assert details['raw_bytes'] == len(raw)

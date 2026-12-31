@@ -144,6 +144,9 @@ pub(super) fn file_keys(
     {
         return Err("object-index input changed while reading".into());
     }
+    if input.path.extension().is_some_and(|ext| ext == "gz") {
+        bytes = crate::compressed::decode(bytes.as_slice(), limit)?;
+    }
     let data: &RawValue = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     let mut keys = BTreeSet::new();
     identities(data, &mut keys)?;
