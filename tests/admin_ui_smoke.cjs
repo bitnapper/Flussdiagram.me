@@ -343,6 +343,8 @@ const context = {
   clearTimeout: clearImmediate,
 };
 vm.createContext(context);
+const editorPath = require("node:path").resolve(process.argv[3], "../../web/osm-editor.js");
+vm.runInContext(fs.readFileSync(editorPath, "utf8"), context);
 vm.runInContext(source, context);
 const pause = () => new Promise((r) => setImmediate(r));
 async function until(predicate) {
@@ -365,6 +367,30 @@ async function until(predicate) {
   await until(() => ids.get("qa-list").children.length === 1);
   assert.match(ids.get("qa-list").textContent, /Gewässertyp fehlt/);
   assert.equal(flatten(ids.get("qa-list")).find(e => e.tag === "a").href, "https://www.openstreetmap.org/way/42");
+  const josm = record => flatten(record).filter(e => e.tag === "a" && e.href.startsWith("http://127.0.0.1:8111/"))
+    .map(e => new URL(e.href).search);
+  assert.deepEqual(josm(ids.get("qa-list")), ["?objects=w42"]);
+  const relation = context.qaRecord({object_type:"relation", osm_id:123, details:{
+    relation_ids:[123,456], way_id:123, members:[{object_type:"node", osm_id:7}]
+  }});
+  assert.deepEqual(josm(relation), [
+    "?objects=r123&relation_members=false", "?objects=r123&relation_members=true",
+    "?objects=r456&relation_members=false", "?objects=r456&relation_members=true",
+    "?objects=w123", "?objects=n7"
+  ]);
+  assert.deepEqual(josm(context.qaRecord({details:{parent_relation_id:88}})),
+    ["?objects=r88&relation_members=false", "?objects=r88&relation_members=true"]);
+  assert.deepEqual(josm(context.qaRecord({object_type:"way", osm_id:-1,
+    details:{relation_ids:[0, "4&bad", null, 2 ** 54]}})), []);
+  assert.deepEqual(josm(context.qaRecord({identity:"R123"})),
+    ["?objects=r123&relation_members=false", "?objects=r123&relation_members=true"]);
+  assert.deepEqual(josm(context.qaRecord({identity:"Q123"})), []);
+  const many = context.qaRecord({details:{way_ids:[1,2,3,4,5]}});
+  assert.equal(josm(many).length, 4);
+  const more = many.children.find(e => e.ontoggle);
+  more.open = true;
+  more.ontoggle();
+  assert.equal(josm(many)[4], "?objects=w5");
   await ids.get("qa-next").onclick();
   assert.match(ids.get("qa-count").textContent, /51–51/);
   ids.get("qa-code").value = "missing_water_type";

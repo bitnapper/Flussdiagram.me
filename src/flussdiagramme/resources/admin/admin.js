@@ -479,11 +479,62 @@ async function select(key) {
 const qaLimit = 50;
 let qaGeneration = 0, qaOffset = 0;
 
+function qaObjects(row) {
+  const objects = new Map();
+  function add(kind, id) {
+    if (!["node", "way", "relation"].includes(kind) || !Number.isSafeInteger(id) || id <= 0) return;
+    objects.set(`${kind}/${id}`, { object_type: kind, osm_id: id });
+  }
+  add(row.object_type, row.osm_id);
+  const details = row.details || {};
+  add(details.receiver_object_type, details.receiver_osm_id);
+  for (const [key, value] of Object.entries(details)) {
+    const match = key.match(/(?:^|_)(relation|way|node)_ids?$/);
+    if (match) {
+      for (const id of Array.isArray(value) ? value : [value]) add(match[1], id);
+    }
+  }
+  if (Array.isArray(details.members)) {
+    for (const member of details.members) add(member?.object_type, member?.osm_id);
+  }
+  // Only R/W catalogue identities encode an OSM object. Q IDs are Wikidata.
+  if (!objects.size && typeof row.identity === "string") {
+    const match = row.identity.match(/^([RW])([1-9][0-9]*)$/);
+    if (match) add(match[1] === "R" ? "relation" : "way", Number(match[2]));
+  }
+  return [...objects.values()].sort((a, b) =>
+    Number(b.object_type === "relation") - Number(a.object_type === "relation"));
+}
+
+function qaObjectLinks(object) {
+  const editor = globalThis.FLUSSDIAGRAMME_OSM_EDITOR;
+  const ref = `${object.object_type}/${object.osm_id}`;
+  const group = make("span", undefined, "qa-object");
+  const load = link("In JOSM laden", editor.josmRemoteUrl(object));
+  load.title = `${ref} in JOSM laden`;
+  group.append(link(`OSM ${ref}`, `https://www.openstreetmap.org/${ref}`), load);
+  if (object.object_type === "relation") {
+    const members = link("Mit Mitgliedern laden", editor.josmRemoteUrl(object, { relationMembers: true }));
+    members.title = `${ref} mit Mitgliedern in JOSM laden`;
+    group.append(members);
+  }
+  return group;
+}
+
 function qaRecord(row) {
-  const item = make("article"), kind = row.object_type, id = row.osm_id;
+  const item = make("article");
   item.append(badge(row.severity), make("strong", [row.name, row.identity].filter(Boolean).join(" · ")));
-  if (["way", "relation", "node"].includes(kind) && Number.isSafeInteger(id) && id > 0) {
-    item.append(link(`OSM ${kind}/${id}`, `https://www.openstreetmap.org/${kind}/${id}`));
+  const objects = qaObjects(row);
+  for (const object of objects.slice(0, 4)) item.append(qaObjectLinks(object));
+  if (objects.length > 4) {
+    const more = make("details");
+    more.append(make("summary", `${objects.length - 4} weitere OSM-Objekte`));
+    more.ontoggle = () => {
+      if (!more.open) return;
+      more.ontoggle = null;
+      for (const object of objects.slice(4)) more.append(qaObjectLinks(object));
+    };
+    item.append(more);
   }
   item.append(make("p", row.message), make("small",
     (row.source === "structure" ? "OSM-Struktur" : "Gewässermodell") + " · " + row.code, "muted"));
