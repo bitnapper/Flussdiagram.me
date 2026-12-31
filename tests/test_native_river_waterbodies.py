@@ -80,6 +80,12 @@ def test_website_shares_css_and_preserves_svg_hardlinks(worker, osmium, tmp_path
         report = json.loads((root / 'build-report.json').read_text())
         if attempt == 0:
             assert report['rivers'][0]['phase_seconds']
+            page = site / 'rivers/Q1.html'
+            saved = tmp_path / 'original.html'
+            saved.hardlink_to(page)
+            stamp = page.stat().st_mtime_ns
+        else:
+            assert page.samefile(saved) and page.stat().st_mtime_ns == stamp
         styles = set()
         for folder, ident, working in [('rivers', 'Q1', 'river.svg'), ('waterbodies', 'Q2', 'Q2.svg')]:
             svg = site / folder / ident / f'{ident}.svg'

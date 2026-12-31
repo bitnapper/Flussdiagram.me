@@ -13,6 +13,7 @@ import tempfile
 from .build_locks import build_lock_paths
 from .build_options import DEFAULT_RUST_COMMAND
 from .resources import default_web_dir
+from .seo_reuse import link_pages
 from .web_assets import (DEFAULT_SITE_URL, OSM_DATA_MARKERS, build_seo_files,
                          copy_web_assets, read_legal_metadata)
 
@@ -73,6 +74,7 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
             stage = Path(temporary)
             shutil.copyfile(site / 'manifest.json', stage / 'manifest.json')
             versions = copy_web_assets(source, stage, legal_metadata=legal_metadata, installed_site=site)
+            link_pages(site, stage)
             count = build_seo_files(stage, versions, site_url, html_backend=seo_backend,
                                     sitemap_backend=seo_backend, rust_command=rust_command, model_root=site)
             # Validate every destination before installing any prepared page.

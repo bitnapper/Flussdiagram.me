@@ -25,6 +25,8 @@ def sandbox(tmp_path, script):
     (repo / 'config').mkdir(exist_ok=True)
     (repo / 'config/build.local.conf').write_text(f"PBF_REGIONS='{regions}'\nBUILD_ENGINE=rust\nBUILD_CATCHMENTS=none\n")
     if script == 'scripts/build.sh':
+        helper = Path('src/flussdiagramme/seo_reuse.py')
+        shutil.copyfile(ROOT / helper, repo / helper)
         (repo / 'var/pbf').mkdir(parents=True)
         (repo / 'var/pbf/germany-latest.osm.pbf').write_bytes(b'fixture')
     worker=repo/'worker';worker.write_text('#!/bin/sh\nexit 0\n');worker.chmod(0o700)
@@ -446,3 +448,27 @@ def test_make_rejects_missing_selected_config(tmp_path):
     assert result.returncode != 0
     assert 'Konfiguration nicht gefunden' in result.stderr
     assert not Path(env['COMMAND_LOG']).exists()
+
+
+def test_full_build_keeps_only_html_candidates_until_worker_exits(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
+    root = repo / 'dist-germany'
+    pages = root / 'site/rivers'
+    pages.mkdir(parents=True)
+    (root / 'build-report.json').write_text('{}')
+    (pages / 'Q1.html').write_text('saved')
+    (pages / 'Q2.html').symlink_to('Q1.html')
+    (pages / 'Q1').mkdir()
+    (pages / 'manual.html').write_text('other')
+    fake_command(bin_dir, 'flussdiagramme-regional-build', """import os
+from pathlib import Path
+cache = Path(os.environ['FLUSSDIAGRAMME_PREVIOUS_HTML'])
+assert sorted(p.name for p in (cache / 'rivers').iterdir()) == ['Q1.html']
+assert (cache / 'rivers/Q1.html').read_text() == 'saved'
+assert not list(Path('dist-germany').iterdir())
+Path(os.environ['COMMAND_LOG']).write_text(str(cache))
+raise SystemExit(1)
+""")
+    result = run(repo, 'scripts/build.sh', env)
+    assert result.returncode != 0
+    assert not Path(Path(env['COMMAND_LOG']).read_text()).exists()

@@ -174,3 +174,45 @@ def test_public_statistics_counts_covered_waterbodies_and_links_rankings(worker,
     assert 'href="https://test/#wikidata=Q3">See &amp; Teich</a>' in page
     assert 'OSM-Datenstand' in page and 'Build-Zeitstempel' in page
     assert 'https://test/statistik.html' in (root / 'sitemap.xml').read_text()
+
+
+def test_reuse_identical_pages_only(worker, tmp_path):
+    entries = [{'wikidata_id': 'Q1', 'name': 'West'}, {'river_id': 'W2', 'name': 'See', 'entity_kind': 'waterbody'}]
+    setup(tmp_path, entries)
+    def publish(versions=VERSIONS):
+        native.publish(tmp_path, entries, versions, 'https://test/', rust_command=worker)
+    publish()
+    river, lake = [tmp_path / 'rivers' / name for name in ('Q1.html', 'W2.html')]
+    original = tmp_path / 'original.html'
+    original.hardlink_to(river)
+    saved = tmp_path / 'lake.html'
+    saved.hardlink_to(lake)
+    stamp = lake.stat().st_mtime_ns
+    entries[0]['name'] = 'Nord'
+    publish()
+    assert lake.samefile(saved) and lake.stat().st_mtime_ns == stamp
+    assert not river.samefile(original)
+    assert 'Nord' in river.read_text() and 'West' in original.read_text()
+    publish({**VERSIONS, 'app.css': 'new'})
+    assert not lake.samefile(saved)
+    assert 'app.css?v=new' in lake.read_text()
+    river.unlink()
+    river.symlink_to(original)
+    publish()
+    assert not river.is_symlink() and 'Nord' in river.read_text()
+
+
+def test_website_refresh_keeps_unchanged_detail_page(worker, tmp_path):
+    from flussdiagramme.website_refresh import refresh
+    root = tmp_path / 'build'
+    site = root / 'site'
+    setup(site, [{'wikidata_id': 'Q1', 'name': 'West'}])
+    (root / '.native-build.json').write_text('{}')
+    (site / 'impressum.html').write_text('<!-- OSM_DATA_START -->alt<!-- OSM_DATA_END -->')
+    refresh(root, rust_command=worker)
+    page = site / 'rivers/Q1.html'
+    saved = tmp_path / 'before.html'
+    saved.hardlink_to(page)
+    stamp = page.stat().st_mtime_ns
+    refresh(root, rust_command=worker)
+    assert page.samefile(saved) and page.stat().st_mtime_ns == stamp

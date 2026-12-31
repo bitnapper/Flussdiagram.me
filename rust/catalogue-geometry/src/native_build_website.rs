@@ -585,24 +585,30 @@ pub(super) fn publish(
         })
         .collect::<Result<Vec<_>, String>>()?;
     let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
-    let paths = crate::seo_html::publish(crate::seo_html::Request {
-        schema_version: 116,
-        root: root.to_owned(),
-        staging_root: stage.path().to_owned(),
-        input_limit_bytes: limit.min(16 * 1024 * 1024),
-        output_limit_bytes: request
-            .publication_limit_bytes
-            .unwrap_or(512 * 1024 * 1024)
-            .min(crate::seo_html::NATIVE_LIMIT),
-        site_url: r.site_url.clone(),
-        index_url: format!("{}rivers.html", r.site_url),
-        stylesheet: format!("../app.css?v={}", versions["app.css"]),
-        favicon: format!("../favicon.svg?v={}", versions["favicon.svg"]),
-        css_version: versions["app.css"].clone(),
-        favicon_version: versions["favicon.svg"].clone(),
-        templates,
-        records,
-    })?;
+    let previous_site = std::env::var_os("FLUSSDIAGRAMME_PREVIOUS_HTML")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| request.output_path.join("site"));
+    let paths = crate::seo_html::publish(
+        crate::seo_html::Request {
+            schema_version: 116,
+            root: root.to_owned(),
+            staging_root: stage.path().to_owned(),
+            input_limit_bytes: limit.min(16 * 1024 * 1024),
+            output_limit_bytes: request
+                .publication_limit_bytes
+                .unwrap_or(512 * 1024 * 1024)
+                .min(crate::seo_html::NATIVE_LIMIT),
+            site_url: r.site_url.clone(),
+            index_url: format!("{}rivers.html", r.site_url),
+            stylesheet: format!("../app.css?v={}", versions["app.css"]),
+            favicon: format!("../favicon.svg?v={}", versions["favicon.svg"]),
+            css_version: versions["app.css"].clone(),
+            favicon_version: versions["favicon.svg"].clone(),
+            templates,
+            records,
+        },
+        &previous_site,
+    )?;
     adopt(stage.path(), root, paths.into_iter())?;
     let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
     phase.complete();

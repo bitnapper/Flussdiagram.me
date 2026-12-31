@@ -370,6 +370,19 @@ Wikidata item does not exist.
 
 ## SEO output at regional scale
 
+When publishing `rivers/<id>.html`, the worker compares the final HTML bytes
+with the previous page. Identical pages retain their inode and modification
+time through hard links. This also covers standing waters. Changes to the
+template, canonical URL or asset versions can affect every page. On filesystems
+without hard links the worker writes fresh files.
+
+`make incremental` can reuse pages directly from the installed site.
+`make build` temporarily links existing detail pages outside the cleaned
+output directory and removes those links on exit. `make website` uses the
+same comparison in its staging directory. With `make upload ARGS="--quick"`,
+rsync can skip files whose size and modification time match the destination.
+The default upload still compares checksums.
+
 Site preparation writes a river page for every manifest entry, `rivers.html`, `robots.txt` and `sitemap.xml`. A Sitemap is capped at 50,000 URLs and 50 MiB of uncompressed UTF-8 XML, following the [Sitemap protocol](https://www.sitemaps.org/protocol.html). Larger builds use `sitemap.xml` as an index pointing to `sitemap-0001.xml`, `sitemap-0002.xml`, and so on, all at the site root. Obsolete generated parts are removed on rebuild; custom Sitemap names are preserved. Publish these parts together with the index.
 
 Headings use locally bundled Libertinus Serif OTF fonts by default; the former TTF preview and `?heading-font=libertinus` switch have been removed. The nginx cache snippet includes both `.otf` and `.ttf`.

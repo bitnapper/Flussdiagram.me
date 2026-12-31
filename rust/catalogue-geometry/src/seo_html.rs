@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 pub(crate) const NATIVE_LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 const LIMIT: u64 = 512 * 1024 * 1024;
 const INPUT_LIMIT: u64 = 16 * 1024 * 1024;
@@ -371,9 +371,28 @@ fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {
     };
     i64::try_from(ns).map_err(|e| e.to_string())
 }
+// Compare the actual HTML, including template, canonical URL and asset versions.
+// Never write through a link into an installed or rollback snapshot.
+fn reuse_page(previous: &Path, target: &Path, text: &str) -> bool {
+    let Ok(meta) = previous.symlink_metadata() else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() != text.len() as u64 {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(previous) else {
+        return false;
+    };
+    let mut bytes = Vec::with_capacity(text.len() + 1);
+    file.take(meta.len() + 1).read_to_end(&mut bytes).is_ok()
+        && bytes == text.as_bytes()
+        && std::fs::hard_link(previous, target).is_ok()
+}
+
 fn build(
     mut r: Request,
     max_output: u64,
+    previous_site: Option<&Path>,
     mut written: impl FnMut(&str, &str),
 ) -> Result<(usize, usize), String> {
     if r.schema_version != 116
@@ -404,6 +423,12 @@ fn build(
     }
     let owned = tempfile::tempdir_in(&stage).map_err(|e| e.to_string())?;
     std::fs::create_dir(owned.path().join("rivers")).map_err(|e| e.to_string())?;
+    let previous = previous_site.unwrap_or(&root);
+    let reuse = previous.symlink_metadata().is_ok_and(|m| m.is_dir())
+        && previous
+            .join("rivers")
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_dir());
     let mut total = 0u64;
     let mut write = |name: &str, text: &str| -> Result<(), String> {
         total = total
@@ -412,7 +437,13 @@ fn build(
         if total > r.output_limit_bytes {
             return Err("SEO HTML aggregate output limit".into());
         }
-        std::fs::write(owned.path().join(name), text).map_err(|e| e.to_string())?;
+        let target = owned.path().join(name);
+        if !(reuse
+            && name.starts_with("rivers/")
+            && reuse_page(&previous.join(name), &target, text))
+        {
+            std::fs::write(target, text).map_err(|e| e.to_string())?;
+        }
         written(name, text);
         Ok(())
     };
@@ -523,9 +554,11 @@ fn build(
 
 // The native publisher inventories the finished site separately. Only
 // keep the paths needed to adopt the staged pages here.
-pub(crate) fn publish(request: Request) -> Result<Vec<String>, String> {
+pub(crate) fn publish(request: Request, previous_site: &Path) -> Result<Vec<String>, String> {
     let mut paths = Vec::with_capacity(request.records.len() + 5);
-    build(request, NATIVE_LIMIT, |name, _| paths.push(name.to_owned()))?;
+    build(request, NATIVE_LIMIT, Some(previous_site), |name, _| {
+        paths.push(name.to_owned())
+    })?;
     paths.sort_unstable();
     Ok(paths)
 }
@@ -533,7 +566,7 @@ pub(crate) fn publish(request: Request) -> Result<Vec<String>, String> {
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     let mut files = Vec::new();
-    let (records, pages) = build(request, LIMIT, |name, text| {
+    let (records, pages) = build(request, LIMIT, None, |name, text| {
         files.push(json!({"path":name,"bytes":text.len(),"sha256":format!("{:x}",Sha256::digest(text.as_bytes()))}));
     })?;
     files.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
