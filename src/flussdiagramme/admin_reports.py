@@ -4,7 +4,9 @@ import json
 import math
 from pathlib import Path
 import re
+import tempfile
 import threading
+import zlib
 
 from .detail_io import read_json as read_json
 from .admin_qa import QaIndex, report_items
@@ -259,6 +261,31 @@ def catalogue_boxes(path, wanted):
             if record['bbox']}
 
 
+class ReportDetails:
+    """Compressed, anonymous detail records for one snapshot, under AdminProject.lock."""
+
+    def __init__(self):
+        self.file = None
+
+    def append(self, row):
+        if self.file is None:
+            self.file = tempfile.TemporaryFile()
+        offset = self.file.tell()
+        data = zlib.compress(json.dumps(row, ensure_ascii=False, separators=(',', ':')).encode(), 1)
+        self.file.write(len(data).to_bytes(8, 'little'))
+        self.file.write(data)
+        return offset
+
+    def read(self, offset):
+        self.file.seek(offset)
+        length = int.from_bytes(self.file.read(8), 'little')
+        return json.loads(zlib.decompress(self.file.read(length)))
+
+    def close(self):
+        if self.file is not None:
+            self.file.close()
+
+
 class AdminProject:
     def __init__(self, output, reports=(), *, allow_missing=False):
         self.root = Path(output).resolve(strict=True)
@@ -272,6 +299,8 @@ class AdminProject:
         self.lock = threading.RLock()
         self.entries, self.rows, self.warnings = {}, [], []
         self.qa = QaIndex()
+        self.details = ReportDetails()
+        self.publications = {}
         self.stamp = None
         self.reload()
 
@@ -289,6 +318,8 @@ class AdminProject:
                     if self.stamp is not None:
                         self.qa.close()
                         self.qa = QaIndex()
+                    self.details.close()
+                    self.publications = {}
                     self.entries, self.rows = {}, []
                     self.warnings = ['Noch kein vollständiges Manifest vorhanden. Build starten oder Auftragsprotokoll prüfen.']
                     self.stamp = None
@@ -298,11 +329,8 @@ class AdminProject:
             stamp = [(str(p), p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else (str(p), None) for p in paths]
             if stamp == self.stamp:
                 return
-            manifest = read_json(paths[0])
-            if not isinstance(manifest, dict) or not isinstance(manifest.get('rivers'), list):
-                raise ValueError('Ungültiges Manifest')
             entries, rows, warnings = {}, {}, []
-            for number, entry in enumerate(manifest['rivers'], 1):
+            for number, (_, entry) in enumerate(report_items(paths[0], manifest=True), 1):
                 if not isinstance(entry, dict) or not isinstance(entry.get('artifacts', {}), dict):
                     raise ValueError('Ungültiger Manifest-Eintrag')
                 ident = identity(entry.get('river_id') or entry.get('wikidata_id'))
@@ -312,12 +340,21 @@ class AdminProject:
                                      f'{str(entry.get("river_id") or entry.get("wikidata_id"))[:120]!r}')
                 if key in entries:
                     raise ValueError(f'Manifest enthält doppelte Gewässerkennung: {key} (Eintrag {number})')
-                entries[key] = entry
+                # Keep only fields used by the console and publication checks.
+                entries[key] = {k: entry[k] for k in (
+                    'name', 'entity_kind', 'artifacts', 'length_km', 'bbox', 'osm_relation_ids',
+                    'osm_way_ids', 'osm_node_ids') if k in entry}
                 rows['object:' + key] = self.record('object:' + key, ident, entry.get('name'), 'published', 'Build', '',
                     entry.get('bbox'), entry_id=key, entity_kind=entry.get('entity_kind') or 'river', osm=entry)
             qa = QaIndex()
+            details = ReportDetails()
+            publications = {}
             if paths[1].is_file():
                 for section, row in report_items(paths[1]):
+                    if section == 'update':
+                        if isinstance(row.get('preview_job'), str) and row.get('published'):
+                            publications[row['preview_job']] = row['published']
+                        continue
                     if section == 'completed':
                         if not row:
                             warnings.append('Der letzte Build wurde nicht vollständig abgeschlossen.')
@@ -358,7 +395,9 @@ class AdminProject:
                         entity_kind=previous.get('entity_kind') or row.get('entity_kind') or 'river',
                         category=category, osm=osm_ids(previous.get('osm'), row, facts, ident=ident))
                     if status in PROBLEMS or row.get('diagnostics'):
-                        rows['object:' + key]['details'] = row
+                        rows['object:' + key]['details'] = details.append(row)
+                        if row.get('osm'):
+                            rows['object:' + key]['explicit_osm'] = any(osm_ids({'osm': row['osm']}).values())
             if paths[3].is_file():
                 try:
                     for number, (row, status, category) in enumerate(catchment_findings(read_json(paths[3]))):
@@ -426,16 +465,27 @@ class AdminProject:
                     for row in rows.values():
                         found = catalogue.get(row['entry_id'], {})
                         row['bbox'] = row['bbox'] or found.get('bbox')
-                        if not any(osm_ids({'osm': (row.get('details') or {}).get('osm')}).values()):
+                        data = row.get('details')
+                        if not (row.get('explicit_osm') or (isinstance(data, dict) and
+                                any(osm_ids({'osm': data.get('osm')}).values()))):
                             row['osm'] = osm_ids(row['osm'], found, ident=row['identity'])
                         if row['name'] == row['identity'] and found.get('name'):
                             row['name'] = str(found['name'])
                 except (OSError, ValueError) as exc:
                     warnings.append(f'Katalog: {exc}')
             for row in rows.values():
+                row.pop('explicit_osm', None)
+                # Reuse normalized ID lists if the report added no new objects.
+                entry = entries.get(row['entry_id'])
+                if entry:
+                    for field, ids in row['osm'].items():
+                        if ids and entry.get(field) == ids and all(type(v) is int for v in entry[field]):
+                            row['osm'][field] = entry[field]
                 row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'technical_reason', 'source', 'status', 'entity_kind')).casefold()
-            self.entries, self.rows, self.warnings = entries, list(rows.values()), warnings
             qa.finish()
+            self.details.close()
+            self.details, self.publications = details, publications
+            self.entries, self.rows, self.warnings = entries, list(rows.values()), warnings
             self.qa.close()
             self.qa = qa
             self.stamp = stamp
@@ -469,13 +519,19 @@ class AdminProject:
                     entry_id=entry_id or ident, entity_kind=entity_kind, osm=osm_ids(osm, ident=ident))
 
     def filtered(self, query):
+        return list(self.iter_filtered(query))
+
+    def iter_filtered(self, query):
+        # Reload swaps the whole list. Hold its reference, not the lock,
+        # while the caller scans a consistent snapshot.
         self.reload()
         words = query.get('q', '').casefold().split()
         status, source = query.get('status', 'problems'), query.get('source', '')
         with self.lock:
-            return [r for r in self.rows if (not source or r['source'] == source)
-                    and (status == 'all' or (r['status'] in PROBLEMS if status == 'problems' else r['status'] == status))
-                    and all(w in r['search'] for w in words)]
+            rows = self.rows
+        return (r for r in rows if (not source or r['source'] == source)
+                and (status == 'all' or (r['status'] in PROBLEMS if status == 'problems' else r['status'] == status))
+                and all(w in r['search'] for w in words))
 
     def artifact(self, ident, kind):
         with self.lock:
@@ -494,6 +550,8 @@ class AdminProject:
             if row is None:
                 raise ValueError('Eintrag nicht gefunden')
             result = {k: v for k, v in row.items() if k != 'search'}
+            if type(result.get('details')) is int:
+                result['details'] = self.details.read(result['details'])
             entry = self.entries.get(row['entry_id'], {})
             result['entry'] = {k: entry.get(k) for k in ('entity_kind', 'length_km')}
             result['entry'].update(row['osm'])

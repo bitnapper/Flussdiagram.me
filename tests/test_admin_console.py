@@ -694,3 +694,60 @@ def test_sandboxed_diagram_inlines_verified_stylesheet(http):
     assert b'<!--diagram-style-->' in target.read_bytes()
     (site / name).write_bytes(b'changed')
     assert call('/artifact/Q1/svg')[0] == 400
+
+
+def test_streamed_admin_start_and_detail_lifetime(project, tmp_path, monkeypatch):
+    from flussdiagramme import admin_jobs, admin_reports
+
+    manifest = project.site / 'manifest.json'
+    report = project.root / 'build-report.json'
+    data = json.loads(manifest.read_text())
+    data['rivers'][0]['unused'] = 'x' * 100000
+    write(manifest, data)
+    diagnosis = {'river_id': 'Q1', 'status': 'ok', 'diagnostics': {'name': 'Mündung', 'ids': list(range(2000))}}
+    failed = {'river_id': 'Q3', 'status': 'error', 'message': 'Fehler'}
+    write(report, {'rivers': [diagnosis, failed], 'admin_updates': [
+        {'preview_job': 'old', 'published': 'now', 'unused': 'unused'}]})
+    state = tmp_path / 'jobs'
+    write(state / 'jobs.json', dict(schema_version=1, build=str(project.root), jobs=[]))
+    original = admin_reports.read_json
+
+    def guard(path):
+        assert path not in (report, manifest)
+        return original(path)
+
+    monkeypatch.setattr(admin_reports, 'read_json', guard)
+    monkeypatch.setattr(admin_jobs, 'read_json', guard)
+    current = AdminProject(project.root)
+    jobs = JobManager(current, state)
+    try:
+        assert current.publications == {'old': 'now'}
+        assert 'unused' not in current.entries['Q1']
+        assert current.detail('object:Q3')['details'] == failed
+        assert current.detail('object:Q1')['details'] == diagnosis
+        old = current.details.file
+        assert old and not old.closed
+        write(report, {'rivers': [{'river_id': 'Q1', 'status': 'ok'}]})
+        assert 'details' not in current.detail('object:Q1')
+        assert old.closed and current.details.file is None
+        assert current.publications == {}
+    finally:
+        jobs.close()
+
+
+@pytest.mark.parametrize('bad', [{}, {'rivers': {}}, {'rivers': [3]}, {'rivers': None}])
+def test_streaming_manifest_still_rejects_invalid_structure(project, bad):
+    write(project.site / 'manifest.json', bad)
+    with pytest.raises(ValueError):
+        project.reload()
+
+
+def test_record_page_counts_and_bounds_include_off_page_rows(http, monkeypatch):
+    server, call = http
+    monkeypatch.setattr(server.project, 'filtered', lambda *_: pytest.fail('materialized all rows'))
+    code, _, body = call('/api/records?status=all&limit=1&offset=1')
+    page = json.loads(body)
+    assert code == 200 and page['total'] == 4 and page['unmapped'] == 1
+    assert page['bbox'] == [9, 49, 13, 53]
+    assert [row['identity'] for row in page['rows']] == ['W2']
+    assert call('/api/map?status=all')[0] == 200

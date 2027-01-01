@@ -122,8 +122,9 @@ class JobManager:
                     if job['status'] == 'completed' and job['action'] not in EXPORT_REVIEWS:
                         self._reports(job)
                 self._refresh_export_reports()
-                updates = {u.get('preview_job'): u for u in read_json(project.root / 'build-report.json').get('admin_updates', [])
-                           if isinstance(u, dict)} if (project.root / 'build-report.json').is_file() else {}
+                if any(job['action'] == 'publish' for job in self.jobs.values()):
+                    project.reload()
+                updates = project.publications
                 for job in self.jobs.values():
                     if job['action'] != 'publish':
                         continue
@@ -131,8 +132,8 @@ class JobManager:
                     source = self.jobs.get(source_id)
                     applied = updates.get(source_id)
                     if source and applied:
-                        job.update(status='completed', error=None, finished=job.get('finished') or applied['published'])
-                        source['published'] = applied['published']
+                        job.update(status='completed', error=None, finished=job.get('finished') or applied)
+                        source['published'] = applied
                     elif source and job['status'] == 'completed':
                         source['published'] = source.get('published') or job.get('finished') or now()
             for job in self.jobs.values():
@@ -612,13 +613,13 @@ class JobManager:
                         from .admin_rebuild import build_lock, recover
                         with build_lock(self.project.root, exclusive=True):
                             recover(self.project.root)
-                            updates = read_json(self.project.root / 'build-report.json').get('admin_updates', [])
-                            applied = next((u for u in updates if u.get('preview_job') == job['options']['source_job']), None)
+                            self.project.stamp = None
+                            self.project.reload()
+                            applied = self.project.publications.get(job['options']['source_job'])
                         if applied:
                             with self.condition:
                                 job.update(status='completed', error=None)
-                                self.jobs[job['options']['source_job']]['published'] = applied['published']
-                                self.project.stamp = None
+                                self.jobs[job['options']['source_job']]['published'] = applied
                     if job['action'] == 'publish_svg':
                         self._svg_receipt(job)
                     if job['status'] == 'completed':

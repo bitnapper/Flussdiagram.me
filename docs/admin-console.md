@@ -22,6 +22,17 @@ Ein fehlender Buildordner wird angelegt; auch ein leerer oder nach Abbruch
 unvollständiger Ordner kann geöffnet werden. Ohne Manifest bleibt die Bestandsansicht leer; Einstellungen,
 Aufträge und Protokolle stehen weiterhin zur Verfügung.
 
+## Speicherbedarf der Bestandsansicht
+
+Die Konsole liest Manifest und Buildbericht eintragsweise. Für die Suche und
+die Karte behält sie eine Übersicht im Speicher. Beim Einlesen des Buildberichts
+merkt sie sich auch, welche Vorschauen bereits veröffentlicht wurden.
+Vollständige Fehler- und Diagnoseeinträge legt sie komprimiert in einer
+temporären Datei ab. Erst beim Öffnen eines Eintrags liest sie dessen Details.
+Beim Wechsel des Bestands oder beim Beenden wird die Datei freigegeben.
+Bei großen Builds sollte im temporären Verzeichnis genügend Platz für den
+alten und den neuen Stand während des Wechsels verfügbar sein.
+
 ## QA-Befunde
 
 Der Reiter „QA-Befunde“ zeigt die strukturellen Prüfungen aus
