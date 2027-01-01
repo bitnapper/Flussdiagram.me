@@ -1,8 +1,6 @@
 """Isolated native single-river rebuilds and recoverable snapshot publication."""
 import argparse
-from contextlib import contextmanager, ExitStack
 from datetime import datetime, timezone
-import fcntl
 from hashlib import sha256
 from html import escape
 from html.parser import HTMLParser
@@ -15,7 +13,7 @@ import subprocess
 import tempfile
 
 from .detail_io import write_gzip_json
-from .build_locks import build_lock_paths
+from .build_locks import build_lock
 from .admin_reports import entry_key, identity, read_json, safe_file
 
 
@@ -50,20 +48,6 @@ def input_state(paths):
         st = path.stat()
         result.append([str(path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns])
     return result
-
-
-@contextmanager
-def build_lock(root, exclusive=False):
-    with ExitStack() as stack:
-        for path in build_lock_paths(root):
-            if path.is_symlink():
-                raise ValueError('Build-Sperre darf kein Symlink sein')
-            stream = stack.enter_context(path.open('a+b'))
-            try:
-                fcntl.flock(stream, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise ValueError('Der Build wird gerade verwendet. Auftrag später erneut starten.') from None
-        yield
 
 
 def subject(ident):

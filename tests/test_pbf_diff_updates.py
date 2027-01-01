@@ -23,6 +23,10 @@ def setup_update(tmp_path, mode="success", feed=FEED, sequence=1):
     env["DIFF_MODE"] = mode
     fake_command(bin_dir, "osmium", '''import sys,json
 from pathlib import Path
+if '-e' in sys.argv:
+    import os
+    print(json.dumps({'data':{'count':{'nodes':1}},'header':{'option':json.loads(os.environ.get('SNAPSHOT_OPTIONS','{}'))}}))
+    sys.exit(0)
 value=json.loads(Path(sys.argv[-1]).read_text())
 field=sys.argv[sys.argv.index('-g')+1]
 if field.endswith('timestamp'):print('2026-12-23T21:21:27Z')
@@ -298,3 +302,44 @@ def test_preview_failure_does_not_prevent_replication(tmp_path):
     assert "Ziel unbekannt" in result.stdout
     assert json.loads(pbf.read_text())["seq"] == 2
     assert not Path(env["COMMAND_LOG"] + ".curl").exists()
+
+
+@pytest.mark.parametrize('options', [
+    {'osmosis_replication_sequence_number': '3'},
+    {'osmosis_replication_timestamp': '2026-12-22T21:21:27Z'},
+    {'osmosis_replication_base_url': FEED.replace('dach', 'germany')},
+])
+def test_full_snapshot_rejects_regressions_and_wrong_region(tmp_path, options):
+    repo, _, env, pbf = setup_update(tmp_path, sequence=4)
+    env['SNAPSHOT_OPTIONS'] = json.dumps(options)
+    old = pbf.read_bytes()
+    result = run(repo, 'scripts/update-pbf.sh', env, '--full')
+    assert result.returncode != 0 and 'Ungültiger PBF-Download' in result.stdout
+    assert pbf.read_bytes() == old
+    assert '"old"' in pbf.with_name(pbf.name + '.http-headers').read_text()
+    assert not list(pbf.parent.glob('*.part.*'))
+
+
+@pytest.mark.skipif(not shutil.which('osmium'), reason='requires osmium-tool')
+def test_real_osmium_checks_full_body_before_replacing_snapshot(tmp_path):
+    repo, bin_dir, env, pbf = setup_update(tmp_path)
+    (bin_dir / 'osmium').unlink()
+    snapshot = tmp_path / 'snapshot.osm.pbf'
+    subprocess.run(['osmium', 'cat', '-F', 'opl', '-o', snapshot, '-'],
+                   input=b'n1 v1 x10 y52\n', check=True)
+    valid = snapshot.read_bytes()
+    pbf.write_bytes(valid)
+    env['SNAPSHOT'] = str(snapshot)
+    fake_command(bin_dir, 'curl', '''import os, shutil, sys
+if sys.argv[-1].endswith('/state.txt'): sys.exit(0)
+shutil.copyfile(os.environ['SNAPSHOT'], sys.argv[sys.argv.index('--output')+1])
+print('200', end='')
+''')
+    for candidate in (b'<html>Error</html>', valid[:-5], valid):
+        snapshot.write_bytes(candidate)
+        result = run(repo, 'scripts/update-pbf.sh', env, '--download', '--full')
+        assert (result.returncode == 0) == (candidate == valid), result.stderr
+        assert pbf.read_bytes() == valid
+        if candidate != valid:
+            assert '"old"' in pbf.with_name(pbf.name + '.http-headers').read_text()
+        assert not list(pbf.parent.glob('*.part.*'))

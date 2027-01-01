@@ -22,7 +22,10 @@ validate:
 	@FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh scripts/validate-site.sh
 
 setup:
-	@test -x .venv/bin/python || "$(PYTHON)" -m venv .venv
+	@set -e; python="$(PYTHON)"; \
+	if [ -x .venv/bin/python ]; then python=.venv/bin/python; fi; \
+	"$$python" -c 'import sys; sys.version_info >= (3, 10) or sys.exit("Fehler: Python >= 3.10 erforderlich. Gefunden: %s (%s). Aktuelles Python mit PYTHON=/pfad/zu/python3 wählen und eine veraltete .venv vorher umbenennen." % (sys.version.split()[0], sys.executable))'; \
+	test -x .venv/bin/python || "$$python" -m venv .venv
 	.venv/bin/python -m pip install --upgrade pip
 	.venv/bin/python -m pip install -e .
 	sh scripts/build-worker.sh

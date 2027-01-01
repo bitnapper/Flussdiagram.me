@@ -22,6 +22,10 @@ make setup && . .venv/bin/activate
 test -e config/build.local.conf || cp config/build.conf.example config/build.local.conf
 ```
 
+`make setup` prüft vor der Installation, ob Python 3.10 oder neuer läuft.
+Eine vorhandene `.venv` hat Vorrang. Ist sie veraltet, deaktiviere sie,
+benenne sie um und erstelle mit `make setup PYTHON=/pfad/zu/python3` eine neue.
+
 Öffne anschließend `config/build.local.conf`. Für DACH sind diese Werte ein Ausgangspunkt. Wenn der Catchment-DE-Import aktiviert ist, installiere auch `ogr2ogr` aus GDAL.
 
 ```sh
@@ -44,6 +48,11 @@ untereinander an. Ist die lokale Sequenz aktuell, endet die Prüfung für diese
 Region ohne PBF-Download. Andernfalls lädt das Skript die Änderungen.
 Ein vollständiger Download
 bleibt für fehlende oder unbrauchbare Ausgangsdateien erforderlich.
+Vor dem Austausch liest Osmium den gesamten Download. Bei großen Regionen kann
+diese Prüfung nach Abschluss der Übertragung noch einige Zeit dauern.
+Ein Lesefehler, fehlende Knoten, ein fremder Replikationsserver oder ein
+erkennbarer Rückschritt bei Zeitstempel oder vergleichbarer Sequenznummer
+lassen die bisherige PBF und ihre HTTP-Header unverändert.
 
 `make build` ersetzt den ausgewählten `dist-*`-Build nach den vorhandenen
 Pfad- und Eingabeprüfungen. Für Folgeläufe nach einem Daten- oder Codeupdate behält `make incremental`
@@ -125,6 +134,9 @@ aus gespeicherten Modellen laufen ebenfalls über Rust.
 `make upload` beziehungsweise `scripts/upload.sh` übernehmen den ausgewählten
 öffentlichen Bestand. Der Upload arbeitet auch mit einem expliziten
 `--source` und benötigt dafür keine alternative Build-Engine.
+Während des Transfers halten Kommandozeile und Admin-Interface Lesesperren für
+den Build. Läuft bereits ein schreibender Build für dieses Ziel, bricht der
+Upload vor dem Start von rsync ab. Das gilt auch für `--dry-run`.
 
 Nach einem Neubau vergleicht `make upload` Dateiinhalte, damit neue
 Zeitstempel keinen erneuten Transfer identischer Dateien auslösen.

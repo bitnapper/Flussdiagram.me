@@ -51,6 +51,7 @@ if [ "$non_interactive" = true ]; then
     remote_shell='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 fi
 set -- -a -e "$remote_shell" --omit-dir-times --delete-delay --stats \
+    --exclude='/.native-build.lock' \
     --exclude='.render-state.json' \
     --exclude='/.native-publication-state.json' \
     --exclude='/build-metrics-details.json.gz' \
@@ -82,5 +83,5 @@ else
         set -- "$@" --info=flist2
     fi
 fi
-exec rsync "$@" -- "$source_dir/" \
+exec python3 "$repo_root/src/flussdiagramme/build_locks.py" "$source_dir" "$@" -- "$source_dir/" \
     burnus.net:/jails/flussdiagramme/usr/local/www/
