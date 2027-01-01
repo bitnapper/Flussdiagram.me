@@ -3,8 +3,9 @@ CONFIG ?= $(if $(FLUSSDIAGRAMME_CONFIG),$(FLUSSDIAGRAMME_CONFIG),config/build.lo
 ARGS ?=
 PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 
-.PHONY: help size validate setup update-pbf build incremental website catchments upload benchmark
+.PHONY: help size validate setup check-tools update-pbf build incremental website catchments upload benchmark
 help:
+	@echo 'make check-tools   Check external tools without installing anything'
 	@printf '%s\n' 'make size         Measure local build and site (OUTPUT=path ARGS="--details --json")'
 	@printf '%s\n' 'make validate     Check an existing site with Nu (optional, SITE=path/to/site)'
 	@printf '%s\n' 'make setup        Prepare .venv and build the local Rust worker'
@@ -21,6 +22,9 @@ size:
 validate:
 	@FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh scripts/validate-site.sh
 
+check-tools:
+	@FLUSSDIAGRAMME_CONFIG="$(filter-out config/build.local.conf,$(CONFIG))" sh scripts/check-tools.sh
+
 setup:
 	@set -e; python="$(PYTHON)"; \
 	if [ -x .venv/bin/python ]; then python=.venv/bin/python; fi; \
@@ -28,6 +32,7 @@ setup:
 	test -x .venv/bin/python || "$$python" -m venv .venv
 	.venv/bin/python -m pip install --upgrade pip
 	.venv/bin/python -m pip install -e .
+	@$(MAKE) --no-print-directory check-tools
 	sh scripts/build-worker.sh
 	@printf '\n%s\n' 'Python-Umgebung in der aktuellen Shell aktivieren:' '  . .venv/bin/activate'
 
