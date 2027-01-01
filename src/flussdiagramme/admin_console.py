@@ -286,8 +286,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self.server.config or set(body) != {'revision', 'updates'}:
                 raise ValueError('Build-Konfiguration ist nicht verfügbar oder Anfrage ungültig')
             result = self.server.save_config(body['revision'], body['updates'])
-        elif path == '/api/qa/done' and set(body) == {'revision', 'id'}:
-            if not self.server.project.qa_done(body['revision'], body['id']):
+        elif path in {'/api/qa/done', '/api/qa/hide', '/api/qa/unhide', '/api/qa/note'}:
+            action = path.rsplit('/', 1)[1]
+            if set(body) != ({'revision', 'id', 'note'} if action == 'note' else {'revision', 'id'}):
+                raise ValueError('Ungültige QA-Anfrage')
+            if not self.server.project.qa_change(action, body['revision'], body['id'], body.get('note', '')):
                 raise ConfigConflict('Build-Bericht geändert. Bitte die Befunde neu laden.')
             self.send(200, {'ok': True})
             return

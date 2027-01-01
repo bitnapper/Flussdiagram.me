@@ -44,12 +44,26 @@ Schweregrad bezieht sich auf den jeweiligen Befund.
 
 Kategorie, Schweregrad und Prüfquelle lassen sich mit der Suche nach Namen,
 Kennungen und Meldungstext kombinieren. Die Zahlen im Kategoriemenü beziehen
-sich auf alle offenen Befunde. Die Trefferliste zeigt 50 Einträge pro Seite.
+sich auf alle Einträge der gewählten Ansicht. Die Trefferliste zeigt 50 Einträge pro Seite.
 
 „Erledigt“ blendet nur den gewählten Befund aus. Die Konsole speichert die
 Markierungen lokal in `qa-done.json` im Auftragsverzeichnis. Sie bleiben beim
 Neustart erhalten. Sobald ein Build den Build-Bericht neu schreibt, zeigt die
-Konsole alle darin enthaltenen Befunde wieder an.
+Konsole die so markierten Befunde wieder an.
+
+„Dauerhaft ausblenden“ gilt auch für künftige Builds. Unter „Ansicht →
+Dauerhaft ausgeblendet“ sind die Einträge alphabetisch nach Kategorie gruppiert.
+Dort kannst du eine Notiz speichern oder die Ausblendung aufheben. Fehlt der
+Befund im aktuellen Build, bleibt der gespeicherte Eintrag bearbeitbar.
+„Ausblendung entfernen“ sorgt dann dafür, dass der Befund bei erneutem
+Auftreten sichtbar ist.
+
+Die Konsole speichert diese Liste lokal in `qa-hidden.json` im Auftragsverzeichnis.
+Sie vergleicht Prüfquelle, Kategorie, Schweregrad, Gewässerkennung, OSM-Objekt,
+Meldung und Prüfdaten. Ändert sich einer dieser Werte, erscheint der Befund
+wieder zur Prüfung. Der Anzeigename und die Position im Bericht spielen dabei
+keine Rolle. Bei identischen Einträgen gilt die Ausblendung für ein einzelnes
+Vorkommen. Der Build-Bericht bleibt unverändert.
 
 Die OSM-Links führen zu den einzelnen Objekten des Befunds. „In JOSM laden“
 öffnet den Knoten, Weg oder die Relation über die lokale JOSM-Fernsteuerung.

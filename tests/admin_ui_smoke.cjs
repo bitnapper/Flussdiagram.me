@@ -125,7 +125,8 @@ let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, rele
 let jobs = [],
   posted = null,
   geometryCount = 0;
-let qaDone = false;
+ids.get("qa-view").append(new Option("Offen", "open"), new Option("Ausgeblendet", "hidden"));
+let qaDone = false, qaHidden = false, qaNote = "";
 let rejectPbfStart = false, confirmStop = true, rejectStop = false, shutdownPosts = 0;
 const result = (data) => ({
   ok: true,
@@ -171,7 +172,22 @@ async function fetch(url, options) {
     qaDone = true;
     return result({ok:true});
   }
+  if (["/api/qa/hide", "/api/qa/unhide", "/api/qa/note"].includes(path.pathname)) {
+    assert.equal(options.headers["X-CSRF-Token"], "csrf");
+    const body = JSON.parse(options.body);
+    assert.equal(body.revision, "build-1");
+    assert.equal(body.id, qaHidden ? "key" : 42);
+    if (path.pathname === "/api/qa/note") qaNote = body.note;
+    else qaHidden = path.pathname === "/api/qa/hide";
+    return result({ok:true});
+  }
   if (path.pathname === "/api/qa") {
+    if (path.searchParams.get("view") === "hidden") return result({
+      revision:"build-1", codes:{missing_water_type:1}, total:qaHidden ? 1 : 0,
+      rows:qaHidden ? [{id:"key", present:true, note:qaNote, code:"missing_water_type",
+        severity:"warning", message:"Gewässertyp fehlt"}] : [],
+    });
+    if (qaHidden) return result({revision:"build-1", codes:{missing_water_type:0}, total:0, rows:[]});
     const filtered = path.searchParams.get("code") === "missing_water_type";
     return result({
       revision: "build-1",
@@ -410,6 +426,22 @@ async function until(predicate) {
   await ids.get("qa-code").onchange();
   assert.match(ids.get("qa-count").textContent, /1–1 von 1/);
   assert.ok(ids.get("qa-next").disabled && ids.get("qa-back").disabled);
+  const qaButton = text => flatten(ids.get("qa-list")).find(e => e.tag === "button" && e.textContent === text);
+  await qaButton("Dauerhaft ausblenden").onclick();
+  assert.equal(ids.get("qa-list").children.length, 0);
+  ids.get("qa-view").value = "hidden";
+  await ids.get("qa-view").onchange();
+  assert.equal(ids.get("qa-list").children[0].tag, "h3");
+  assert.equal(ids.get("qa-list").children[0].textContent, "missing_water_type");
+  flatten(ids.get("qa-list")).find(e => e.tag === "input").value = "Geprüft";
+  await qaButton("Notiz speichern").onclick();
+  assert.equal(qaNote, "Geprüft");
+  await qaButton("Wieder einblenden").onclick();
+  assert.equal(ids.get("qa-list").children.length, 0);
+  ids.get("qa-view").value = "open";
+  await ids.get("qa-view").onchange();
+  ids.get("qa-code").value = "missing_water_type";
+  await ids.get("qa-code").onchange();
   await flatten(ids.get("qa-list")).find(e => e.tag === "button" && e.textContent === "Erledigt").onclick();
   assert.equal(ids.get("qa-list").children.length, 0);
   assert.match(ids.get("qa-count").textContent, /Keine passenden offenen Befunde/);

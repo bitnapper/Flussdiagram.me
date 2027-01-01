@@ -319,6 +319,8 @@ class AdminProject:
                     if self.stamp is not None:
                         self.qa.close()
                         self.qa = QaIndex()
+                        if self.qa_state:
+                            self.qa.restore(self.qa_state)
                     self.details.close()
                     self.publications = {}
                     self.entries, self.rows = {}, []
@@ -501,15 +503,22 @@ class AdminProject:
 
     def set_qa_state(self, path):
         with self.lock:
-            self.qa_state = path
-            self.qa.restore(path)
+            if self.qa_state == path:
+                return
+            if self.qa_state is None:
+                self.qa.restore(path)
+                self.qa_state = path
+            else:
+                self.qa_state = path
+                self.stamp = None
+                self.reload()
 
-    def qa_done(self, revision, ident):
+    def qa_change(self, action, revision, ident, note=''):
         with self.lock:
             self.reload()
             if revision != self.qa.revision:
                 return False
-            self.qa.mark_done(self.qa_state, ident)
+            self.qa.change(self.qa_state, action, ident, note)
             return True
 
     def qa_page(self, query):

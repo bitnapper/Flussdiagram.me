@@ -104,6 +104,9 @@
       </main>
       <section id="qa" class="list-panel" hidden aria-label="QA-Befunde">
         <form id="qa-filters">
+          <div><label for="qa-view">Ansicht</label>
+            <select id="qa-view"><option value="open">Offene Befunde</option>
+              <option value="hidden">Dauerhaft ausgeblendet</option></select></div>
           <div><label for="qa-search">Gewässer, OSM-ID oder Meldung</label>
             <input id="qa-search" type="search" placeholder="Suchen …"></div>
           <div><label for="qa-code">Kategorie</label>

@@ -524,19 +524,36 @@ function qaObjectLinks(object) {
 function qaRecord(row, revision) {
   const item = make("article");
   item.append(badge(row.severity), make("strong", [row.name, row.identity].filter(Boolean).join(" · ")));
-  const done = make("button", "Erledigt", "secondary");
-  done.title = "Diesen Befund bis zum nächsten Build ausblenden";
-  done.onclick = async () => {
-    done.disabled = true;
-    try {
-      await request("/api/qa/done", {revision, id: row.id});
-      await qaPage(qaOffset, {keepList: true});
-    } catch (error) {
-      done.disabled = false;
-      $("qa-count").textContent = error.message;
-    }
-  };
-  item.append(done);
+  const actions = make("span", undefined, "qa-actions");
+  function action(label, name, note) {
+    const button = make("button", label, "secondary");
+    button.onclick = async () => {
+      for (const control of actions.children) control.disabled = true;
+      button.disabled = true;
+      try {
+        const body = {revision, id: row.id};
+        if (note) body.note = note.value;
+        await request("/api/qa/" + name, body);
+        if (note) button.textContent = "Gespeichert";
+        else await qaPage(qaOffset, {keepList: true});
+      } catch (error) {
+        $("qa-count").textContent = error.message;
+      } finally {
+        for (const control of actions.children) control.disabled = false;
+        button.disabled = false;
+      }
+    };
+    return button;
+  }
+  if (row.present === undefined) {
+    const done = action("Erledigt", "done");
+    done.title = "Diesen Befund bis zum nächsten Build ausblenden";
+    actions.append(done, action("Dauerhaft ausblenden", "hide"));
+  } else {
+    actions.append(action(row.present ? "Wieder einblenden" : "Ausblendung entfernen", "unhide"));
+    if (!row.present) item.append(make("small", "Im aktuellen Build nicht enthalten", "muted"));
+  }
+  item.append(actions);
   const objects = qaObjects(row);
   for (const object of objects.slice(0, 4)) item.append(qaObjectLinks(object));
   if (objects.length > 4) {
@@ -556,13 +573,27 @@ function qaRecord(row, revision) {
     details.append(make("summary", "Details"), make("pre", JSON.stringify(row.details, null, 2)));
     item.append(details);
   }
+  if (row.present !== undefined) {
+    const field = make("div", undefined, "qa-note");
+    const label = make("label", "Notiz");
+    const note = make("input");
+    note.value = row.note;
+    note.maxLength = 500;
+    note.placeholder = "Grund für die Ausblendung";
+    label.append(note);
+    const save = action("Notiz speichern", "note", note);
+    note.oninput = () => { save.textContent = "Notiz speichern"; };
+    field.append(label, save);
+    item.append(field);
+  }
   return item;
 }
 
 async function qaPage(offset = 0, {keepList = false} = {}) {
   const generation = ++qaGeneration, code = $("qa-code"), list = $("qa-list");
+  const hidden = $("qa-view").value === "hidden";
   const params = new URLSearchParams({
-    q: $("qa-search").value, code: code.value, severity: $("qa-severity").value,
+    view: $("qa-view").value, q: $("qa-search").value, code: code.value, severity: $("qa-severity").value,
     source: $("qa-source").value, offset, limit: qaLimit,
   });
   $("qa-back").disabled = $("qa-next").disabled = true;
@@ -580,8 +611,15 @@ async function qaPage(offset = 0, {keepList = false} = {}) {
     qaOffset = offset;
     $("qa-count").textContent = data.total
       ? `${offset + 1}–${offset + data.rows.length} von ${data.total} Befunden`
-      : "Keine passenden offenen Befunde";
-    list.replaceChildren(...data.rows.map(row => qaRecord(row, data.revision)));
+      : hidden ? "Keine passenden dauerhaft ausgeblendeten Befunde" : "Keine passenden offenen Befunde";
+    const items = [];
+    let category;
+    for (const row of data.rows) {
+      if (hidden && row.code !== category) items.push(make("h3", row.code));
+      category = row.code;
+      items.push(qaRecord(row, data.revision));
+    }
+    list.replaceChildren(...items);
     $("qa-back").disabled = !offset;
     $("qa-next").disabled = offset + data.rows.length >= data.total;
   } catch (error) {
@@ -590,6 +628,10 @@ async function qaPage(offset = 0, {keepList = false} = {}) {
 }
 $("qa-filters").onsubmit = (event) => {
   event.preventDefault();
+  return qaPage();
+};
+$("qa-view").onchange = () => {
+  for (const id of ["qa-code", "qa-source", "qa-severity", "qa-search"]) $(id).value = "";
   return qaPage();
 };
 for (const id of ["qa-code", "qa-source", "qa-severity"]) $(id).onchange = () => qaPage();

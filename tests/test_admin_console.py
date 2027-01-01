@@ -712,6 +712,65 @@ def test_qa_done_only_hides_one_finding_until_report_replacement(http):
     assert page()['total'] == 2
 
 
+def test_permanent_qa_list_survives_rebuild_and_allows_editing(http):
+    server, call = http
+    report = server.project.root / 'build-report.json'
+    headers = {'Content-Type': 'application/json', 'X-CSRF-Token': server.token}
+    finding = dict(code='zulauf', message='Zulauf prüfen', object_type='way', osm_id=12,
+                   details={'ids': [1, 2], 'reason': 'test'})
+    model = dict(code='ablauf', message='Ablauf prüfen', severity='error')
+
+    def build(structure, models):
+        replacement = report.with_suffix('.new')
+        write(replacement, {'structural_qa': {'findings': structure},
+                            'rivers': [dict(river_id='Q1', status='ok', qa=dict(findings=models))]})
+        replacement.replace(report)
+
+    def page(params=''):
+        code, _, data = call('/api/qa?' + params)
+        assert code == 200
+        return json.loads(data)
+
+    def change(action, data, index=0, **extra):
+        body = dict(revision=data['revision'], id=data['rows'][index]['id'], **extra)
+        return call('/api/qa/' + action, body, headers)[0]
+
+    build([finding, dict(finding, osm_id=13), finding], [model])
+    original = report.read_bytes()
+    first = page()
+    assert change('hide', first) == 200
+    assert change('hide', first, 3) == 200
+    assert change('done', first, 1) == 200
+    assert page()['total'] == 1
+    assert page()['rows'][0]['id'] == first['rows'][2]['id']
+    hidden = page('view=hidden')
+    assert [row['code'] for row in hidden['rows']] == ['ablauf', 'zulauf']
+    assert hidden['codes'] == {'ablauf': 1, 'zulauf': 1}
+    assert page('view=hidden&limit=1&offset=1')['rows'][0]['osm_id'] == 12
+    assert page('view=hidden&source=model&code=ablauf&severity=error&q=pr%C3%BCfen')['total'] == 1
+    assert change('note', hidden, 1, note='x' * 501) == 400
+    assert change('note', hidden, 1, note='Vor Ort geprüft') == 200
+    assert report.read_bytes() == original
+
+    build([dict(finding, osm_id=13), dict(finding, details={'reason': 'test', 'ids': [1, 2]}),
+           dict(finding, details={'ids': [3]})], [])
+    assert change('hide', first, 1) == 409
+    assert [row['osm_id'] for row in page()['rows']] == [13, 12]
+    hidden = page('view=hidden')
+    assert [row['present'] for row in hidden['rows']] == [False, True]
+    assert hidden['rows'][1]['note'] == 'Vor Ort geprüft'
+    restarted = AdminProject(server.project.root)
+    restarted.set_qa_state(server.jobs.directory / 'qa-done.json')
+    assert restarted.qa_page({'view': 'hidden'}) == hidden
+    assert change('unhide', hidden) == 200
+    assert page()['total'] == 2
+    assert change('unhide', hidden, 1) == 200
+    assert page()['total'] == 3
+    assert page('view=hidden')['total'] == 0
+    build([finding], [model])
+    assert page()['total'] == 2
+
+
 def test_sandboxed_diagram_inlines_verified_stylesheet(http):
     server, call = http
     site = server.project.site
