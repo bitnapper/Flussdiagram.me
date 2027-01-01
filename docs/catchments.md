@@ -109,3 +109,5 @@ innerhalb der amtlichen Fläche liegen. Mehrfach belegte Kennzahlen bleiben
 ungeprüft. Ein Abstand von mehr als 1 km zum Gebiet wird gesondert angezeigt.
 Die Admin-Konsole zeigt beides im Filter **Quelle** unter **Einzugsgebiete**.
 Ein Prüfvorschlag übernimmt keine Fläche in den Kartenindex.
+
+Ein Entwurf zur Vereinheitlichung von OSM-Flusssystemen steht unter [Watershed-Relationen](watershed-relations.md).
