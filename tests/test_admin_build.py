@@ -135,7 +135,10 @@ def test_real_build_script_cleanup_and_modes_with_fake_backend(builds, monkeypat
     repo = Path(__file__).parents[1]
     root = builds.project_root
     (root / 'src/flussdiagramme').mkdir(parents=True)
-    for relative in ('scripts/build.sh', 'scripts/project-config.sh', 'src/flussdiagramme/seo_reuse.py'):
+    for relative in ('scripts/build.sh', 'scripts/project-config.sh',
+                     'src/flussdiagramme/__init__.py', 'src/flussdiagramme/build_wrapper.py',
+                     'src/flussdiagramme/build_locks.py',
+                     'src/flussdiagramme/seo_reuse.py'):
         shutil.copyfile(repo / relative, root / relative)
     (root / 'scripts/notify-job.sh').write_text('while [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
     binary = root / 'fake-bin'; binary.mkdir()

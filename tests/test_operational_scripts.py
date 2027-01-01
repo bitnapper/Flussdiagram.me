@@ -27,8 +27,9 @@ def sandbox(tmp_path, script):
     (repo / 'config').mkdir(exist_ok=True)
     (repo / 'config/build.local.conf').write_text(f"PBF_REGIONS='{regions}'\nBUILD_ENGINE=rust\nBUILD_CATCHMENTS=none\n")
     if script == 'scripts/build.sh':
-        helper = Path('src/flussdiagramme/seo_reuse.py')
-        shutil.copyfile(ROOT / helper, repo / helper)
+        for name in ('__init__.py', 'seo_reuse.py', 'build_wrapper.py'):
+            helper = progress.with_name(name)
+            shutil.copyfile(ROOT / helper, repo / helper)
         (repo / 'var/pbf').mkdir(parents=True)
         (repo / 'var/pbf/germany-latest.osm.pbf').write_bytes(b'fixture')
     worker=repo/'worker';worker.write_text('#!/bin/sh\nexit 0\n');worker.chmod(0o700)
@@ -311,9 +312,14 @@ def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):
     (repo / 'dist-unknown').mkdir()
     (repo / 'dist-unknown/precious').write_text('keep')
     fake_command(bin_dir, 'flussdiagramme-regional-build', 'raise RuntimeError("must not start")\n')
-    for target in ['.', '/', str(outside), 'dist-link', 'dist-link/', 'dist-unknown']:
+    (repo / 'dist-safe').mkdir()
+    marker = repo / 'dist-safe/build-report.json'
+    marker.write_text('keep')
+    for target in ['.', '/', str(outside), 'dist-link', 'dist-link/', 'dist-unknown',
+                   'missing/../dist-safe']:
         result = run(repo, 'scripts/build.sh', env, '--output', target)
         assert result.returncode == 2, (target, result.stdout, result.stderr)
+    assert marker.read_text() == 'keep'
     assert (outside / 'build-report.json').read_text() == '{}'
     assert (repo / 'dist-unknown/precious').read_text() == 'keep'
     assert not Path(env['COMMAND_LOG']).exists()
@@ -520,7 +526,7 @@ root.mkdir(exist_ok=True)
     assert not (repo / 'wasm-built').exists()
 
 
-def test_upload_obeys_both_native_locks_and_holds_them_during_rsync(tmp_path):
+def test_upload_obeys_wrapper_and_native_locks_and_holds_them_during_rsync(tmp_path):
     import fcntl
     from flussdiagramme.build_locks import build_lock_paths
 
@@ -568,3 +574,66 @@ exec(sys.argv[2])
                                 capture_output=True, text=True)
         assert result.returncode != 0 and 'Python >= 3.10' in result.stderr and '3.9.0' in result.stderr
         assert 'pip install' not in result.stdout
+
+
+def test_full_build_checks_each_lock_before_cleanup(tmp_path):
+    import fcntl
+    from flussdiagramme.build_locks import build_lock_paths
+
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
+    root = repo / 'dist-custom'
+    (root / 'site/rivers').mkdir(parents=True)
+    page = root / 'site/rivers/Q1.html'
+    page.write_text('published')
+    report = root / 'build-report.json'
+    report.write_text('{}')
+    fake_command(bin_dir, 'flussdiagramme-regional-build', """import os
+from pathlib import Path
+Path(os.environ['COMMAND_LOG']).touch()
+""")
+    for path in build_lock_paths(root):
+        with path.open('a+b') as handle:
+            fcntl.flock(handle, fcntl.LOCK_SH)
+            result = run(repo, 'scripts/build.sh', env, '--output=dist-custom')
+            assert result.returncode == 2 and 'gerade verwendet' in result.stderr
+            assert path.stat().st_ino == os.fstat(handle.fileno()).st_ino
+            assert page.read_text() == 'published'
+            assert report.read_text() == '{}'
+            assert not list(repo.glob('.dist-previous-html.*'))
+            assert not Path(env['COMMAND_LOG']).exists()
+
+
+def test_wrapper_blocks_same_output_until_backend_exits(tmp_path):
+    from flussdiagramme.build_locks import build_lock, build_lock_paths
+
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
+    shutil.copyfile(ROOT / 'scripts/upload.sh', repo / 'scripts/upload.sh')
+    root = repo / 'dist-germany'
+    other = repo / 'dist-other'
+    for output in (root, other):
+        (output / 'site/rivers').mkdir(parents=True)
+        (output / 'site/web-index.json').write_text('{}')
+        (output / 'build-report.json').write_text('{}')
+    fake_command(bin_dir, 'rsync', 'raise AssertionError("upload must not start")')
+    _, supervisor, inner = build_lock_paths(root)
+    fake_command(bin_dir, 'flussdiagramme-regional-build', f"""import fcntl, subprocess
+from pathlib import Path
+site = Path('dist-germany/site')
+(site / 'rivers').mkdir(parents=True, exist_ok=True)
+(site / 'web-index.json').write_text('{{}}')
+# Rust can take its native locks. Even after it releases them, an upload
+# must wait for the remaining command (including catchment processing).
+for path in ({str(supervisor)!r}, {str(inner)!r}):
+    with open(path, 'a+b') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+result = subprocess.run(['sh', 'scripts/upload.sh', '--transfer', '--dry-run'],
+                        capture_output=True, text=True)
+assert result.returncode and 'gerade verwendet' in result.stderr, result
+raise SystemExit(7)
+""")
+    for flags in (['--incremental'], []):
+        with build_lock(other, exclusive=True):
+            result = run(repo, 'scripts/build.sh', env, *flags)
+        assert result.returncode == 7, result.stdout + result.stderr
+        with build_lock(root, exclusive=True):
+            assert (root / 'site/web-index.json').exists()

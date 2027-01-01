@@ -138,6 +138,14 @@ Während des Transfers halten Kommandozeile und Admin-Interface Lesesperren für
 den Build. Läuft bereits ein schreibender Build für dieses Ziel, bricht der
 Upload vor dem Start von rsync ab. Das gilt auch für `--dry-run`.
 
+Umgekehrt brechen `make build` und `make incremental` bei einem laufenden
+Upload desselben Ausgabeordners ab. Der Vollbuild prüft die Sperren vor
+dem Sichern der HTML-Seiten und vor dem Löschen der bisherigen Ausgabe.
+Die Sperre für den Build bleibt bis zum Ende des Befehls einschließlich
+eines optionalen GKZ-Imports bestehen. Bei einem Konflikt den zweiten
+Auftrag nach Abschluss des ersten erneut starten. Andere Ausgabeordner
+haben eigene Sperren. Die Sperrdateien bleiben nach der Freigabe bestehen.
+
 Nach einem Neubau vergleicht `make upload` Dateiinhalte, damit neue
 Zeitstempel keinen erneuten Transfer identischer Dateien auslösen.
 Die Optionen [für den Upload](docs/notifications.md#inkrementeller-upload)

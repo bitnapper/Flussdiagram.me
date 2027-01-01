@@ -23,8 +23,8 @@ def test_supervisor_lock_is_shared_and_persistent(tmp_path):
 
 
 def test_lock_stays_outside_var_output(tmp_path):
-    path, _ = build_lock_paths(tmp_path / 'var')
-    assert path.parent == tmp_path
+    wrapper, path, _ = build_lock_paths(tmp_path / 'var')
+    assert wrapper.parent == path.parent == tmp_path
     assert not (tmp_path / 'var').exists()
 
 
