@@ -164,6 +164,9 @@ for region in $PBF_REGIONS; do
     validator_file="$name.http-headers"
     force_download=0
     read_revisions
+    # Diff batches may advance sequence without changing the installed file.
+    local_sequence=
+    if [ -z "$diff_reason" ]; then local_sequence=$sequence; fi
     if [ "$update_mode" = full ]; then
         force_download=1
         echo "Voll-Download für $name angefordert (--full)."
@@ -187,6 +190,10 @@ for region in $PBF_REGIONS; do
         update_dir=
         force_download=1
         echo "Diff-Update nicht möglich für $name, versuche vollständigen Download." >&2
+    fi
+    if ! command -v osmium >/dev/null 2>&1; then
+        echo "Fehler: Für die PBF-Prüfung wird osmium-tool benötigt." >&2
+        exit 1
     fi
     partial=$(mktemp "./$name.part.XXXXXX")
     headers=$(mktemp "./$name.headers.part.XXXXXX")
@@ -223,18 +230,13 @@ for region in $PBF_REGIONS; do
         echo "Fehler: Leerer PBF-Download für $region." >&2
         exit 1
     fi
+    printf 'Prüfe heruntergeladene PBF für %s …\n' "$region"
+    python3 "$repo_root/scripts/validate-pbf.py" "$partial" "$region" "$local_sequence" "$stamp"
     # A crash between the moves must cause a fresh download, never a false 304.
     rm -f -- "$validator_file"
     mv -- "$partial" "$name"
     partial=
     mv -- "$headers" "$validator_file"
     headers=
-    if command -v osmium >/dev/null 2>&1; then
-        downloaded=$(osmium fileinfo -g header.option.osmosis_replication_sequence_number "$name" 2>/dev/null) || downloaded=
-        case "$downloaded" in
-            ''|*[!0-9]*) ;;
-            *) printf 'Geladener Snapshot: Sequenz %s\n' "$downloaded" ;;
-        esac
-    fi
     printf 'Aktualisiert: %s\n' "$name"
 done

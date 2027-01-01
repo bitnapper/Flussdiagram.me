@@ -18,6 +18,8 @@ def sandbox(tmp_path, script):
     progress = Path("src/flussdiagramme/console_progress.py")
     (repo / progress).parent.mkdir(parents=True)
     shutil.copyfile(ROOT / progress, repo / progress)
+    locks = progress.with_name("build_locks.py")
+    shutil.copyfile(ROOT / locks, repo / locks)
     shutil.copyfile(ROOT / "Makefile", repo / "Makefile")
     regions = ('europe/germany/hamburg europe/germany/niedersachsen '
                'europe/germany/sachsen-anhalt europe/germany/thueringen europe/germany'
@@ -34,6 +36,13 @@ def sandbox(tmp_path, script):
     with (repo/'config/build.local.conf').open('a') as stream:stream.write(f'BUILD_RUST_COMMAND={worker}\nBUILD_RUNTIME_CONFIG={runtime}\n')
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
+    if script == 'scripts/update-pbf.sh':
+        helper = Path('scripts/validate-pbf.py')
+        shutil.copyfile(ROOT / helper, repo / helper)
+        fake_command(bin_dir, 'osmium', """import sys
+if '-e' in sys.argv:
+    print('{"data":{"count":{"nodes":1}},"header":{}}')
+""")
     if script == 'scripts/build.sh':
         fake_command(bin_dir, 'cargo', '''import sys
 from pathlib import Path
@@ -501,3 +510,53 @@ root.mkdir(exist_ok=True)
     assert result.returncode == 0, result.stderr
     assert Path(env['COMMAND_LOG']).read_text() == 'static'
     assert not (repo / 'wasm-built').exists()
+
+
+def test_upload_obeys_both_native_locks_and_holds_them_during_rsync(tmp_path):
+    import fcntl
+    from flussdiagramme.build_locks import build_lock_paths
+
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/upload.sh')
+    root = repo / 'dist-germany'
+    (root / 'site/rivers').mkdir(parents=True)
+    (root / 'site/web-index.json').write_text('{}')
+    paths = build_lock_paths(root)
+    fake_command(bin_dir, 'rsync', f'''import fcntl, pathlib, os
+for path in {list(map(str, paths))!r}:
+    with open(path, 'rb') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            continue
+        raise AssertionError('missing lock')
+pathlib.Path(os.environ['COMMAND_LOG']).touch()
+''')
+    for path in paths:
+        with path.open('a+b') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = run(repo, 'scripts/upload.sh', env, '--transfer', '--source', str(root), '--dry-run')
+            assert result.returncode != 0 and 'gerade verwendet' in result.stderr
+            assert not Path(env['COMMAND_LOG']).exists()
+    result = subprocess.run(['make', 'upload', 'ARGS=--dry-run'], cwd=repo, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0 and Path(env['COMMAND_LOG']).exists(), result.stdout
+
+
+def test_setup_checks_selected_and_existing_python_before_pip(tmp_path):
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
+    fake_command(bin_dir, 'old-python', """import sys
+assert sys.argv[1] == '-c'
+sys.version_info = (3, 9)
+sys.version = '3.9.0'
+exec(sys.argv[2])
+""")
+    old = bin_dir / 'old-python'
+    for existing in (False, True):
+        if existing:
+            (repo / '.venv/bin').mkdir(parents=True)
+            (repo / '.venv/bin/python').symlink_to(old)
+        selected = sys.executable if existing else old
+        result = subprocess.run(['make', 'setup', f'PYTHON={selected}'], cwd=repo, env=env,
+                                capture_output=True, text=True)
+        assert result.returncode != 0 and 'Python >= 3.10' in result.stderr and '3.9.0' in result.stderr
+        assert 'pip install' not in result.stdout

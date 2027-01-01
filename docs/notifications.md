@@ -45,7 +45,7 @@ bash scripts/notify-job.sh --label Upload -- rsync [bisherige Optionen und Ziele
 
 Das eingecheckte `scripts/upload.sh` verwendet den Wrapper, prüft vor dem Transfer Web-Index und Gewässerordner und behält das bestehende Ziel `/jails/flussdiagramme/usr/local/www/` auf `burnus.net`. Standardquelle ist `BUILD_OUTPUT` aus `config/build.local.conf`, ohne Konfiguration weiterhin `dist-germany`. Fehlgeschlagene Transfers werden als Fehler gemeldet.
 
-`scripts/update-pbf.sh` verwendet ebenfalls den Wrapper und lädt nur die in `PBF_REGIONS` ausgewählten Geofabrik-Extrakte (oder ausdrücklich als Argumente übergebenen Regionen). Die gemeinsame Einrichtung für Makefile, Download, Build und Upload ist in [REGIONAL.md](../REGIONAL.md#einrichtung-im-checkout) beschrieben. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; nur ein erfolgreicher, nicht leerer Download ersetzt die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die ausdrücklich ausgewählten Downloads bilden keine gemeinsame Transaktion.
+`scripts/update-pbf.sh` verwendet ebenfalls den Wrapper und lädt nur die in `PBF_REGIONS` ausgewählten Geofabrik-Extrakte (oder ausdrücklich als Argumente übergebenen Regionen). Die gemeinsame Einrichtung für Makefile, Download, Build und Upload ist in [REGIONAL.md](../REGIONAL.md#einrichtung-im-checkout) beschrieben. Jeder Download erfolgt mit HTTP-Fehlerprüfung in eine temporäre Datei; erst nach vollständiger Prüfung mit Osmium ersetzt der Download die vorherige PBF. Bei Abbruch oder Fehler wird die temporäre Datei entfernt und der Fehlerstatus beibehalten. Bereits erfolgreich aktualisierte PBFs bleiben erhalten; die ausdrücklich ausgewählten Downloads bilden keine gemeinsame Transaktion.
 
 ## Inkrementeller Upload
 
@@ -98,7 +98,8 @@ Bei vorhandenen PBFs versucht `make update-pbf` zuerst ein Diff-Update mit
 `pyosmium-up-to-date` und `osmium fileinfo`. Unter Arch/CachyOS liefern
 `python-osmium` und `osmium-tool` diese Programme; alternativ liefert
 `pip install osmium` das Pyosmium-Tool. Beide Befehle müssen im PATH liegen.
-Fehlen sie, bleibt der bisherige Download verfügbar.
+Fehlt `pyosmium-up-to-date`, bleibt der Voll-Download verfügbar.
+Für die Prüfung des Downloads ist `osmium-tool` erforderlich.
 
 Vor der Auswahl des Verfahrens zeigt das Skript den lokalen PBF-Stand
 und den Stand des regionalen Geofabrik-Feeds aus `state.txt` an. Bei
