@@ -405,6 +405,9 @@ pub(super) fn publish(
         if file(&published.join(path), path, r.file_limit_bytes)? != *ack {
             return Err("standing-water publication hash mismatch".into());
         }
+        if r.incremental && path.ends_with("/waterbody.json.gz") {
+            crate::artifact_reuse::preserve_stamp(&r.output_path.join(path), &published.join(path));
+        }
     }
     let snapshot = published.join("waterbodies");
     if !snapshot.exists() {

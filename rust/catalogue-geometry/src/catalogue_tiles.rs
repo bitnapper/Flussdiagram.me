@@ -5,7 +5,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
+use std::path::Path;
 
 const INPUT_LIMIT: u64 = 512 * 1024 * 1024;
 
@@ -252,6 +253,7 @@ fn build(mut r: Request) -> Result<Value, String> {
                     .is_some_and(|s| s.ends_with(".gz"))
             })
         }),
+        None,
         |emit| features.into_iter().try_for_each(emit),
     )?;
     let rivers = required(&r.manifest, "rivers")?
@@ -261,7 +263,7 @@ fn build(mut r: Request) -> Result<Value, String> {
         .map(index_row)
         .collect::<Result<Vec<_>, _>>()?;
     let index = index_header(&r, tiles);
-    write_index(&r.output_dir, &index, |emit| {
+    write_index(&r.output_dir, None, &index, |emit| {
         rivers.iter().try_for_each(emit)
     })?;
     let mut index = index;
@@ -272,6 +274,7 @@ fn build(mut r: Request) -> Result<Value, String> {
 fn generate_tiles(
     r: &Request,
     compressed: bool,
+    previous: Option<&Path>,
     visit: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
 ) -> Result<(Vec<Value>, Vec<Value>), String> {
     if r.schema_version != 53 {
@@ -368,7 +371,17 @@ fn generate_tiles(
         );
         let dir = r.output_dir.join("catalogue-tiles");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        std::fs::write(dir.join(&filename), bytes).map_err(|e| e.to_string())?;
+        let target = dir.join(&filename);
+        if !previous.is_some_and(|site| {
+            crate::artifact_reuse::link(
+                &site.join("catalogue-tiles").join(&filename),
+                &target,
+                bytes.len() as u64,
+                bytes.as_slice(),
+            )
+        }) {
+            std::fs::write(target, bytes).map_err(|e| e.to_string())?;
+        }
         entries.push(json!([x, y, filename]));
         files.push(json!({"filename":filename,"sha256":hash}));
     }
@@ -382,7 +395,8 @@ fn index_header(r: &Request, tiles: Vec<Value>) -> Value {
 // Keep the established key order and number formatting. Only commit the
 // index once every row has been validated and written successfully.
 fn write_index(
-    dir: &std::path::Path,
+    dir: &Path,
+    previous: Option<&Path>,
     index: &Value,
     rows: impl FnOnce(&mut dyn FnMut(&Value) -> Result<(), String>) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -419,8 +433,15 @@ fn write_index(
             .and_then(|_| out.flush())
             .map_err(|e| e.to_string())?;
     }
-    tmp.persist(dir.join("web-index.json"))
-        .map_err(|e| e.to_string())?;
+    let target = dir.join("web-index.json");
+    if let Some(site) = previous {
+        let len = tmp.as_file().metadata().map_err(|e| e.to_string())?.len();
+        tmp.rewind().map_err(|e| e.to_string())?;
+        if crate::artifact_reuse::link(&site.join("web-index.json"), &target, len, &mut tmp) {
+            return Ok(());
+        }
+    }
+    tmp.persist(target).map_err(|e| e.to_string())?;
     Ok(())
 }
 pub fn run() -> Result<Value, String> {
@@ -431,14 +452,15 @@ pub fn run() -> Result<Value, String> {
 pub(crate) fn publish(
     request: Value,
     compressed: bool,
+    previous: Option<&Path>,
     features: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
     rivers: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
 ) -> Result<usize, String> {
     let r: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
-    let (tiles, files) = generate_tiles(&r, compressed, features)?;
+    let (tiles, files) = generate_tiles(&r, compressed, previous, features)?;
     let count = files.len();
     drop(files);
-    write_index(&r.output_dir, &index_header(&r, tiles), |emit| {
+    write_index(&r.output_dir, previous, &index_header(&r, tiles), |emit| {
         rivers(&mut |entry| emit(&index_row(&entry)?))
     })?;
     Ok(count)
@@ -449,7 +471,7 @@ fn streamed_index_commits_only_complete_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("web-index.json");
     let header = json!({"schema_version":1,"bbox":null,"tile_size":0.25,"tiles":[]});
-    write_index(dir.path(), &header, |_| Ok(())).unwrap();
+    write_index(dir.path(), None, &header, |_| Ok(())).unwrap();
     let empty = std::fs::read_to_string(&path).unwrap();
     assert_eq!(
         empty,
@@ -457,14 +479,14 @@ fn streamed_index_commits_only_complete_rows() {
     );
     let first = json!(["Q1", "Öker", [], [], []]);
     let second = json!(["Q2", "Main", [7], [], []]);
-    assert!(write_index(dir.path(), &header, |emit| {
+    assert!(write_index(dir.path(), None, &header, |emit| {
         emit(&first)?;
         emit(&index_row(&json!({}))?)
     })
     .is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), empty);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    write_index(dir.path(), &header, |emit| {
+    write_index(dir.path(), None, &header, |emit| {
         emit(&first)?;
         emit(&second)
     })

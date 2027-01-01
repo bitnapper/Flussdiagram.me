@@ -320,6 +320,12 @@ fn publish(
             r.file_limit_bytes,
         )?;
         fs::remove_file(geojson).map_err(|e| e.to_string())?;
+        if r.incremental {
+            crate::artifact_reuse::preserve_stamp(
+                &r.output_path.join("rivers").join(id).join("river.json.gz"),
+                &directory.join("river.json.gz"),
+            );
+        }
     } else {
         fs::rename(geojson, directory.join("river.geojson")).map_err(|e| e.to_string())?;
     }
