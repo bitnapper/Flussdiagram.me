@@ -66,6 +66,23 @@ Katalogauswahl. Maßgeblich sind alle angegebenen PBF-Dateien zusammen. Für
 andere Regionen deshalb ein eigenes Ausgabeverzeichnis verwenden. Bei einer
 Auswahl nach ID oder Bounding Box entfällt die Bereinigung.
 
+Bei `make incremental` dürfen sich Workerzahl, Batchgröße und RAM-Budget
+ändern. Auch reine Änderungen in den Rust-Modulen für Workerwahl,
+Speichermessung, Laufzeiten und Speicherprotokolle lassen den Cache gültig.
+Alle anderen Rust-Quellen fließen standardmäßig in die Prüfsumme ein.
+Das gilt auch für neue Module. Die Ausnahmen stehen in
+`rust/catalogue-geometry/build.rs` und dürfen keine fachliche Logik enthalten.
+Ein Wechsel der Rust-Toolchain, des Build-Profils, der Abhängigkeiten oder
+der `osmium`-Programmdatei kann weiterhin einen Neuaufbau auslösen.
+
+Beim ersten Lauf nach der Umstellung auf Cache-Schema 4 werden die
+bisherigen Ergebnisse einmal neu berechnet. Das Ausgabeverzeichnis kann
+bestehen bleiben. Danach nennt `whole-build reuse unavailable` die geänderten
+Komponenten, etwa `inputs` (PBF), `worker` (Rust-Code und Build-Umgebung)
+oder `website` (Webressourcen). Auch wenn der Gesamtbuild entfällt, prüft
+Rust die Ausgabedateien. Wenn der Gesamtbuild erneut läuft, prüft Rust die
+vorhandenen Flussdaten einzeln auf Wiederverwendbarkeit.
+
 Geschützt bleiben fehlgeschlagene, zurückgestellte, zur Prüfung vorgemerkte und
 explizit ausgeschlossene Kennungen. Das Programm entfernt nur vollständige
 Cache-Verzeichnisse mit gültigen Prüfsummen und ohne zusätzliche Dateien.

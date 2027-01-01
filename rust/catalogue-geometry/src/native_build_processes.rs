@@ -179,9 +179,8 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
         let _output_lock = cache::initialize(&r.output_path, true)?;
         let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
         let input = noop::input(&r, &plan).ok();
-        if let Some((report, receipt)) = input
-            .as_deref()
-            .and_then(|input| noop::reuse(&r, input, cli))
+        if let Some((report, receipt)) =
+            input.as_ref().and_then(|input| noop::reuse(&r, input, cli))
         {
             let output = report.persist(&r.output_path)?;
             let report_digest = cache::digest(&r.output_path.join("build-report.json"))?;
@@ -289,6 +288,7 @@ struct Checkpoint {
     finalization_pending: bool,
     finalization_signature: String,
     finalization_input_signature: String,
+    runtime: Value,
     dataset_counts: Value,
     rivers: Vec<River>,
 }
@@ -390,7 +390,10 @@ fn finalize(mut value: Value) -> Result<(), String> {
     {
         return Err("native finalization requires a pending model checkpoint".into());
     }
-    if cache::signature(&r)? != checkpoint.finalization_input_signature {
+    // Even compatible workers must not be mixed within a pending build.
+    if cache::signature(&r)? != checkpoint.finalization_input_signature
+        || checkpoint.runtime["sha256"] != cache::runtime_identity()?["sha256"]
+    {
         return Err("native finalization input/runtime changed since model processing".into());
     }
     let mut rows = CatalogueFiles::new();
@@ -841,7 +844,7 @@ mod cached_finalization_tests {
             &output,
             &json!({"schema_version":127,"completed":false,
             "finalization_pending":true,"finalization_signature":"fixture",
-            "finalization_input_signature":cache::signature(&r).unwrap(),
+            "finalization_input_signature":cache::signature(&r).unwrap(),"runtime":cache::runtime_identity().unwrap(),
             "dataset_counts":{"nodes":0,"ways":0,"relations":0},"rivers":rows}),
         )
         .unwrap();
@@ -947,6 +950,21 @@ mod cached_finalization_tests {
             cache::digest(&output.join("build-report.json")).unwrap(),
             expected_hash.as_str().unwrap()
         );
+    }
+
+    #[test]
+    fn changed_worker_is_rejected_during_finalization() {
+        let (root, mut input) = fixture();
+        let output = root.path().join("output");
+        let path = output.join("build-report.json");
+        let mut report: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        report["runtime"]["sha256"] = json!("different-worker");
+        cache::report(&output, &report).unwrap();
+        input["report_sha256"] = json!(cache::digest(&path).unwrap());
+        assert!(finalize(input)
+            .unwrap_err()
+            .contains("input/runtime changed"));
+        assert!(!output.join(RESULT).exists());
     }
 
     #[test]

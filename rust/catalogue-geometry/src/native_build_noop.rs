@@ -6,7 +6,9 @@ const RECEIPT: &str = ".native-noop-state.json";
 fn content_plan(plan: &Value) -> Result<Value, String> {
     let mut plan = plan.clone();
     let fields = plan.as_object_mut().ok_or("invalid build plan")?;
-    fields.remove("incremental");
+    for key in ["incremental", "workers", "jobs", "batch_size"] {
+        fields.remove(key);
+    }
     // This limits retained intermediate data, not the generated content. In
     // auto mode it changes with available host memory between identical runs.
     // Keep file_limit_bytes: it also constrains which cached files are valid.
@@ -14,23 +16,44 @@ fn content_plan(plan: &Value) -> Result<Value, String> {
     Ok(plan)
 }
 
-pub(super) fn input(r: &Request, plan: &Value) -> Result<String, String> {
+pub(super) fn input(r: &Request, plan: &Value) -> Result<Value, String> {
     let plan = content_plan(plan)?;
     let web = r
         .website
         .as_ref()
         .map(|w| website::prepare(w, r.file_limit_bytes, &r.svg_request))
         .transpose()?
-        .map(|w| w.signature);
-    Ok(format!(
-        "{:x}",
-        Sha256::digest(
-            serde_json::to_vec(
-                &json!({"schema":3,"plan":plan,"core":cache::signature(r)?,"web":web})
-            )
-            .map_err(|e| e.to_string())?
-        )
-    ))
+        .map(|w| cache::hash(&w.signature));
+    // Keep only small digests in the receipt. Hash every core field, including
+    // future additions, without reading the PBF a second time for diagnostics.
+    let mut core = cache::signature_document(r, &cache::input_digests(r)?)?;
+    let fields = core.as_object_mut().unwrap();
+    let mut parts = json!({"plan":cache::hash(&plan), "website":web});
+    for key in ["inputs", "worker", "osmium", "libraries"] {
+        parts[key] = json!(cache::hash(&fields.remove(key).unwrap()));
+    }
+    parts["model"] = json!(cache::hash(&core));
+    Ok(parts)
+}
+
+fn changed(previous: &Value, current: &Value) -> String {
+    let keys: Vec<_> = [
+        "inputs",
+        "worker",
+        "osmium",
+        "libraries",
+        "model",
+        "plan",
+        "website",
+    ]
+    .into_iter()
+    .filter(|key| previous[*key] != current[*key])
+    .collect();
+    if keys.is_empty() {
+        "invalid receipt".into()
+    } else {
+        keys.join(", ")
+    }
 }
 
 fn tree(root: &Path, path: &Path, hash: &mut Sha256) -> Result<(), String> {
@@ -105,11 +128,11 @@ pub(super) fn save(
     r: &Request,
     plan: &Value,
     model_review: &Value,
-    before: &str,
+    before: &Value,
     report_digest: &str,
 ) -> Result<(), String> {
     let after = input(r, plan)?;
-    if after != before {
+    if &after != before {
         return Err("build inputs changed during processing".into());
     }
     let review = review_digest(r)?;
@@ -118,7 +141,7 @@ pub(super) fn save(
     if &review != model_review {
         return Err("review state changed since model processing".into());
     }
-    let value = json!({"schema":3,"input":after,"review":review,"outputs":outputs(r)?,
+    let value = json!({"schema":4,"input":after,"review":review,"outputs":outputs(r)?,
         "report":report_digest});
     write_receipt(r, &value)
 }
@@ -142,7 +165,7 @@ pub(super) fn update_report(
 
 pub(super) fn reuse(
     r: &Request,
-    input: &str,
+    input: &Value,
     cli: Option<bool>,
 ) -> Option<(report::Report, Value)> {
     if !r.incremental {
@@ -150,32 +173,54 @@ pub(super) fn reuse(
     }
     let started = Instant::now();
     let path = r.output_path.join(RECEIPT);
-    let metadata = fs::symlink_metadata(&path).ok()?;
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|e| {
+            eprintln!("Rust: whole-build reuse unavailable: cannot access receipt: {e}");
+        })
+        .ok()?;
     if !metadata.file_type().is_file() || metadata.len() > 4096 {
+        eprintln!("Rust: whole-build reuse unavailable: invalid receipt file");
         return None;
     }
-    let receipt: Value = serde_json::from_reader(fs::File::open(path).ok()?).ok()?;
-    if receipt["schema"] != 3 {
+    let receipt: Value = fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .or_else(|| {
+            eprintln!("Rust: whole-build reuse unavailable: unreadable or malformed receipt");
+            None
+        })?;
+    if receipt["schema"] != 4 {
         eprintln!("Rust: whole-build reuse unavailable: receipt version changed");
         return None;
     }
-    if receipt["input"] != input {
-        eprintln!("Rust: whole-build reuse unavailable: build inputs changed");
+    if &receipt["input"] != input {
+        eprintln!(
+            "Rust: whole-build reuse unavailable: build inputs changed ({})",
+            changed(&receipt["input"], input)
+        );
         return None;
     }
-    if receipt["review"] != review_digest(r).ok()? {
-        eprintln!("Rust: whole-build reuse unavailable: review state changed");
+    if !review_digest(r).is_ok_and(|digest| receipt["review"] == digest) {
+        eprintln!("Rust: whole-build reuse unavailable: review state changed or unreadable");
         return None;
     }
     eprintln!("Rust: unchanged inputs; verifying native output files before PBF import");
-    if receipt["outputs"] != outputs(r).ok()? {
+    if !outputs(r).is_ok_and(|digest| receipt["outputs"] == digest) {
+        eprintln!("Rust: whole-build reuse unavailable: output files changed or unreadable");
         return None;
     }
     let report_path = r.output_path.join("build-report.json");
-    let mut streamed =
-        report::Report::read(&report_path, receipt["report"].as_str()?, cli, true).ok()?;
+    let mut streamed = report::Report::read(
+        &report_path,
+        receipt["report"].as_str().unwrap_or_default(),
+        cli,
+        true,
+    )
+    .map_err(|e| eprintln!("Rust: whole-build reuse unavailable: build report: {e}"))
+    .ok()?;
     let report = &mut streamed.fields;
     if !reusable_report(report) {
+        eprintln!("Rust: whole-build reuse unavailable: incompatible or incomplete report");
         return None;
     }
     let count = streamed.successful;
@@ -215,13 +260,22 @@ pub(super) fn reuse(
 mod tests {
     use super::*;
     #[test]
-    fn auto_memory_budget_does_not_change_content_identity() {
+    fn identifies_all_changed_components() {
+        let before = json!({"worker":"a","inputs":"a","plan":"same","osmium":"a"});
+        let after = json!({"worker":"b","inputs":"b","plan":"same","osmium":"b"});
+        assert_eq!(changed(&before, &after), "inputs, worker, osmium");
+    }
+    #[test]
+    fn scheduling_and_memory_budget_do_not_change_content_identity() {
         let plan = json!({"incremental":false,"retained_limit_bytes":18681u64 * 1024 * 1024,
             "file_limit_bytes":1024,"svg_request":{"stylesheet":"css"},
             "selection":{"all":true},"future_option":true});
         let expected = content_plan(&plan).unwrap();
         let mut changed = plan.clone();
         changed["incremental"] = json!(true);
+        changed["workers"] = json!(2);
+        changed["jobs"] = json!("auto");
+        changed["batch_size"] = json!(8);
         for mib in [17432u64, 20000] {
             changed["retained_limit_bytes"] = json!(mib * 1024 * 1024);
             assert_eq!(content_plan(&changed).unwrap(), expected);
