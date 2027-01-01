@@ -66,6 +66,11 @@ The regional build writes the static website to `site/` under `BUILD_OUTPUT`.
 Use `make incremental` to refresh generated data or `make website` to update
 only the web client in an existing build. Run `make upload` to publish it.
 
+The uploader omits the root-level `manifest.json` and `catalogue.geojson`
+and removes older copies from the server. Keep both files in the local build.
+The viewer fetches `web-index.json` and uses `manifestUrl` only as a base
+for resolving relative URLs.
+
 Serve the site over HTTP so the browser can fetch local data and WebAssembly.
 For example, run the following command and open `http://localhost:8000/`.
 

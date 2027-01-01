@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import sys
 
+import pytest
+
 
 ROOT = Path(__file__).parents[1]
 
@@ -83,6 +85,7 @@ def test_upload_comparison_and_update_timing_are_independent(tmp_path):
         assert ('--checksum' in args) == ('--quick' not in options)
         assert ('--delay-updates' in args) == ('--stream' not in options)
         assert {'--omit-dir-times', '--delete-delay', '--dry-run', '--stats'} <= set(args)
+        assert {'--exclude=/manifest.json', '--exclude=/catalogue.geojson'} <= set(args)
         assert '--inplace' not in args
         assert args[-1] == 'burnus.net:/jails/flussdiagramme/usr/local/www/'
 
@@ -268,6 +271,46 @@ def test_upload_excludes_diagnostics_before_option_terminator(tmp_path):
     assert all('--exclude='+path in args[:split] for path in expected)
     assert '--delete-excluded' in args[:split]
     assert '--dry-run' in args[:split]
+
+
+def test_upload_removes_only_root_full_indexes_from_local_mirror(tmp_path):
+    rsync = shutil.which('rsync')
+    if not rsync or '--info' not in subprocess.run(
+            [rsync, '--help'], capture_output=True, text=True).stdout:
+        pytest.skip('requires rsync with --info support')
+    repo, bin_dir, env = sandbox(tmp_path, 'scripts/upload.sh')
+    site = repo / 'dist-germany/site'
+    mirror = tmp_path / 'mirror'
+    mirror.mkdir()
+    public = ['web-index.json', 'catalogue-tiles/tile.geojson.gz',
+              'rivers/Q1/river.json.gz', 'rivers/manifest.json', 'rivers/catalogue.geojson']
+    indexes = ['manifest.json', 'catalogue.geojson']
+    for name in public + indexes:
+        (site / name).parent.mkdir(parents=True, exist_ok=True)
+        (site / name).write_text('current')
+    for name in indexes:
+        (mirror / name).write_text('previous')
+
+    # Capture the actual command, then replay its options with two local paths.
+    fake_command(bin_dir, 'rsync', """import json, os, sys
+from pathlib import Path
+Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
+""")
+    for dry_run in (True, False):
+        flags = ['--dry-run'] if dry_run else []
+        result = run(repo, 'scripts/upload.sh', env, '--transfer', *flags)
+        assert result.returncode == 0, result.stderr
+        args = json.loads(Path(env['COMMAND_LOG']).read_text())
+        options = args[:args.index('--')]
+        subprocess.run([rsync, *options, '--', str(site) + '/', str(mirror)], check=True)
+        for name in indexes:
+            assert (site / name).read_text() == 'current'
+            if dry_run:
+                assert (mirror / name).read_text() == 'previous'
+            else:
+                assert not (mirror / name).exists()
+    for name in public:
+        assert (mirror / name).read_text() == 'current'
 
 
 def test_build_cleanup_removes_stale_and_hidden_files_only_in_output(tmp_path):

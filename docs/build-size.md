@@ -12,7 +12,9 @@ mit Hardlink zur Website kaum Platz freigibt.
 Der Browser lädt zunächst `web-index.json`, danach die sichtbaren Katalogkacheln
 und bei Auswahl die Gewässerdetails. Der Standardbuild komprimiert Kacheln und
 Gewässerdetails bereits mit gzip. Die Vollindizes `manifest.json` und
-`catalogue.geojson` stehen für Werkzeuge zur Verfügung.
+`catalogue.geojson` stehen lokal für Werkzeuge zur Verfügung. Die Zeile
+`Website – Vollindizes` zählt zum lokalen Speicherbedarf. Beim Upload
+werden diese beiden Dateien ausgelassen.
 
 Für eine zusätzliche Messung der möglichen gzip-Übertragungsgröße des Startindex
 verwende `python3 scripts/analyze-build-size.py dist-dach --gzip-startup`.
