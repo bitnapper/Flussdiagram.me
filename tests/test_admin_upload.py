@@ -52,6 +52,7 @@ def test_upload_uses_real_script_fixed_public_tree_and_batch_ssh(uploads, dry_ru
     assert ('--info=progress2' in args) is not dry_run
     assert {'--checksum', '--omit-dir-times', '--delay-updates', '--delete-delay'} <= set(args)
     assert '--exclude=/build-report.json' in args
+    assert {'--exclude=/manifest.json', '--exclude=/catalogue.geojson'} <= set(args)
     assert 'WRONG_CONFIG' not in log
     config = uploads.directory / job['id'] / 'upload.conf'
     assert config.stat().st_mode & 0o777 == 0o600

@@ -50,7 +50,10 @@ remote_shell=ssh
 if [ "$non_interactive" = true ]; then
     remote_shell='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 fi
+# Full indexes are local build inputs. Keep the web index and its tiles public.
 set -- -a -e "$remote_shell" --omit-dir-times --delete-delay --stats \
+    --exclude='/manifest.json' \
+    --exclude='/catalogue.geojson' \
     --exclude='/.native-build.lock' \
     --exclude='.render-state.json' \
     --exclude='/.native-publication-state.json' \

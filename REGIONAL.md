@@ -138,6 +138,13 @@ Während des Transfers halten Kommandozeile und Admin-Interface Lesesperren für
 den Build. Läuft bereits ein schreibender Build für dieses Ziel, bricht der
 Upload vor dem Start von rsync ab. Das gilt auch für `--dry-run`.
 
+Die Vollindizes `site/manifest.json` und `site/catalogue.geojson` bleiben lokal
+für die Build- und Admin-Werkzeuge erhalten. Der Browser lädt `web-index.json`
+und die benötigten Katalogkacheln. **Der erste echte Upload nach der Umstellung
+löscht vorhandene Serverkopien der beiden Vollindizes.** Externe Direktlinks
+auf diese Dateien funktionieren dann nicht mehr. Mit
+`make upload ARGS="--dry-run"` lassen sich die geplanten Löschungen vorab prüfen.
+
 Umgekehrt brechen `make build` und `make incremental` bei einem laufenden
 Upload desselben Ausgabeordners ab. Der Vollbuild prüft die Sperren vor
 dem Sichern der HTML-Seiten und vor dem Löschen der bisherigen Ausgabe.
