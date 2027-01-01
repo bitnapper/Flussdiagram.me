@@ -350,6 +350,19 @@ with the installed pages and stages only changed or missing detail pages. With `
 rsync can skip files whose size and modification time match the destination.
 The default upload still compares checksums.
 
+After installing a successful refresh, `make website` removes obsolete detail
+pages, numbered sitemap parts and supported web assets only when a previous
+publication recorded the file and its SHA-256 checksum still matches. The
+current manifest protects unchanged pages omitted from the staging directory.
+The cleanup skips symlinks, untracked or modified files, models, map tiles,
+renderer files and catchments. It reports the file count and logical bytes
+removed. Hardlinks can reduce the space actually freed.
+
+The first refresh uses the native publication inventory. Later refreshes
+store their checksums in `.native-website-refresh.jsonl.gz` in the build
+directory outside `site/`. Keep this file for subsequent refreshes. If no
+inventory is available, the refresh leaves unverified old files in place.
+
 Site preparation writes a river page for every manifest entry, `rivers.html`, `robots.txt` and `sitemap.xml`. A Sitemap is capped at 50,000 URLs and 50 MiB of uncompressed UTF-8 XML, following the [Sitemap protocol](https://www.sitemaps.org/protocol.html). Larger builds use `sitemap.xml` as an index pointing to `sitemap-0001.xml`, `sitemap-0002.xml`, and so on, all at the site root. Obsolete generated parts are removed on rebuild; custom Sitemap names are preserved. Publish these parts together with the index.
 
 Headings use locally bundled Libertinus Serif OTF fonts by default; the former TTF preview and `?heading-font=libertinus` switch have been removed. The nginx cache snippet includes both `.otf` and `.ttf`.
