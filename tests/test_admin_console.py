@@ -679,6 +679,39 @@ def test_qa_pages_stream_both_sources_and_refresh(http, monkeypatch):
     assert page('')['total'] == 0
 
 
+def test_qa_done_only_hides_one_finding_until_report_replacement(http):
+    server, call = http
+    report = server.project.root / 'build-report.json'
+    finding = dict(code='broken', message='Zulauf prüfen')
+    write(report, {'qa': {'findings': [finding, finding]}, 'rivers': []})
+    original = report.read_bytes()
+    headers = {'Content-Type': 'application/json', 'X-CSRF-Token': server.token}
+
+    def page():
+        return json.loads(call('/api/qa?code=broken&q=Zulauf&limit=1')[2])
+
+    first = page()
+    body = dict(revision=first['revision'], id=first['rows'][0]['id'])
+    assert call('/api/qa/done', body)[0] == 403
+    assert call('/api/qa/done', dict(body, id=True), headers)[0] == 400
+    assert call('/api/qa/done', body, headers)[0] == 200
+    assert call('/api/qa/done', body, headers)[0] == 200
+    assert report.read_bytes() == original
+    server.project.stamp = None
+    remaining = page()
+    assert remaining['total'] == remaining['codes']['broken'] == 1
+    assert remaining['rows'][0]['id'] != body['id']
+    restarted = AdminProject(server.project.root)
+    restarted.set_qa_state(server.jobs.directory / 'qa-done.json')
+    assert restarted.qa_page({})['rows'] == remaining['rows']
+    replacement = report.with_suffix('.new')
+    replacement.write_bytes(original)
+    os.utime(replacement, ns=(report.stat().st_atime_ns, report.stat().st_mtime_ns))
+    replacement.replace(report)
+    assert call('/api/qa/done', body, headers)[0] == 409
+    assert page()['total'] == 2
+
+
 def test_sandboxed_diagram_inlines_verified_stylesheet(http):
     server, call = http
     site = server.project.site

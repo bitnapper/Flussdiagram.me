@@ -1,7 +1,10 @@
 """Stream the build report once and page its findings from a temporary index."""
 from contextlib import closing
+from hashlib import sha256
 import json
+from pathlib import Path
 import sqlite3
+import tempfile
 import weakref
 
 import ijson
@@ -48,7 +51,10 @@ def report_items(path, *, manifest=False):
 class QaIndex:
     """One private temporary database per report revision, guarded by AdminProject.lock."""
 
-    def __init__(self):
+    def __init__(self, report_stamp=None):
+        # Row numbers are stable only within the same streamed report.
+        self.revision = sha256(repr(report_stamp).encode()).hexdigest()
+        self.done = set()
         self.db = sqlite3.connect('', check_same_thread=False)
         self.close = weakref.finalize(self, self.db.close)
         self.codes = {}
@@ -74,6 +80,37 @@ class QaIndex:
         self.db.commit()
         self.codes = dict(sorted(self.codes.items()))
 
+    def _hide(self, ident):
+        row = self.db.execute('SELECT code FROM findings WHERE rowid = ?', (ident,)).fetchone()
+        if row:
+            self.db.execute('DELETE FROM findings WHERE rowid = ?', (ident,))
+            self.codes[row[0]] -= 1
+            self.done.add(ident)
+
+    def restore(self, path):
+        if not path.is_file():
+            return
+        state = json.loads(path.read_text(encoding='utf-8'))
+        if state['revision'] == self.revision:
+            with self.db:
+                for ident in state['done']:
+                    self._hide(ident)
+
+    def mark_done(self, path, ident):
+        if type(ident) is not int or not 0 < ident < 2**63:
+            raise ValueError('Ungültige Befundnummer')
+        if ident in self.done:
+            return
+        if not self.db.execute('SELECT 1 FROM findings WHERE rowid = ?', (ident,)).fetchone():
+            raise ValueError('Unbekannter QA-Befund')
+        with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+            temporary = Path(directory) / path.name
+            state = dict(revision=self.revision, done=sorted(self.done | {ident}))
+            temporary.write_text(json.dumps(state), encoding='utf-8')
+            temporary.replace(path)
+        with self.db:
+            self._hide(ident)
+
     def page(self, query):
         offset = min(2**63 - 1, max(0, int(query.get('offset', 0))))
         limit = min(200, max(1, int(query.get('limit', 50))))
@@ -88,6 +125,7 @@ class QaIndex:
         where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
         with closing(self.db.cursor()) as cursor:
             total = cursor.execute('SELECT count(*) FROM findings' + where, args).fetchone()[0]
-            rows = cursor.execute('SELECT data FROM findings' + where + ' ORDER BY rowid LIMIT ? OFFSET ?',
+            rows = cursor.execute('SELECT rowid, data FROM findings' + where + ' ORDER BY rowid LIMIT ? OFFSET ?',
                                   [*args, limit, offset])
-            return dict(codes=self.codes, total=total, rows=[json.loads(data) for data, in rows])
+            return dict(revision=self.revision, codes=self.codes.copy(), total=total,
+                        rows=[dict(json.loads(data), id=ident) for ident, data in rows])

@@ -125,6 +125,7 @@ let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, rele
 let jobs = [],
   posted = null,
   geometryCount = 0;
+let qaDone = false;
 let rejectPbfStart = false, confirmStop = true, rejectStop = false, shutdownPosts = 0;
 const result = (data) => ({
   ok: true,
@@ -164,12 +165,19 @@ async function fetch(url, options) {
       pbf_directory: "/test/var/pbf",
       pbf_files: [{name:"dach-latest.osm.pbf",bytes:1048576}],
     });
+  if (path.pathname === "/api/qa/done") {
+    assert.equal(options.headers["X-CSRF-Token"], "csrf");
+    assert.deepEqual(JSON.parse(options.body), {revision:"build-1", id:42});
+    qaDone = true;
+    return result({ok:true});
+  }
   if (path.pathname === "/api/qa") {
     const filtered = path.searchParams.get("code") === "missing_water_type";
     return result({
-      codes: {missing_water_type: 1, broken: 50},
-      total: filtered ? 1 : 51,
-      rows: [{code: "missing_water_type", source: "structure", severity: "warning",
+      revision: "build-1",
+      codes: {missing_water_type: qaDone ? 0 : 1, broken: 50},
+      total: filtered ? (qaDone ? 0 : 1) : 51,
+      rows: qaDone ? [] : [{id:42, code: "missing_water_type", source: "structure", severity: "warning",
         object_type: "way", osm_id: 42, message: "Gewässertyp fehlt", identity: "W42",
         details: {natural: "water"}}],
     });
@@ -402,6 +410,10 @@ async function until(predicate) {
   await ids.get("qa-code").onchange();
   assert.match(ids.get("qa-count").textContent, /1–1 von 1/);
   assert.ok(ids.get("qa-next").disabled && ids.get("qa-back").disabled);
+  await flatten(ids.get("qa-list")).find(e => e.tag === "button" && e.textContent === "Erledigt").onclick();
+  assert.equal(ids.get("qa-list").children.length, 0);
+  assert.match(ids.get("qa-count").textContent, /Keine passenden offenen Befunde/);
+  assert.equal(ids.get("qa-code").value, "missing_water_type");
   tabs.find(e => e.dataset.tab === "jobs").onclick();
   await until(() => ids.get("job-retention-days").value === "6");
   assert.equal(ids.get("job-retention-days").value,"6");

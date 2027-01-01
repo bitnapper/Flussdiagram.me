@@ -298,6 +298,7 @@ class AdminProject:
         self.report_paths = [Path(p).resolve(strict=True) for p in reports]
         self.lock = threading.RLock()
         self.entries, self.rows, self.warnings = {}, [], []
+        self.qa_state = None
         self.qa = QaIndex()
         self.details = ReportDetails()
         self.publications = {}
@@ -326,7 +327,13 @@ class AdminProject:
                     return
             paths = [self.site / 'manifest.json', self.root / 'build-report.json',
                      self.site / 'catalogue.geojson', self.site / 'catchments-report.json', *self.report_paths]
-            stamp = [(str(p), p.stat().st_mtime_ns, p.stat().st_size) if p.is_file() else (str(p), None) for p in paths]
+            stamp = []
+            for path in paths:
+                if path.is_file():
+                    info = path.stat()
+                    stamp.append((str(path), info.st_ino, info.st_mtime_ns, info.st_size))
+                else:
+                    stamp.append((str(path), None))
             if stamp == self.stamp:
                 return
             entries, rows, warnings = {}, {}, []
@@ -346,7 +353,7 @@ class AdminProject:
                     'osm_way_ids', 'osm_node_ids') if k in entry}
                 rows['object:' + key] = self.record('object:' + key, ident, entry.get('name'), 'published', 'Build', '',
                     entry.get('bbox'), entry_id=key, entity_kind=entry.get('entity_kind') or 'river', osm=entry)
-            qa = QaIndex()
+            qa = QaIndex(stamp[1])
             details = ReportDetails()
             publications = {}
             if paths[1].is_file():
@@ -483,12 +490,27 @@ class AdminProject:
                             row['osm'][field] = entry[field]
                 row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'technical_reason', 'source', 'status', 'entity_kind')).casefold()
             qa.finish()
+            if self.qa_state:
+                qa.restore(self.qa_state)
             self.details.close()
             self.details, self.publications = details, publications
             self.entries, self.rows, self.warnings = entries, list(rows.values()), warnings
             self.qa.close()
             self.qa = qa
             self.stamp = stamp
+
+    def set_qa_state(self, path):
+        with self.lock:
+            self.qa_state = path
+            self.qa.restore(path)
+
+    def qa_done(self, revision, ident):
+        with self.lock:
+            self.reload()
+            if revision != self.qa.revision:
+                return False
+            self.qa.mark_done(self.qa_state, ident)
+            return True
 
     def qa_page(self, query):
         with self.lock:

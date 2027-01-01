@@ -573,6 +573,7 @@ button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font
 }
 .qa-pages { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0; }
 #qa-list article { border-top: 1px solid var(--line); padding: 16px 0; overflow-wrap: anywhere; }
+#qa-list button { padding: 4px 10px; font-size: .875rem; }
 #qa-list strong { margin: 0 12px; }
 #qa-list .qa-object { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
 #qa-list p { margin: 8px 0; }

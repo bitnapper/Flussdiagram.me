@@ -44,7 +44,13 @@ Schweregrad bezieht sich auf den jeweiligen Befund.
 
 Kategorie, Schweregrad und Prüfquelle lassen sich mit der Suche nach Namen,
 Kennungen und Meldungstext kombinieren. Die Zahlen im Kategoriemenü beziehen
-sich auf alle Befunde. Die Trefferliste zeigt 50 Einträge pro Seite.
+sich auf alle offenen Befunde. Die Trefferliste zeigt 50 Einträge pro Seite.
+
+„Erledigt“ blendet nur den gewählten Befund aus. Die Konsole speichert die
+Markierungen lokal in `qa-done.json` im Auftragsverzeichnis. Sie bleiben beim
+Neustart erhalten. Sobald ein Build den Build-Bericht neu schreibt, zeigt die
+Konsole alle darin enthaltenen Befunde wieder an.
+
 Die OSM-Links führen zu den einzelnen Objekten des Befunds. „In JOSM laden“
 öffnet den Knoten, Weg oder die Relation über die lokale JOSM-Fernsteuerung.
 Für Relationen lädt „Mit Mitgliedern laden“ zusätzlich die Mitglieder.

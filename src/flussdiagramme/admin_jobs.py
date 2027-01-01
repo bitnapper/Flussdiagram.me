@@ -139,6 +139,7 @@ class JobManager:
             for job in self.jobs.values():
                 if job['action'] == 'publish_svg':
                     self._svg_receipt(job)
+            project.set_qa_state(self.directory / 'qa-done.json')
             self._save()
             self.cleanup(force=True)
         except Exception:

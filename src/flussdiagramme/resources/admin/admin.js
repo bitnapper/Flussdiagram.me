@@ -521,9 +521,22 @@ function qaObjectLinks(object) {
   return group;
 }
 
-function qaRecord(row) {
+function qaRecord(row, revision) {
   const item = make("article");
   item.append(badge(row.severity), make("strong", [row.name, row.identity].filter(Boolean).join(" · ")));
+  const done = make("button", "Erledigt", "secondary");
+  done.title = "Diesen Befund bis zum nächsten Build ausblenden";
+  done.onclick = async () => {
+    done.disabled = true;
+    try {
+      await request("/api/qa/done", {revision, id: row.id});
+      await qaPage(qaOffset, {keepList: true});
+    } catch (error) {
+      done.disabled = false;
+      $("qa-count").textContent = error.message;
+    }
+  };
+  item.append(done);
   const objects = qaObjects(row);
   for (const object of objects.slice(0, 4)) item.append(qaObjectLinks(object));
   if (objects.length > 4) {
@@ -546,7 +559,7 @@ function qaRecord(row) {
   return item;
 }
 
-async function qaPage(offset = 0) {
+async function qaPage(offset = 0, {keepList = false} = {}) {
   const generation = ++qaGeneration, code = $("qa-code"), list = $("qa-list");
   const params = new URLSearchParams({
     q: $("qa-search").value, code: code.value, severity: $("qa-severity").value,
@@ -554,7 +567,7 @@ async function qaPage(offset = 0) {
   });
   $("qa-back").disabled = $("qa-next").disabled = true;
   $("qa-count").textContent = "Befunde werden geladen …";
-  list.replaceChildren();
+  if (!keepList) list.replaceChildren();
   try {
     const data = await request("/api/qa?" + params);
     if (generation !== qaGeneration) return;
@@ -563,12 +576,12 @@ async function qaPage(offset = 0) {
       ...Object.entries(data.codes).map(([key, n]) => new Option(key + " (" + n + ")", key)));
     if (selected && !Object.hasOwn(data.codes, selected)) return qaPage();
     code.value = selected;
-    if (offset && !data.rows.length) return qaPage();
+    if (offset && !data.rows.length) return qaPage(Math.floor(Math.max(0, data.total - 1) / qaLimit) * qaLimit);
     qaOffset = offset;
     $("qa-count").textContent = data.total
       ? `${offset + 1}–${offset + data.rows.length} von ${data.total} Befunden`
-      : "Keine passenden Befunde im Build-Bericht";
-    list.replaceChildren(...data.rows.map(qaRecord));
+      : "Keine passenden offenen Befunde";
+    list.replaceChildren(...data.rows.map(row => qaRecord(row, data.revision)));
     $("qa-back").disabled = !offset;
     $("qa-next").disabled = offset + data.rows.length >= data.total;
   } catch (error) {
