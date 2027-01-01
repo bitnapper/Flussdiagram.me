@@ -41,6 +41,10 @@ Das kann bei großen Flüssen länger dauern. JOSM muss auf dem Rechner mit
 dem Browser laufen und die Fernsteuerung muss aktiviert sein. Die Befunde
 selbst lösen keine Anfragen an JOSM aus. „Details“ zeigt die Prüfdaten.
 
+Bei `disconnected_main_relation` ergänzt die Konsole fehlende Objektverweise
+aus dem Manifest des Builds. Für jede dort zugeordnete Hauptlauf-Relation
+stehen beide JOSM-Links bereit. Dafür genügt ein Neustart der Konsole.
+
 Die Konsole liest den Bericht mit `ijson` abschnittsweise und legt einen
 temporären SQLite-Index an. Er wird bei geänderten Eingabedateien erneuert
 und beim Beenden verworfen. Die öffentliche Website bleibt unverändert.

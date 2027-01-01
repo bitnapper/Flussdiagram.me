@@ -337,6 +337,13 @@ class AdminProject:
                     if not isinstance(model_qa, dict) or not isinstance(model_qa.get('findings', []), list):
                         raise ValueError('Ungültige QA-Befunde im Build-Bericht')
                     for finding in model_qa.get('findings', []):
+                        # The connectivity check covers the whole main course, which
+                        # can span several OSM relations under one Wikidata ID.
+                        if (isinstance(finding, dict) and finding.get('code') == 'disconnected_main_relation'
+                                and not finding.get('osm_id') and not finding.get('details')):
+                            relations = entries.get(key, {}).get('osm_relation_ids')
+                            if isinstance(relations, list) and relations:
+                                finding = dict(finding, details={'relation_ids': relations})
                         qa.add(finding, 'model', ident, row.get('name') or facts.get('name') or previous.get('name'))
                     error = row.get('error') or row.get('message') or row.get('reason') or ''
                     category = error.get('category') if isinstance(error, dict) else None

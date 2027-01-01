@@ -625,6 +625,19 @@ def test_main_course_category_in_admin_report(project, category, label):
     assert project.filtered({'q': label, 'status': 'problems'})
 
 
+def test_disconnected_main_relation_links_from_manifest(project):
+    finding = dict(code='disconnected_main_relation', message='Getrennter Hauptlauf',
+                   object_type=None, osm_id=None, details=None)
+    write(project.root / 'build-report.json', {'rivers': [
+        {'river_id': 'Q1', 'status': 'ok', 'qa': {'findings': [
+            finding, dict(finding, details={'relation_ids': [42]}),
+            dict(finding, code='other')]}},
+        {'river_id': 'Q3', 'status': 'error', 'qa': {'findings': [finding]}},
+    ]})
+    rows = project.qa_page({})['rows']
+    assert [row['details'] for row in rows] == [{'relation_ids': [9]}, {'relation_ids': [42]}, None, None]
+
+
 def test_qa_pages_stream_both_sources_and_refresh(http, monkeypatch):
     from flussdiagramme import admin_reports
 

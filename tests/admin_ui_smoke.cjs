@@ -370,6 +370,11 @@ async function until(predicate) {
   const josm = record => flatten(record).filter(e => e.tag === "a" && e.href.startsWith("http://127.0.0.1:8111/"))
     .map(e => new URL(e.href).search);
   assert.deepEqual(josm(ids.get("qa-list")), ["?objects=w42"]);
+  assert.deepEqual(josm(context.qaRecord({code:"disconnected_main_relation", identity:"Q1",
+    details:{relation_ids:[9,17]}})), [
+    "?objects=r9&relation_members=false", "?objects=r9&relation_members=true",
+    "?objects=r17&relation_members=false", "?objects=r17&relation_members=true"
+  ]);
   const relation = context.qaRecord({object_type:"relation", osm_id:123, details:{
     relation_ids:[123,456], way_id:123, members:[{object_type:"node", osm_id:7}]
   }});
