@@ -1,20 +1,18 @@
 """Refresh a native website from its manifest, without loading OSM or models."""
 import argparse
-from contextlib import ExitStack
 from datetime import datetime
-import fcntl
 from html import escape
+import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 
-from .build_locks import build_lock_paths
+from .build_locks import build_lock
 from .build_options import DEFAULT_RUST_COMMAND
 from .resources import default_web_dir
-from .seo_reuse import link_pages
-from .web_assets import (DEFAULT_SITE_URL, OSM_DATA_MARKERS, build_seo_files,
+from .native_contracts import unicode_name_contract
+from .web_assets import (DEFAULT_SITE_URL, OSM_DATA_MARKERS, _site_url,
                          copy_web_assets, read_legal_metadata)
 
 START, END = OSM_DATA_MARKERS
@@ -40,9 +38,42 @@ def source_section(paths, osmium):
             'nicht das Datum der Diagrammerzeugung:</p><ul>' + ''.join(rows) + '</ul>')
 
 
+def _install_tree(stage, site, *, validate):
+    # scandir keeps only the current directory stack, even for millions of pages.
+    with os.scandir(stage) as items:
+        for item in items:
+            target = site / item.name
+            if item.is_symlink() or target.is_symlink():
+                raise ValueError(f'Unsicheres Website-Ziel: {target}')
+            if item.is_dir():
+                if validate and target.exists() and not target.is_dir():
+                    raise ValueError(f'Ungültiges Website-Verzeichnis: {target}')
+                if not validate:
+                    target.mkdir(exist_ok=True)
+                _install_tree(item.path, target, validate=validate)
+            elif not item.is_file() or (validate and target.exists() and not target.is_file()):
+                raise ValueError(f'Ungültige Website-Datei: {target}')
+            elif not validate:
+                os.replace(item.path, target)
+
+
+def _prepare_pages(stage, versions, site_url, rust_command):
+    # Only small configuration data crosses stdin. The worker streams the
+    # installed manifest and returns a count instead of one receipt per page.
+    from .cli import resolve_rust_command
+    command = resolve_rust_command(rust_command)
+    request = dict(root=str(stage), site_url=_site_url(site_url), casefold=unicode_name_contract()[0],
+                   css_version=versions['app.css'], favicon_version=versions['favicon.svg'])
+    result = subprocess.run([command, '--refresh-website'], input=json.dumps(request),
+                            text=True, stdout=subprocess.PIPE, check=True)
+    response = json.loads(result.stdout)
+    if not isinstance(response, dict) or type(response.get('pages')) is not int or response['pages'] < 0:
+        raise ValueError('Ungültige Antwort zur Website-Aktualisierung')
+    return response['pages']
+
+
 def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_SITE_URL,
             rust_command=None):
-    seo_backend = 'rust'
     output = Path(output)
     if output.is_symlink():
         raise ValueError('Website-Ausgabe darf kein Symlink sein')
@@ -59,12 +90,7 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
         if (item.name in reserved or item.name.startswith(('sitemap', 'catchments-'))
                 or (item.name.startswith('.') and item.name != '.well-known')):
             raise ValueError(f'Webressource kollidiert mit generierten Daten: {item.name}')
-    with ExitStack() as stack:
-        for lock_path in build_lock_paths(root):
-            if lock_path.is_symlink():
-                raise ValueError('Build-Lock darf kein Symlink sein')
-            lock = stack.enter_context(lock_path.open('a+b'))
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with build_lock(root, exclusive=True):
         legal_metadata = read_legal_metadata(site / 'impressum.html')
         if paths:
             legal_metadata[OSM_DATA_MARKERS] = source_section(paths, osmium)
@@ -72,24 +98,10 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
             raise ValueError('Kein gespeicherter Datenstand; ursprüngliche PBF mit --pbf-input angeben')
         with tempfile.TemporaryDirectory(prefix='.website-refresh-', dir=root) as temporary:
             stage = Path(temporary)
-            shutil.copyfile(site / 'manifest.json', stage / 'manifest.json')
             versions = copy_web_assets(source, stage, legal_metadata=legal_metadata, installed_site=site)
-            link_pages(site, stage)
-            count = build_seo_files(stage, versions, site_url, html_backend=seo_backend,
-                                    sitemap_backend=seo_backend, rust_command=rust_command, model_root=site)
-            # Validate every destination before installing any prepared page.
-            for path in stage.rglob('*'):
-                relative = path.relative_to(stage)
-                if relative == Path('manifest.json'):
-                    continue
-                target = site / relative
-                if target.is_symlink() or not target.resolve().is_relative_to(site):
-                    raise ValueError(f'Unsicheres Website-Ziel: {target}')
-            for path in stage.rglob('*'):
-                if path.is_file() and path.name != 'manifest.json':
-                    target = site / path.relative_to(stage)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(path, target)
+            count = _prepare_pages(stage, versions, site_url, rust_command)
+            _install_tree(stage, site, validate=True)
+            _install_tree(stage, site, validate=False)
             # Website changes invalidate the full-build shortcut, never river checkpoints.
             (root / '.native-noop-state.json').unlink(missing_ok=True)
     return count
@@ -109,6 +121,9 @@ def main(argv=None):
     if not args.rust_command:
         parser.error('--rust-command benötigt einen ausführbaren Rust-Worker')
     try:
+        if (os.environ.get('FLUSSDIAGRAMME_BUILD_LOCAL_WORKER') == '1'
+                and Path(args.rust_command).resolve() == Path(DEFAULT_RUST_COMMAND).resolve()):
+            subprocess.run(['sh', 'scripts/build-worker.sh'], check=True)
         count = refresh(args.output, args.pbf_input, source=args.web_assets,
                         osmium=args.osmium_command, site_url=args.site_url, rust_command=args.rust_command)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

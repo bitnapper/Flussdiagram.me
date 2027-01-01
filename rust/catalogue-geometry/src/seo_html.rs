@@ -373,7 +373,7 @@ fn stamp(metadata: &std::fs::Metadata) -> Result<i64, String> {
 }
 // Compare the actual HTML, including template, canonical URL and asset versions.
 // Never write through a link into an installed or rollback snapshot.
-fn reuse_page(previous: &Path, target: &Path, text: &str) -> bool {
+fn same_page(previous: &Path, text: &str) -> bool {
     let Ok(meta) = previous.symlink_metadata() else {
         return false;
     };
@@ -384,15 +384,14 @@ fn reuse_page(previous: &Path, target: &Path, text: &str) -> bool {
         return false;
     };
     let mut bytes = Vec::with_capacity(text.len() + 1);
-    file.take(meta.len() + 1).read_to_end(&mut bytes).is_ok()
-        && bytes == text.as_bytes()
-        && std::fs::hard_link(previous, target).is_ok()
+    file.take(meta.len() + 1).read_to_end(&mut bytes).is_ok() && bytes == text.as_bytes()
 }
 
 fn build(
     mut r: Request,
     max_output: u64,
     previous_site: Option<&Path>,
+    changes_only: bool,
     mut written: impl FnMut(&str, &str),
 ) -> Result<(usize, usize), String> {
     if r.schema_version != 116
@@ -438,10 +437,14 @@ fn build(
             return Err("SEO HTML aggregate output limit".into());
         }
         let target = owned.path().join(name);
-        if !(reuse
-            && name.starts_with("rivers/")
-            && reuse_page(&previous.join(name), &target, text))
-        {
+        let unchanged =
+            reuse && name.starts_with("rivers/") && same_page(&previous.join(name), text);
+        // A refresh installs into the previous site itself. Unchanged pages
+        // need neither a temporary hard link nor an entry in the file list.
+        if changes_only && unchanged {
+            return Ok(());
+        }
+        if !unchanged || std::fs::hard_link(previous.join(name), &target).is_err() {
             std::fs::write(target, text).map_err(|e| e.to_string())?;
         }
         written(name, text);
@@ -554,11 +557,28 @@ fn build(
 
 // The native publisher inventories the finished site separately. Only
 // keep the paths needed to adopt the staged pages here.
-pub(crate) fn publish(request: Request, previous_site: &Path) -> Result<Vec<String>, String> {
-    let mut paths = Vec::with_capacity(request.records.len() + 5);
-    build(request, NATIVE_LIMIT, Some(previous_site), |name, _| {
-        paths.push(name.to_owned())
-    })?;
+pub(crate) fn publish(
+    request: Request,
+    previous_site: &Path,
+    changes_only: bool,
+) -> Result<Vec<String>, String> {
+    let mut paths = Vec::new();
+    build(
+        request,
+        NATIVE_LIMIT,
+        Some(previous_site),
+        changes_only,
+        |name, _| {
+            // Refresh owns a fresh staging directory and can move the entire
+            // detail tree in one rename. Full builds also have model files.
+            if !changes_only || !name.starts_with("rivers/") {
+                paths.push(name.to_owned());
+            }
+        },
+    )?;
+    if changes_only {
+        paths.push("rivers".to_owned());
+    }
     paths.sort_unstable();
     Ok(paths)
 }
@@ -566,7 +586,7 @@ pub(crate) fn publish(request: Request, previous_site: &Path) -> Result<Vec<Stri
 pub fn run() -> Result<Value, String> {
     let request = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
     let mut files = Vec::new();
-    let (records, pages) = build(request, LIMIT, None, |name, text| {
+    let (records, pages) = build(request, LIMIT, None, false, |name, text| {
         files.push(json!({"path":name,"bytes":text.len(),"sha256":format!("{:x}",Sha256::digest(text.as_bytes()))}));
     })?;
     files.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));

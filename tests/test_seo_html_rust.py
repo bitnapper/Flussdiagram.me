@@ -202,7 +202,7 @@ def test_reuse_identical_pages_only(worker, tmp_path):
     assert not river.is_symlink() and 'Nord' in river.read_text()
 
 
-def test_website_refresh_keeps_unchanged_detail_page(worker, tmp_path):
+def test_website_refresh_keeps_unchanged_detail_page(worker, tmp_path, monkeypatch):
     from flussdiagramme.website_refresh import refresh
     root = tmp_path / 'build'
     site = root / 'site'
@@ -214,5 +214,76 @@ def test_website_refresh_keeps_unchanged_detail_page(worker, tmp_path):
     saved = tmp_path / 'before.html'
     saved.hardlink_to(page)
     stamp = page.stat().st_mtime_ns
+    from flussdiagramme import website_refresh
+    install = website_refresh._install_tree
+
+    def check_stage(stage, destination, *, validate):
+        if destination == site:
+            assert not (stage / 'manifest.json').exists()
+            assert not (stage / 'rivers/Q1.html').exists()
+        install(stage, destination, validate=validate)
+
+    monkeypatch.setattr(website_refresh, '_install_tree', check_stage)
     refresh(root, rust_command=worker)
     assert page.samefile(saved) and page.stat().st_mtime_ns == stamp
+
+
+def test_refresh_matches_full_seo_and_only_replaces_changed_pages(worker, tmp_path):
+    import gzip
+    from flussdiagramme.website_refresh import refresh
+
+    root = tmp_path / 'build'
+    site = root / 'site'
+    entries = [
+        {'river_id': 'R2', 'name': 'Alter Name'},
+        {'wikidata_id': 'Q1', 'name': 'Straße', 'length_km': 2.675, 'osm_way_ids': list(range(10000))},
+        {'river_id': 'R2', 'name': 'STRASSE', 'entity_kind': 'waterbody'},
+    ]
+    setup(site, entries)
+    (root / '.native-build.json').write_text('{}')
+    (site / 'impressum.html').write_text('<!-- OSM_DATA_START -->alt<!-- OSM_DATA_END -->')
+    model = site / 'waterbodies/R2/waterbody.json.gz'
+    model.parent.mkdir(parents=True)
+    model.write_bytes(gzip.compress(b'{"area_m2":1234567}'))
+    url = 'https://example.org/fluesse/'
+    reference = tmp_path / 'reference'
+    reference.mkdir()
+    (reference / 'manifest.json').write_bytes((site / 'manifest.json').read_bytes())
+    versions = web.copy_web_assets(web.default_web_dir(), reference,
+                                   legal_metadata=web.read_legal_metadata(site / 'impressum.html'))
+    web.build_seo_files(reference, versions, url, rust_command=worker, model_root=site)
+    assert refresh(root, site_url=url, rust_command=worker) == 2
+    for name in ('rivers/Q1.html', 'rivers/R2.html', 'rivers.html', 'statistik.html',
+                 'sitemap.xml', 'robots.txt', 'index.html', 'impressum.html'):
+        assert (site / name).read_bytes() == (reference / name).read_bytes(), name
+    saved = tmp_path / 'saved'
+    saved.hardlink_to(site / 'rivers/R2.html')
+    entries[1]['name'] = 'Neuer Name'
+    (site / 'manifest.json').write_text(json.dumps({'rivers': entries}))
+    assert refresh(root, site_url=url, rust_command=worker) == 2
+    assert (site / 'rivers/R2.html').samefile(saved)
+    assert 'Neuer Name' in (site / 'rivers/Q1.html').read_text()
+    assert (site / 'rivers/manual.html').read_text() == 'manual page'
+
+
+@pytest.mark.parametrize('bad', ['manifest', 'identity', 'symlink'])
+def test_refresh_rejects_bad_inputs_before_installing_assets(worker, tmp_path, bad):
+    import subprocess
+    from flussdiagramme.website_refresh import refresh
+
+    root = tmp_path / 'build'
+    site = root / 'site'
+    setup(site, [{'wikidata_id': 'Q1', 'name': 'Test'}])
+    (root / '.native-build.json').write_text('{}')
+    (site / 'impressum.html').write_text('<!-- OSM_DATA_START -->alt<!-- OSM_DATA_END -->')
+    if bad == 'manifest':
+        (site / 'manifest.json').write_text('{"rivers":[]}trailing')
+    elif bad == 'identity':
+        (site / 'manifest.json').write_text('{"rivers":[{"river_id":"../escape","name":"x"}]}')
+    else:
+        (site / 'rivers/Q1.html').symlink_to(tmp_path / 'outside')
+    with pytest.raises((ValueError, subprocess.CalledProcessError)):
+        refresh(root, rust_command=worker)
+    assert not (site / 'app.js').exists()
+    assert not (tmp_path / 'outside').exists()
+    assert not list(root.glob('.website-refresh-*'))

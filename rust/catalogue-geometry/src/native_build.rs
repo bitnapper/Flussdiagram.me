@@ -40,6 +40,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
+pub(crate) use website::refresh as refresh_website;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

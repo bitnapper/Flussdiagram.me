@@ -43,7 +43,7 @@ incremental:
 	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" FLUSSDIAGRAMME_BUILD_LOCAL_WORKER=1 sh scripts/build.sh --incremental $(ARGS)
 
 website:
-	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" sh ./scripts/refresh-website.sh $(ARGS)
+	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" PYTHON="$(PYTHON)" FLUSSDIAGRAMME_BUILD_LOCAL_WORKER=1 sh ./scripts/refresh-website.sh $(ARGS)
 
 catchments:
 	FLUSSDIAGRAMME_CONFIG="$(CONFIG)" sh -ec 'repo_root=$$PWD; . ./scripts/project-config.sh; exec "$$0" -m flussdiagramme.catchments --all --output "$$BUILD_OUTPUT/site" --cache "$$BUILD_CATCHMENT_CACHE" --jobs "$$BUILD_CATCHMENT_JOBS" "$$@"' "$(PYTHON)" $(ARGS)
