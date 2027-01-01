@@ -15,7 +15,14 @@ Rust-Generatoren wie der regionale Build. Der Worker kommt aus
 `--rust-command` überschreibt den Pfad.
 Keine PBF-Geometrie, kein Gewässermodell, kein SVG und kein GeoJSON wird neu
 berechnet. Der vorhandene Abschnitt zum OSM-Datenstand bleibt erhalten.
-Der vorhandene Rust-Worker kann weiterverwendet werden.
+Für den lokalen Standardpfad aktualisiert Make den Worker mit Cargo.
+Ein separat installierter Worker muss `--refresh-website` unterstützen.
+
+Rust liest das Manifest eintragsweise. Für Sortierung und Statistik bleiben
+kompakte Gewässerdaten im Speicher. Die Listen der OSM-Objekte werden dabei
+übersprungen. Für alle HTML-Seiten zusammen gilt eine Grenze von 8 GiB.
+Der frühere Timeout von fünf Minuten entfällt. Unveränderte Gewässerseiten
+bleiben an ihrem Platz, auch wenn das Dateisystem keine Hardlinks unterstützt.
 
 Um ein bisher fehlendes Exportdatum zu ergänzen, ausdrücklich die **ursprünglichen
 PBF-Dateien dieses Builds** angeben, nicht einen inzwischen neueren Download:

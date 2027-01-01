@@ -462,6 +462,10 @@ fn main() {
             println!("{}", object_index::run()?);
             return Ok(());
         }
+        if args.len() == 1 && args[0] == "--refresh-website" {
+            println!("{}", worker_protocol::refresh_website()?);
+            return Ok(());
+        }
         if args.len() == 1 && args[0] == "--seo-html" {
             println!("{}", seo_html::run()?);
             return Ok(());

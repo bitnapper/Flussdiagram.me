@@ -45,8 +45,8 @@ flussdiagramme Q445057 --rust-command "$PWD/rust/catalogue-geometry/target/relea
 Ohne Worker bricht die CLI vor dem Download ab. Hilfe funktioniert ohne Worker.
 Graphaufbau, Hydrologie, Layout und Veröffentlichung laufen ausschließlich in Rust.
 Die früheren Python-/Compare-Backends wurden entfernt. Beim direkten Aufruf
-der CLI muss der Worker bereits vorliegen. `make setup`, `make build` und
-`make incremental` rufen Cargo für den lokalen Worker auf.
+der CLI muss der Worker bereits vorliegen. `make setup`, `make build`,
+`make incremental` und `make website` rufen Cargo für den lokalen Worker auf.
 
 ## Plattenbelegung messen
 

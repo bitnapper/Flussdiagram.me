@@ -24,6 +24,7 @@ pub(crate) fn graph_checkpoint(event: &str, state: &Value) {
 #[path = "native_build.rs"]
 mod native_build;
 pub(crate) use native_build::memory::Phase as FinalizationPhase;
+pub(crate) use native_build::refresh_website;
 #[path = "worker_publication.rs"]
 mod publication;
 use serde::{de::DeserializeOwned, Deserialize};

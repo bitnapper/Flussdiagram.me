@@ -372,13 +372,26 @@ struct WebEntry {
     name: String,
     entity_kind: Option<String>,
     length_km: Option<f64>,
-    artifacts: WebArtifacts,
+    artifacts: Option<WebArtifacts>,
 }
 #[derive(Deserialize)]
 struct WebArtifacts {
     river_json: String,
 }
 impl WebEntry {
+    fn into_page(self) -> Result<PageEntry, String> {
+        let wikidata = self.wikidata_id.as_deref().is_some_and(|s| !s.is_empty());
+        Ok(PageEntry {
+            id: self
+                .river_id
+                .or(self.wikidata_id)
+                .ok_or("missing website identity")?,
+            name: self.name,
+            waterbody: self.entity_kind.as_deref() == Some("waterbody"),
+            wikidata,
+            length_km: self.length_km,
+        })
+    }
     fn id(&self) -> &str {
         self.river_id
             .as_deref()
@@ -395,7 +408,6 @@ pub(super) fn publish(
     request: &super::Request,
 ) -> Result<Value, String> {
     let limit = request.file_limit_bytes;
-    let folds = &request.casefold;
     let legal = text(&prepared.files["impressum.html"])?;
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -458,7 +470,13 @@ pub(super) fn publish(
             publication_limit,
             "rivers",
             &mut |entry: WebEntry| {
-                let path = root.join(&entry.artifacts.river_json);
+                let path = root.join(
+                    &entry
+                        .artifacts
+                        .as_ref()
+                        .ok_or("missing website artifacts")?
+                        .river_json,
+                );
                 emit(
                     entry.id(),
                     crate::object_index::File {
@@ -467,168 +485,267 @@ pub(super) fn publish(
                         path,
                     },
                 )?;
-                let wikidata = entry.wikidata_id.as_deref().is_some_and(|s| !s.is_empty());
-                sorted.push(PageEntry {
-                    id: entry
-                        .river_id
-                        .or(entry.wikidata_id)
-                        .ok_or("missing website identity")?,
-                    name: entry.name,
-                    waterbody: entry.entity_kind.as_deref() == Some("waterbody"),
-                    wikidata,
-                    length_km: entry.length_km,
-                });
+                sorted.push(entry.into_page()?);
                 Ok(())
             },
         )
         .map(|_| ())
     })?;
     drop(manifest);
-    // The viewer resolves a shared ID to its last manifest entry. Keep
-    // both object-index inputs but only one page and sitemap URL per ID.
-    let mut seen = HashSet::new();
-    sorted.reverse();
-    sorted.retain(|entry| seen.insert(entry.id.clone()));
-    drop(seen);
-    sorted.reverse();
-    let count = sorted.len();
     adopt(
         stage.path(),
         &root.join("object-index"),
         (0..256).map(|n| format!("{n:03}.json")),
     )?;
     phase.complete();
-    let phase = memory::Phase::start("website_html");
-    let fold = |s: &str| {
-        s.chars()
-            .map(|c| folds.get(&c).cloned().unwrap_or_else(|| c.to_string()))
-            .collect::<String>()
-    };
-    sorted.sort_by_cached_key(|e| (fold(&e.name), e.id.clone()));
-    let mut urls = vec![
-        r.site_url.clone(),
-        format!("{}rivers.html", r.site_url),
-        format!("{}statistik.html", r.site_url),
-        format!("{}impressum.html", r.site_url),
-        format!("{}datenschutz.html", r.site_url),
-    ];
-    let records = sorted
-        .into_iter()
-        .map(|entry| {
-            let id = entry.id;
-            let relative = format!("rivers/{id}.html");
-            let canonical = format!("{}{relative}", r.site_url);
-            urls.push(canonical.clone());
-            let app_url = if entry.wikidata {
-                format!("{}#wikidata={id}", r.site_url)
-            } else {
-                format!(
-                    "{}#osm={}/{}",
-                    r.site_url,
-                    if id.starts_with('R') {
-                        "relation"
-                    } else {
-                        "way"
-                    },
-                    &id[1..]
-                )
-            };
-            let waterbody = entry.waterbody;
-            let area = if waterbody {
-                let model = root.join(format!(
-                    "waterbodies/{id}/waterbody.json{}",
-                    if request.browser() { ".gz" } else { "" }
-                ));
-                fs::metadata(&model)
-                    .ok()
-                    .filter(|metadata| metadata.len() <= limit.min(16 * 1024 * 1024))
-                    .and_then(|_| {
-                        if request.browser() {
-                            crate::compressed::read(&model, limit.min(16 * 1024 * 1024)).ok()
-                        } else {
-                            fs::read(model).ok()
-                        }
-                    })
-                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                    .and_then(|model| model["area_m2"].as_f64())
-            } else {
-                None
-            };
-            crate::seo_html::Record {
-                wikidata_url: entry
-                    .wikidata
-                    .then(|| format!("https://www.wikidata.org/wiki/{id}")),
-                river_id: id,
-                name: entry.name,
-                waterbody,
-                area_m2: area,
-                length_km: entry.length_km,
-                length: entry.length_km.map(|n| format!("{n:.2}")),
-                canonical,
-                app_url,
-                relative_url: relative,
-            }
-        })
-        .collect();
-    let templates = ["index.html", "impressum.html", "datenschutz.html"]
-        .into_iter()
-        .map(|name| {
-            let path = root.join(name);
-            let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-            Ok(crate::seo_html::Template {
-                name: name.to_owned(),
-                mtime_ns: stamp(&path)?,
-                path,
-                bytes: bytes.len() as u64,
-                sha256: digest(&bytes),
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
     let previous_site = std::env::var_os("FLUSSDIAGRAMME_PREVIOUS_HTML")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| request.output_path.join("site"));
-    let paths = crate::seo_html::publish(
-        crate::seo_html::Request {
-            schema_version: 116,
-            root: root.to_owned(),
-            staging_root: stage.path().to_owned(),
-            input_limit_bytes: limit.min(16 * 1024 * 1024),
-            output_limit_bytes: request
-                .publication_limit_bytes
-                .unwrap_or(512 * 1024 * 1024)
-                .min(crate::seo_html::NATIVE_LIMIT),
-            site_url: r.site_url.clone(),
-            index_url: format!("{}rivers.html", r.site_url),
-            stylesheet: format!("../app.css?v={}", versions["app.css"]),
-            favicon: format!("../favicon.svg?v={}", versions["favicon.svg"]),
-            css_version: versions["app.css"].clone(),
-            favicon_version: versions["favicon.svg"].clone(),
-            templates,
-            records,
-        },
-        &previous_site,
-    )?;
-    adopt(stage.path(), root, paths.into_iter())?;
-    let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
-    phase.complete();
-    let phase = memory::Phase::start("website_sitemaps");
-    let sitemaps = crate::sitemap::publish(
-        json!({"schema_version":115,"root":root,"staging_root":stage.path(),"urls":urls,"part_url_prefix":format!("{}sitemap-",r.site_url),"sitemap_url":format!("{}sitemap.xml",r.site_url),"max_urls":50_000,"max_bytes":52_428_800,"max_parts":50_000,"output_limit_bytes":512*1024*1024}),
-    )?;
-    adopt(
-        stage.path(),
+    let count = Pages {
         root,
-        sitemaps["files"]
-            .as_array()
-            .ok_or("invalid sitemap outputs")?
-            .iter()
-            .map(|f| f["path"].as_str().unwrap().to_owned()),
-    )?;
-    phase.complete();
+        previous_site: &previous_site,
+        changes_only: false,
+        folds: &request.casefold,
+        site_url: &r.site_url,
+        css_version: &versions["app.css"],
+        favicon_version: &versions["favicon.svg"],
+        limit,
+        output_limit: request.publication_limit_bytes.unwrap_or(512 * 1024 * 1024),
+    }
+    .publish(sorted)?;
     Ok(
         json!({"enabled":true,"asset_versions":versions,"seo_records":count,"object_shards":256,"object_records":objects["records"]}),
     )
+}
+
+fn waterbody_area(root: &Path, id: &str, limit: u64) -> Option<f64> {
+    #[derive(Deserialize)]
+    struct Area {
+        area_m2: Option<f64>,
+    }
+    let dir = root.join("waterbodies").join(id);
+    let plain = dir.join("waterbody.json");
+    let compressed = !plain.try_exists().ok()?;
+    let path = if compressed {
+        dir.join("waterbody.json.gz")
+    } else {
+        plain
+    };
+    let path = path.canonicalize().ok()?;
+    if !path.starts_with(root) || fs::metadata(&path).ok()?.len() > limit {
+        return None;
+    }
+    let bytes = if compressed {
+        crate::compressed::read(&path, limit).ok()?
+    } else {
+        fs::read(path).ok()?
+    };
+    serde_json::from_slice::<Area>(&bytes).ok()?.area_m2
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Refresh {
+    root: PathBuf,
+    site_url: String,
+    css_version: String,
+    favicon_version: String,
+    casefold: HashMap<char, String>,
+}
+
+pub(crate) fn refresh() -> Result<Value, String> {
+    let r: Refresh = crate::worker_protocol::read_request().map_err(|e| e.to_string())?;
+    let root = r.root.canonicalize().map_err(|e| e.to_string())?;
+    if root != r.root
+        || !root
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with(".website-refresh-"))
+        || root.join("rivers").symlink_metadata().is_ok()
+    {
+        return Err("invalid website refresh staging directory".into());
+    }
+    let site = root.parent().ok_or("missing build root")?.join("site");
+    let path = site.join("manifest.json");
+    processes::ordinary(&path)?;
+    let mut manifest = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut entries = Vec::new();
+    let valid =
+        regex::Regex::new(r"^(?:Q[0-9A-Za-z_-]+|[RW][1-9][0-9]*)$").map_err(|e| e.to_string())?;
+    publication::visit_typed_array(
+        &mut manifest,
+        crate::seo_html::NATIVE_LIMIT,
+        "rivers",
+        &mut |entry: WebEntry| {
+            if entries.len() >= 1_000_000 || !valid.is_match(entry.id()) {
+                return Err("invalid website identity or record limit exceeded".into());
+            }
+            entries.push(entry.into_page()?);
+            Ok(())
+        },
+    )?;
+    let count = Pages {
+        root: &root,
+        previous_site: &site,
+        changes_only: true,
+        folds: &r.casefold,
+        site_url: &r.site_url,
+        css_version: &r.css_version,
+        favicon_version: &r.favicon_version,
+        limit: 16 * 1024 * 1024,
+        output_limit: crate::seo_html::NATIVE_LIMIT,
+    }
+    .publish(entries)?;
+    Ok(json!({"pages":count}))
+}
+
+struct Pages<'a> {
+    root: &'a Path,
+    previous_site: &'a Path,
+    changes_only: bool,
+    folds: &'a HashMap<char, String>,
+    site_url: &'a str,
+    css_version: &'a str,
+    favicon_version: &'a str,
+    limit: u64,
+    output_limit: u64,
+}
+
+impl Pages<'_> {
+    fn publish(self, mut sorted: Vec<PageEntry>) -> Result<usize, String> {
+        let Self {
+            root,
+            previous_site,
+            changes_only,
+            folds,
+            site_url,
+            css_version,
+            favicon_version,
+            limit,
+            output_limit,
+        } = self;
+        // The viewer resolves a shared ID to its last manifest entry. Keep
+        // both object-index inputs but only one page and sitemap URL per ID.
+        let mut seen = HashSet::new();
+        sorted.reverse();
+        sorted.retain(|entry| seen.insert(entry.id.clone()));
+        drop(seen);
+        sorted.reverse();
+        let count = sorted.len();
+        let phase = memory::Phase::start("website_html");
+        let fold = |s: &str| {
+            s.chars()
+                .map(|c| folds.get(&c).cloned().unwrap_or_else(|| c.to_string()))
+                .collect::<String>()
+        };
+        sorted.sort_by_cached_key(|e| (fold(&e.name), e.id.clone()));
+        let mut urls = vec![
+            site_url.to_owned(),
+            format!("{}rivers.html", site_url),
+            format!("{}statistik.html", site_url),
+            format!("{}impressum.html", site_url),
+            format!("{}datenschutz.html", site_url),
+        ];
+        let records = sorted
+            .into_iter()
+            .map(|entry| {
+                let id = entry.id;
+                let relative = format!("rivers/{id}.html");
+                let canonical = format!("{}{relative}", site_url);
+                urls.push(canonical.clone());
+                let app_url = if entry.wikidata {
+                    format!("{}#wikidata={id}", site_url)
+                } else {
+                    format!(
+                        "{}#osm={}/{}",
+                        site_url,
+                        if id.starts_with('R') {
+                            "relation"
+                        } else {
+                            "way"
+                        },
+                        &id[1..]
+                    )
+                };
+                let waterbody = entry.waterbody;
+                let area = if waterbody {
+                    waterbody_area(
+                        if changes_only { previous_site } else { root },
+                        &id,
+                        limit.min(16 * 1024 * 1024),
+                    )
+                } else {
+                    None
+                };
+                crate::seo_html::Record {
+                    wikidata_url: entry
+                        .wikidata
+                        .then(|| format!("https://www.wikidata.org/wiki/{id}")),
+                    river_id: id,
+                    name: entry.name,
+                    waterbody,
+                    area_m2: area,
+                    length_km: entry.length_km,
+                    length: entry.length_km.map(|n| format!("{n:.2}")),
+                    canonical,
+                    app_url,
+                    relative_url: relative,
+                }
+            })
+            .collect();
+        let templates = ["index.html", "impressum.html", "datenschutz.html"]
+            .into_iter()
+            .map(|name| {
+                let path = root.join(name);
+                let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+                Ok(crate::seo_html::Template {
+                    name: name.to_owned(),
+                    mtime_ns: stamp(&path)?,
+                    path,
+                    bytes: bytes.len() as u64,
+                    sha256: digest(&bytes),
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
+        let paths = crate::seo_html::publish(
+            crate::seo_html::Request {
+                schema_version: 116,
+                root: root.to_owned(),
+                staging_root: stage.path().to_owned(),
+                input_limit_bytes: limit.min(16 * 1024 * 1024),
+                output_limit_bytes: output_limit.min(crate::seo_html::NATIVE_LIMIT),
+                site_url: site_url.to_owned(),
+                index_url: format!("{}rivers.html", site_url),
+                stylesheet: format!("../app.css?v={}", css_version),
+                favicon: format!("../favicon.svg?v={}", favicon_version),
+                css_version: css_version.to_owned(),
+                favicon_version: favicon_version.to_owned(),
+                templates,
+                records,
+            },
+            previous_site,
+            changes_only,
+        )?;
+        adopt(stage.path(), root, paths.into_iter())?;
+        let stage = tempfile::tempdir_in(root).map_err(|e| e.to_string())?;
+        phase.complete();
+        let phase = memory::Phase::start("website_sitemaps");
+        let sitemaps = crate::sitemap::publish(
+            json!({"schema_version":115,"root":root,"staging_root":stage.path(),"urls":urls,"part_url_prefix":format!("{}sitemap-",site_url),"sitemap_url":format!("{}sitemap.xml",site_url),"max_urls":50_000,"max_bytes":52_428_800,"max_parts":50_000,"output_limit_bytes":512*1024*1024}),
+        )?;
+        adopt(
+            stage.path(),
+            root,
+            sitemaps["files"]
+                .as_array()
+                .ok_or("invalid sitemap outputs")?
+                .iter()
+                .map(|f| f["path"].as_str().unwrap().to_owned()),
+        )?;
+        phase.complete();
+        Ok(count)
+    }
 }
 
 #[cfg(test)]
