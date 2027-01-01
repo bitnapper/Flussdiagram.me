@@ -9,7 +9,7 @@ Wikidata, GKZ und Höhenwerkzeuge.
 
 - Rust-Worker: `cargo build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml`
 - Betriebshelfer: `pip install .`, zur Entwicklung `pip install -e '.[dev]'`
-- `osmium-tool` mit dem Programm `osmium`; `python-osmium` ersetzt dieses Programm nicht.
+- `osmium-tool` für den Befehl `osmium fileinfo` separat installieren.
 - GEOS-/PROJ-Laufzeitprofil gemäß [nativer Laufzeitkonfiguration](docs/native-runtime-profile.md).
 
 ## Einrichtung im Checkout
@@ -21,6 +21,10 @@ rustup target add wasm32-unknown-unknown
 make setup && . .venv/bin/activate
 test -e config/build.local.conf || cp config/build.conf.example config/build.local.conf
 ```
+
+`make setup` installiert das Python-Paket `osmium` mit dem Befehl
+`pyosmium-up-to-date` für inkrementelle PBF-Updates. `make update-pbf`
+findet ihn in `.venv/bin` auch ohne Aktivierung der Umgebung.
 
 `make setup` prüft vor der Installation, ob Python 3.10 oder neuer läuft.
 Eine vorhandene `.venv` hat Vorrang. Ist sie veraltet, deaktiviere sie,

@@ -197,8 +197,17 @@ def test_upload_preserves_rsync_failure_in_notification(tmp_path):
 
 
 
+def without_pyosmium(bin_dir, env):
+    """Isolate conditional download tests from installed replication tools."""
+    for name in ("sh", "bash", "dirname", "mktemp", "rm", "mv", "awk", "tee",
+                 "python3", "date", "cat", "tail", "sed", "mkdir"):
+        (bin_dir / name).symlink_to(shutil.which(name))
+    env["PATH"] = str(bin_dir)
+
+
 def test_conditional_pbf_download_skips_only_existing_validated_files(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, 'scripts/update-pbf.sh')
+    without_pyosmium(bin_dir, env)
     pbf_dir = repo / 'var/pbf'
     pbf_dir.mkdir(parents=True)
     for region in ['hamburg', 'niedersachsen', 'sachsen-anhalt', 'thueringen', 'germany']:
