@@ -202,7 +202,10 @@ def with_catchments(argv):
     from pathlib import Path
     if len(argv) < 5 or argv[3] != '--':
         raise ValueError('Expected OUTPUT CACHE JOBS -- COMMAND ...')
+    from . import catchment_cache
     output, cache, jobs = argv[:3]
+    root = Path(output)
+    previous = catchment_cache.native_stamp(root)
     started = time.monotonic()
     # The CLI writes only its small formatted summary here. Never load the
     # potentially huge build-report a second time or replay an old summary.
@@ -227,11 +230,17 @@ def with_catchments(argv):
                 command.append('--quiet')
             elif '-v' in argv[4:] or '--verbose' in argv[4:]:
                 command.append('--verbose')
-            try:
-                status = subprocess.run(command).returncode
-            except OSError as error:
-                print(f'Fehler beim Start des GKZ-Imports: {error}', file=sys.stderr, flush=True)
-                status = 127
+            key = catchment_cache.inputs(root, cache, previous)
+            if '--incremental' in argv[4:] and catchment_cache.reusable(root, key):
+                print('GKZ-Import: unveränderte Einzugsgebiete und Berichte wiederverwendet.', flush=True)
+            else:
+                try:
+                    status = subprocess.run(command).returncode
+                except OSError as error:
+                    print(f'Fehler beim Start des GKZ-Imports: {error}', file=sys.stderr, flush=True)
+                    status = 127
+                if status == 0:
+                    catchment_cache.save(root, cache, previous, key)
         finished = time.monotonic()
         if summary.is_file():
             print(summary.read_text(encoding='utf-8'), end='', flush=True)

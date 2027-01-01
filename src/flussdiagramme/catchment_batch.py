@@ -262,7 +262,8 @@ def run_batch(output, cache=catchment_de.DEFAULT_CACHE, refresh=False, input_pat
                     raise ValueError('Cached catchment path escapes output directory')
                 if path.is_file():
                     stat = path.stat()
-                    if stat.st_size == previous.get('size') and stat.st_mtime_ns == previous.get('mtime_ns'):
+                    if (stat.st_size == previous.get('size') and stat.st_mtime_ns == previous.get('mtime_ns')
+                            and relative.endswith(f'-{_file_hash(path)[:16]}.geojson')):
                         row.update(status='reused', coverage=previous['coverage'], path=relative)
         eligible = [(row['river_id'], row['gkz']) for row in rows if row['status'] == 'confirmed']
         selected = {code for _, code in eligible}
