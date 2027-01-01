@@ -22,6 +22,21 @@ jobs:
       - run: cargo +stable clippy --locked --manifest-path rust/catalogue-geometry/Cargo.toml -- -D warnings
       - run: cargo +stable test --locked --manifest-path rust/catalogue-geometry/Cargo.toml
       - run: cargo +stable build --release --locked --manifest-path rust/catalogue-geometry/Cargo.toml
+      - uses: actions/setup-node@v4
+        if: matrix.python-version == '3.12'
+        with:
+          node-version: '22'
+      - name: Check browser renderer and enable WASM integration tests
+        if: matrix.python-version == '3.12'
+        working-directory: rust/browser-diagrams
+        run: |
+          rustup target add --toolchain stable wasm32-unknown-unknown
+          cargo +stable fmt --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable clippy --locked --target wasm32-unknown-unknown -- -D warnings
+          cargo +stable test --locked
+          cargo +stable build --locked --release --target wasm32-unknown-unknown
+          echo "FLUSSDIAGRAMME_TEST_WASM=$PWD/target/wasm32-unknown-unknown/release/browser_diagrams.wasm" >> "$GITHUB_ENV"
       - name: Smoke test installed Rust workflows without NetworkX
         if: matrix.python-version == '3.12'
         run: bash scripts/smoke-test-wheel.sh
