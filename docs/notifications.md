@@ -72,7 +72,7 @@ werden nicht synchronisiert.
   alte und neue Dateien gemeinsam sichtbar sein. Löschungen erfolgen
   weiterhin am Ende. Die Option lässt sich mit `--quick` und `--dry-run` kombinieren.
 
-Der Upload bleibt ein einzelner rsync-Aufruf über SSH, ohne Python-Helfer auf dem Server, Release-Verzeichnisse, Sperren oder nginx-Umstellung. Es erfolgt weiterhin ein Verzeichnisabgleich: Remote-Dateien, die im lokalen Quellordner fehlen, werden gelöscht. Alte Gewässerverzeichnisse, die noch im lokalen Buildordner liegen, bleiben auch im Ziel; ein Abgleich mit dem Web-Index findet hier nicht statt. Build und Upload nicht gleichzeitig auf denselben Ordner anwenden.
+Der Upload bleibt ein einzelner rsync-Aufruf über SSH, ohne Python-Helfer auf dem Server, Release-Verzeichnisse, serverseitige Sperren oder nginx-Umstellung. Es erfolgt weiterhin ein Verzeichnisabgleich: Remote-Dateien, die im lokalen Quellordner fehlen, werden gelöscht. Alte Gewässerverzeichnisse, die noch im lokalen Buildordner liegen, bleiben auch im Ziel; ein Abgleich mit dem Web-Index findet hier nicht statt. Eine [lokale Sperre pro Ausgabeordner](../REGIONAL.md) verhindert, dass ein Build während des Uploads die Quelldateien ersetzt.
 
 Dies ist keine atomare Veröffentlichung des gesamten Webstands. Während der abschließenden Dateiwechsel oder bei einem Abbruch in dieser Phase kann ein gemischter Stand entstehen. Für atomare Veröffentlichung wäre eine separate, vorher abgestimmte Erweiterung nötig.
 

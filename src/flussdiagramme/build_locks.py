@@ -16,13 +16,16 @@ def build_lock_paths(root, *, create=True):
                 directory.mkdir(exist_ok=True)
             if directory.is_symlink():
                 raise ValueError(f'Build-Sperrverzeichnis darf kein Symlink sein: {directory}')
-    return directory / f'.native-run-{key}.lock', root / '.native-build.lock'
+    # The wrapper spans cleanup, the native supervisor and postprocessing.
+    # Rust must be able to acquire its own two locks inside that interval.
+    return (directory / f'.native-run-wrapper-{key}.lock',
+            directory / f'.native-run-{key}.lock', root / '.native-build.lock')
 
 
 @contextmanager
-def build_lock(root, exclusive=False):
+def lock_files(paths, *, exclusive):
     with ExitStack() as stack:
-        for path in build_lock_paths(root):
+        for path in paths:
             if path.is_symlink():
                 raise ValueError('Build-Sperre darf kein Symlink sein')
             stream = stack.enter_context(path.open('a+b'))
@@ -33,8 +36,12 @@ def build_lock(root, exclusive=False):
         yield
 
 
+def build_lock(root, exclusive=False):
+    return lock_files(build_lock_paths(root), exclusive=exclusive)
+
+
 if __name__ == '__main__':
-    # Keep both descriptors in the parent even if rsync closes inherited FDs.
+    # Keep all lock descriptors in the parent even if rsync closes inherited FDs.
     from pathlib import Path
     import subprocess
     import sys

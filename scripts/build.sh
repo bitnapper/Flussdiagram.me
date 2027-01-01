@@ -132,39 +132,6 @@ if [ "$BUILD_BROWSER_DIAGRAMS" = 1 ]; then
     export FLUSSDIAGRAMME_BROWSER_WASM="$repo_root/rust/browser-diagrams/target/wasm32-unknown-unknown/release/browser_diagrams.wasm"
 fi
 
-unset FLUSSDIAGRAMME_PREVIOUS_HTML
-if [ "$clean_output" = 1 ] && { [ -e "$build_output" ] || [ -L "$build_output" ]; }; then
-    if [ -L "${build_output%/}" ] || [ ! -d "$build_output" ]; then
-        echo "Fehler: Cleanup-Ziel muss ein echtes Verzeichnis sein: $build_output" >&2
-        exit 2
-    fi
-    cleanup_dir=$(CDPATH= cd -- "$build_output" && pwd -P)
-    cleanup_parent=$(dirname -- "$cleanup_dir")
-    cleanup_name=$(basename -- "$cleanup_dir")
-    case "$cleanup_name" in
-        dist-?*) ;;
-        *) echo "Fehler: Cleanup ist nur für dist-*-Buildverzeichnisse erlaubt." >&2; exit 2 ;;
-    esac
-    if [ "$cleanup_parent" != "$repo_root" ]; then
-        echo "Fehler: Cleanup-Ziel muss direkt im Projektverzeichnis liegen." >&2
-        exit 2
-    fi
-    if [ ! -f "$cleanup_dir/build-report.json" ] && [ ! -f "$cleanup_dir/web-index.json" ] &&
-       [ -n "$(ls -A "$cleanup_dir")" ]; then
-        echo "Fehler: Cleanup-Ziel enthält keinen erkennbaren Build: $build_output" >&2
-        exit 2
-    fi
-    # Keep only candidate pages outside the cleaned output until publication.
-    if [ -d "$cleanup_dir/site/rivers" ]; then
-        FLUSSDIAGRAMME_PREVIOUS_HTML=$(mktemp -d "$repo_root/.dist-previous-html.XXXXXXXX")
-        export FLUSSDIAGRAMME_PREVIOUS_HTML
-        trap 'rm -rf -- "$FLUSSDIAGRAMME_PREVIOUS_HTML"' EXIT
-        "${PYTHON:-python3}" src/flussdiagramme/seo_reuse.py "$cleanup_dir/site" "$FLUSSDIAGRAMME_PREVIOUS_HTML"
-    fi
-    echo "Cleanup: $build_output"
-    find "$cleanup_dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-fi
-
 if [ "$build_engine" = rust ]; then
     set -- flussdiagramme-regional-build --build-engine rust \
         --rust-command "$build_rust_command" --runtime-config "$build_runtime_config" \
@@ -176,9 +143,5 @@ if [ "$build_engine" = rust ]; then
     fi
 fi
 set -- bash scripts/notify-job.sh --label Build --report "$build_output/build-report.json" -- "$@"
-if [ -n "${FLUSSDIAGRAMME_PREVIOUS_HTML:-}" ]; then
-    # Return to this shell so the EXIT trap removes the temporary links.
-    "$@"
-else
-    exec "$@"
-fi
+export PYTHONPATH="$repo_root/src${PYTHONPATH:+:$PYTHONPATH}"
+exec "${PYTHON:-python3}" -m flussdiagramme.build_wrapper "$build_output" "$clean_output" "$@"
