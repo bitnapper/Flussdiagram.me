@@ -8,20 +8,27 @@ import ijson
 from ijson.common import ObjectBuilder
 
 
-def report_items(path):
+def report_items(path, *, manifest=False):
     """Skip large unrelated arrays and materialize at most one record at a time."""
-    sections = {'rivers.item': 'river', 'structural_qa.findings.item': 'structure',
-                'qa.findings.item': 'structure'}
+    sections = {'rivers.item': 'river'}
+    if not manifest:
+        sections.update({'structural_qa.findings.item': 'structure', 'qa.findings.item': 'structure',
+                         'admin_updates.item': 'update'})
+    error = 'Ungültiges Manifest' if manifest else 'Ungültiger Build-Bericht'
+    rivers_seen = False
     try:
         with path.open('rb') as stream:
             events = ijson.parse(stream, use_float=True)
             if next(events, None) != ('', 'start_map', None):
-                raise ValueError('Ungültiger Build-Bericht')
+                raise ValueError(error)
             for prefix, event, value in events:
-                if prefix == 'completed' and event == 'boolean':
+                if not manifest and prefix == 'completed' and event == 'boolean':
                     yield 'completed', value
-                elif prefix == 'rivers' and event not in ('start_array', 'end_array'):
-                    raise ValueError('Ungültige Gewässerliste im Build-Bericht')
+                elif prefix == 'rivers':
+                    if event == 'start_array' and not rivers_seen:
+                        rivers_seen = True
+                    elif event != 'end_array':
+                        raise ValueError('Ungültige Gewässerliste')
                 elif prefix in sections:
                     if event != 'start_map':
                         raise ValueError('Ungültiger Build-Eintrag')
@@ -32,8 +39,10 @@ def report_items(path):
                         if key == prefix and kind == 'end_map':
                             break
                     yield sections[prefix], builder.value
+            if manifest and not rivers_seen:
+                raise ValueError('Ungültiges Manifest')
     except ijson.JSONError as exc:
-        raise ValueError('Ungültiger Build-Bericht') from exc
+        raise ValueError(error) from exc
 
 
 class QaIndex:

@@ -183,14 +183,25 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/qa':
                 self.send(200, project.qa_page(query))
             elif path == '/api/records':
-                rows = project.filtered(query)
                 offset = max(0, int(query.get('offset', '0')))
                 limit = min(200, max(1, int(query.get('limit', '100'))))
-                boxes = [r['bbox'] for r in rows if r['bbox']]
-                extent = [min(b[0] for b in boxes), min(b[1] for b in boxes),
-                          max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
-                self.send(200, dict(total=len(rows), unmapped=sum(not r['bbox'] for r in rows), bbox=extent,
-                                    rows=[public(r) for r in rows[offset:offset + limit]]))
+                page, extent = [], None
+                total = unmapped = 0
+                for row in project.iter_filtered(query):
+                    if total >= offset and len(page) < limit:
+                        page.append(public(row))
+                    total += 1
+                    box = row['bbox']
+                    if not box:
+                        unmapped += 1
+                    elif extent is None:
+                        extent = list(box)
+                    else:
+                        extent[0] = min(extent[0], box[0])
+                        extent[1] = min(extent[1], box[1])
+                        extent[2] = max(extent[2], box[2])
+                        extent[3] = max(extent[3], box[3])
+                self.send(200, dict(total=total, unmapped=unmapped, bbox=extent, rows=page))
             elif path == '/api/map':
                 view = bounds([float(v) for v in query.get('bounds', '-180,-90,180,90').split(',')])
                 if view is None:
@@ -200,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Ungültige Zoomstufe')
                 cell = 360 / (2 ** min(zoom + 3, 22))
                 groups = {}
-                for row in project.filtered(query):
+                for row in project.iter_filtered(query):
                     box = row['bbox']
                     if not box or box[2] < view[0] or box[0] > view[2] or box[3] < view[1] or box[1] > view[3]:
                         continue
