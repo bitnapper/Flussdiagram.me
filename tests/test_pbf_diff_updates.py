@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from test_operational_scripts import sandbox, fake_command, run
+from test_operational_scripts import sandbox, fake_command, run, without_pyosmium
 
 FEED = "https://download.geofabrik.de/europe/dach/updates"
 
@@ -198,9 +198,7 @@ def test_full_option_bypasses_diffs_and_cached_http_validator(tmp_path):
 def test_missing_tool_retains_conditional_download_fallback(tmp_path):
     repo, bin_dir, env, pbf = setup_update(tmp_path)
     (bin_dir / "pyosmium-up-to-date").unlink()
-    for name in ("sh", "bash", "dirname", "mktemp", "rm", "mv", "awk", "tee", "python3", "date", "cat", "tail", "sed", "mkdir"):
-        (bin_dir / name).symlink_to(shutil.which(name))
-    env["PATH"] = str(bin_dir)
+    without_pyosmium(bin_dir, env)
     fake_command(bin_dir, "curl", '''import sys
 if sys.argv[-1].endswith('/state.txt'):
     print('sequenceNumber=2')
@@ -240,7 +238,7 @@ def test_failed_diff_and_full_download_preserve_original(tmp_path):
 
 
 def test_real_pyosmium_applies_diff_and_then_detects_noop(tmp_path):
-    osmium = pytest.importorskip("osmium")
+    import osmium
     import datetime as dt
     repo, bin_dir, env, pbf = setup_update(tmp_path)
     header = osmium.io.Header()

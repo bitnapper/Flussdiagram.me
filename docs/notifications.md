@@ -84,9 +84,10 @@ Build-Benachrichtigungen nennen neu gebaute, wiederverwendete und fehlgeschlagen
 ## PBF-Updates mit Geofabrik-Diffs
 
 Bei vorhandenen PBFs versucht `make update-pbf` zuerst ein Diff-Update mit
-`pyosmium-up-to-date` und `osmium fileinfo`. Unter Arch/CachyOS liefern
-`python-osmium` und `osmium-tool` diese Programme; alternativ liefert
-`pip install osmium` das Pyosmium-Tool. Beide Befehle müssen im PATH liegen.
+`pyosmium-up-to-date` und `osmium fileinfo`. `make setup` installiert
+`pyosmium-up-to-date` über das Python-Paket `osmium` in der Projektumgebung.
+Das Update-Skript durchsucht zuerst `.venv/bin`. Das separate Programm
+`osmium` aus `osmium-tool` muss über den PATH erreichbar sein.
 Fehlt `pyosmium-up-to-date`, bleibt der Voll-Download verfügbar.
 Für die Prüfung des Downloads ist `osmium-tool` erforderlich.
 
