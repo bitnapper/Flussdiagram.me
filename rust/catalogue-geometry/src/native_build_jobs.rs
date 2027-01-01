@@ -4,6 +4,52 @@ use super::*;
 pub(super) fn validate(jobs: &Value) -> bool {
     jobs == "auto" || jobs.as_u64().is_some_and(|n| (1..=32).contains(&n))
 }
+#[cfg(any(test, target_os = "macos"))]
+fn macos_mib(free: u32, speculative: u32, inactive: u32, page_size: usize) -> Option<f64> {
+    // Match vm_stat's "Pages free": Mach includes speculative pages in free_count.
+    let pages = u64::from(free.saturating_sub(speculative)) + u64::from(inactive);
+    (page_size > 0).then_some(pages as f64 * page_size as f64 / 1048576.0)
+}
+
+#[cfg(target_os = "macos")]
+fn memory() -> Option<f64> {
+    use mach2::{
+        host_info::{HOST_VM_INFO64_COUNT, HOST_VM_INFO64_REV2_COUNT},
+        kern_return::KERN_SUCCESS,
+        mach_host::host_statistics64,
+        mach_init::mach_host_self,
+        mach_port::mach_port_deallocate,
+        traps::mach_task_self,
+        vm_page_size::vm_kernel_page_size,
+        vm_statistics::vm_statistics64,
+    };
+    const HOST_VM_INFO64: i32 = 4; // mach/host_info.h
+    let mut stats = vm_statistics64::default();
+    let mut count = HOST_VM_INFO64_COUNT;
+    // SAFETY: the flavor and word count match the initialized buffer. Release
+    // the host send right even on error. Older kernels may return fewer fields.
+    unsafe {
+        let host = mach_host_self();
+        let result = host_statistics64(
+            host,
+            HOST_VM_INFO64,
+            std::ptr::addr_of_mut!(stats).cast(),
+            &mut count,
+        );
+        mach_port_deallocate(mach_task_self(), host);
+        if result != KERN_SUCCESS || count < HOST_VM_INFO64_REV2_COUNT {
+            return None;
+        }
+        macos_mib(
+            stats.free_count,
+            stats.speculative_count,
+            stats.inactive_count,
+            vm_kernel_page_size,
+        )
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn memory() -> Option<f64> {
     let mut candidates = Vec::new();
     if let Ok(text) = fs::read_to_string("/proc/meminfo") {
@@ -62,12 +108,33 @@ pub(super) fn host(jobs: &Value, count: usize) -> (usize, Value) {
         jobs,
         count,
         std::thread::available_parallelism().map_or(1, usize::from),
-        memory(),
+        if jobs == "auto" { memory() } else { None },
     )
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn macos_page_counts_limit_auto_workers() {
+        for size in [4096, 16384] {
+            let pages = (1024 * 1024 / size) as u32;
+            let available = macos_mib(1024 * pages, 512 * pages, 1536 * pages, size);
+            assert_eq!(available, Some(2048.0));
+            assert_eq!(resolve(&json!("auto"), 8, 8, available).0, 2);
+            assert_eq!(resolve(&json!(4), 8, 8, available).0, 4);
+        }
+        assert_eq!(macos_mib(0, 1, 0, 4096), Some(0.0));
+        assert_eq!(macos_mib(100, 0, 100, 0), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_host_reports_memory_for_auto_jobs() {
+        let (workers, limits) = host(&json!("auto"), 8);
+        assert!(limits["available_memory_mib"].is_number(), "{limits}");
+        assert!(workers <= limits["memory_limit"].as_u64().unwrap() as usize);
+    }
+
     #[test]
     fn scheduling_limits_and_unknown_ram() {
         for cpus in 0..8 {
