@@ -157,7 +157,7 @@ print('200', end='')
     assert "PBF-Update erfolgreich" in Path(env["NOTIFICATION_LOG"]).read_text()
 
 
-def test_build_resume_is_explicit_and_summary_is_reported(tmp_path):
+def test_build_incremental_is_explicit_and_summary_is_reported(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, "scripts/build.sh")
     fake_command(bin_dir, "flussdiagramme-regional-build", '''import json,os,sys
 from pathlib import Path
@@ -169,11 +169,11 @@ output.mkdir(exist_ok=True)
 ''')
     result = run(repo, "scripts/build.sh", env)
     assert result.returncode == 0
-    assert "--resume" not in json.loads(Path(env["COMMAND_LOG"]).read_text())
+    assert "--incremental" not in json.loads(Path(env["COMMAND_LOG"]).read_text())
     assert "4 neu gebaut, 0 wiederverwendet" in Path(env["NOTIFICATION_LOG"]).read_text()
-    result = run(repo, "scripts/build.sh", env, "--resume")
+    result = run(repo, "scripts/build.sh", env, "--incremental")
     assert result.returncode == 0
-    assert "--resume" in json.loads(Path(env["COMMAND_LOG"]).read_text())
+    assert "--incremental" in json.loads(Path(env["COMMAND_LOG"]).read_text())
     result = run(repo, "scripts/build.sh", env, "--output", "dist-other")
     assert result.returncode == 0
     assert (repo / "dist-other/build-report.json").is_file()
@@ -283,15 +283,23 @@ def test_build_cleanup_removes_stale_and_hidden_files_only_in_output(tmp_path):
     assert Path(env['COMMAND_LOG']).read_text() == 'started'
 
 
-def test_build_cleanup_preserves_resume_and_incremental_artifacts(tmp_path):
+def test_build_rejects_resume_before_cleanup_and_preserves_incremental_artifacts(tmp_path):
     repo, bin_dir, env = sandbox(tmp_path, 'scripts/build.sh')
     output = repo / 'dist-germany'
     output.mkdir()
     (output / 'old.txt').write_text('keep')
     fake_command(bin_dir, 'flussdiagramme-regional-build', "from pathlib import Path\nimport json,time\nassert Path('dist-germany/old.txt').read_text() == 'keep'\nPath('dist-germany/build-report.json').write_text(json.dumps({'stamp':time.time_ns(),'summary':{'rendered_rivers':0,'requested_rivers':0,'failed_rivers':0}}))\n")
-    for flag in ['--resume', '--incremental']:
+    report = output / 'build-report.json'
+    report.write_text('{}')
+    for flag in ['--resume', '--resume=true']:
         result = run(repo, 'scripts/build.sh', env, flag)
-        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.returncode == 2
+        assert 'make incremental' in result.stderr
+        assert report.read_text() == '{}'
+        assert (output / 'old.txt').read_text() == 'keep'
+
+    result = run(repo, 'scripts/build.sh', env, '--incremental')
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_build_cleanup_rejects_unsafe_and_unrecognized_targets(tmp_path):

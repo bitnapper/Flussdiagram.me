@@ -1,5 +1,7 @@
 # Deutschland-Build auf Megatherium, 25. und 26. Dezember 2026
 
+> Die Exportversuche dokumentieren den damaligen Stand. Aktuelle Anleitungen zur [Größenmessung](build-size.md) und [Veröffentlichung](../WEB.md) beschreiben den heutigen Build.
+
 Der vollständige [Geofabrik-Extrakt für Deutschland](https://download.geofabrik.de/europe/germany/germany-261224.osm.pbf)
 vom 24. Dezember 2026 um 21:21:14 UTC enthält 4.909.325.553 Bytes.
 Die MD5-Prüfsumme stimmt mit `f72ed8611df23f12382edea4b83e5a0c` überein.
