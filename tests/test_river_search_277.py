@@ -114,9 +114,10 @@ for (const key of ['riverView', 'riverLoading', 'overviewLoading', 'errorView', 
   elements[key] = {};
 }
 let pending;
+let cancelled = false;
 const state = {requestId: 0, overviewOrigin: 'Q1'};
 const context = {
-  state, elements, resetDiagramInteraction: noop, clearCatchments: noop,
+  state, elements, cancelDiagram: () => { cancelled = true; }, resetDiagramInteraction: noop, clearCatchments: noop,
   clearQaLayer: noop, clearSelectedImages: noop, updateOsmMapLink: noop, setStatus: noop,
   clearRiverHash: noop, refreshMapLayout: cb => { pending = cb; },
   renderOverview: () => calls.push('render')
@@ -124,6 +125,8 @@ const context = {
 vm.createContext(context);
 vm.runInContext(source.slice(start, end), context);
 context.showOverview(true);
+assert.equal(cancelled, true);
+context.cancelDiagram = undefined;
 pending();
 assert.deepEqual(calls.splice(0), ['render', 'Q1']);
 assert.equal(state.overviewOrigin, null);

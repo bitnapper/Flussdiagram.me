@@ -109,14 +109,9 @@ mod tests {
     fn shared_data_keeps_context_specific_classification_and_names() {
         use super::*;
         assert!(flowing_kind("fish_pass", false));
-        assert!(!crate::raw::catalogue("fish_pass"));
         assert!(!flowing_kind("pressurised", false));
         assert!(flowing_kind("pressurised", true));
-        assert!(crate::raw::catalogue("pressurised"));
         assert!(!flowing_kind("unknown", true));
-        assert!(crate::raw::flowing_area("canal", ""));
-        assert!(!crate::raw::flowing_area("fish_pass", ""));
-        assert_eq!(crate::raw::area_event_kind("fish_pass"), Some("fish_pass"));
         assert_eq!(label("branches", "side_stream"), "Seitennetz");
         assert_eq!(label("legend_branches", "side_stream"), "Seitenarm");
         assert_eq!(label("passages", "rapids"), "Stromschnellen");

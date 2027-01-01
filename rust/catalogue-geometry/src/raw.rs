@@ -726,3 +726,13 @@ fn named_components_join_transitively_but_never_cross_names() {
     groups.sort();
     assert_eq!(groups, vec![vec![1, 3, 5], vec![2], vec![4]]);
 }
+
+#[cfg(test)]
+#[test]
+fn classification_respects_catalogue_and_area_rules() {
+    assert!(!catalogue("fish_pass"));
+    assert!(catalogue("pressurised"));
+    assert!(flowing_area("canal", ""));
+    assert!(!flowing_area("fish_pass", ""));
+    assert_eq!(area_event_kind("fish_pass"), Some("fish_pass"));
+}
