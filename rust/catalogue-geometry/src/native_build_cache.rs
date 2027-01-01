@@ -45,7 +45,7 @@ pub(super) fn runtime_identity() -> Result<Value, String> {
     Ok(json!({"executable":executable,"sha256":digest(source)?,
         "package_version":env!("CARGO_PKG_VERSION"),"feature_trace_schema":1}))
 }
-fn hash(value: &Value) -> String {
+pub(super) fn hash(value: &Value) -> String {
     format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
 }
 fn executable(command: &str) -> Result<PathBuf, String> {
@@ -62,7 +62,7 @@ pub(super) fn input_digests(r: &Request) -> Result<Vec<String>, String> {
     r.paths.iter().map(|p| digest(Path::new(p))).collect()
 }
 
-fn signature_document(r: &Request, inputs: &[String]) -> Result<Value, String> {
+pub(super) fn signature_document(r: &Request, inputs: &[String]) -> Result<Value, String> {
     let mut libraries = BTreeMap::new();
     for library in [
         &r.model_configuration["features"]["geos_library"],
@@ -86,7 +86,7 @@ fn signature_document(r: &Request, inputs: &[String]) -> Result<Value, String> {
     Ok(json!({"cache_schema":1,"inputs":inputs,"filters":r.filters,
         "casefold":r.casefold,"whitespace":r.whitespace,"model":r.model_configuration,
         "svg":r.svg_request,"browser":r.browser(),"shared_styles":r.website.is_some(),"areas":r.areas,"libraries":libraries,
-        "worker":digest(&std::env::current_exe().map_err(|e|e.to_string())?)?,
+        "worker":env!("WORKER_CONTENT_SHA256"),
         "osmium":digest(&executable(&r.osmium_command)?)?}))
 }
 
