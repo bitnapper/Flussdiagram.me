@@ -168,6 +168,20 @@ Die Wrapper `make build` und `make incremental` können anschließend den
 konfigurierten GKZ-Import ausführen. Dieser Import bleibt ein Python-Helfer
 und gehört nicht zum doppelten Gewässermodell- oder Renderprozess.
 
+Bei `make incremental` kann die gesamte GKZ-Prüfung entfallen. Dafür muss
+Rust den Website-Bestand im aktuellen Lauf bestätigt haben. Der Wrapper
+vergleicht die Prüfsummen des nativen Bestands, des lokalen Catchment-DE-Archivs,
+der Importlogik und der GKZ-Ausgaben einschließlich Index, Berichten und
+Polygonen. Bei einem Treffer bleiben die Dateien und ihre Zeitstempel erhalten.
+Der Bericht beschreibt dann den letzten tatsächlich ausgeführten Import.
+
+Der Wrapper speichert den Prüfstand in `.native-catchments.json` neben
+`build-report.json`, sobald ein erfolgreicher Import mit bereits vorhandenem
+Quellarchiv vorliegt. Fehlt der Prüfstand oder schlägt die Prüfung fehl,
+läuft der normale Import. `make catchments` startet ihn jederzeit separat.
+Mit `make catchments ARGS="--refresh"` lässt sich das amtliche Archiv
+ausdrücklich aktualisieren.
+
 Die Admin-Oberfläche (`flussdiagramme-admin`) übernimmt `BUILD_OUTPUT` aus der
 lokalen Konfiguration. Mit `--output` lässt sich der Pfad überschreiben. Sie kann vollständige
 und inkrementelle Builds sowie gezielte Neuberechnungen starten. SVG-Ausgaben
