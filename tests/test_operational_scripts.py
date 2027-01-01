@@ -17,6 +17,7 @@ def sandbox(tmp_path, script):
     shutil.copyfile(ROOT / script, repo / script)
     shutil.copyfile(ROOT / "scripts/notify-job.sh", repo / "scripts/notify-job.sh")
     shutil.copyfile(ROOT / "scripts/project-config.sh", repo / "scripts/project-config.sh")
+    shutil.copyfile(ROOT / "scripts/upload-excludes.txt", repo / "scripts/upload-excludes.txt")
     progress = Path("src/flussdiagramme/console_progress.py")
     (repo / progress).parent.mkdir(parents=True)
     shutil.copyfile(ROOT / progress, repo / progress)
@@ -273,7 +274,7 @@ def test_upload_excludes_diagnostics_before_option_terminator(tmp_path):
     assert '--dry-run' in args[:split]
 
 
-def test_upload_removes_only_root_full_indexes_from_local_mirror(tmp_path):
+def test_upload_filters_match_size_and_preserve_nested_indexes(tmp_path):
     rsync = shutil.which('rsync')
     if not rsync or '--info' not in subprocess.run(
             [rsync, '--help'], capture_output=True, text=True).stdout:
@@ -284,11 +285,13 @@ def test_upload_removes_only_root_full_indexes_from_local_mirror(tmp_path):
     mirror.mkdir()
     public = ['web-index.json', 'catalogue-tiles/tile.geojson.gz',
               'rivers/Q1/river.json.gz', 'rivers/manifest.json', 'rivers/catalogue.geojson']
-    indexes = ['manifest.json', 'catalogue.geojson']
+    indexes = ['manifest.json', 'catalogue.geojson', 'rivers/Q1/.render-state.json',
+               'fonts/README.md', 'build-report.json']
     for name in public + indexes:
         (site / name).parent.mkdir(parents=True, exist_ok=True)
         (site / name).write_text('current')
     for name in indexes:
+        (mirror / name).parent.mkdir(parents=True, exist_ok=True)
         (mirror / name).write_text('previous')
 
     # Capture the actual command, then replay its options with two local paths.
@@ -311,6 +314,12 @@ Path(os.environ['COMMAND_LOG']).write_text(json.dumps(sys.argv[1:]))
                 assert not (mirror / name).exists()
     for name in public:
         assert (mirror / name).read_text() == 'current'
+    report = json.loads(subprocess.check_output(
+        [sys.executable, ROOT / 'scripts/analyze-build-size.py', '--disk', '--json', site.parent]))
+    mirrored = [p for p in mirror.rglob('*') if p.is_file()]
+    assert report['upload']['total'] == {
+        'files': len(mirrored), 'bytes': sum(p.stat().st_size for p in mirrored)}
+    assert report['upload']['excluded']['files'] == len(indexes)
 
 
 def test_build_cleanup_removes_stale_and_hidden_files_only_in_output(tmp_path):

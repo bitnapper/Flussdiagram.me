@@ -1,0 +1,14 @@
+/manifest.json
+/catalogue.geojson
+/.native-build.lock
+.render-state.json
+/.native-publication-state.json
+/build-metrics-details.json.gz
+/build-metrics.json
+/build-report.json
+/catchments-audit.csv
+/catchments-official.csv
+/catchments-report.json
+/catchments-state.json
+/fonts/README.md
+/icons/README.md

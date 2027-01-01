@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[1]
 @pytest.fixture
 def project(tmp_path):
     root = tmp_path/'project'; root.mkdir()
-    for relative in ['scripts/build.sh', 'scripts/upload.sh', 'scripts/project-config.sh', 'scripts/notify-job.sh',
+    for relative in ['scripts/build.sh', 'scripts/upload.sh', 'scripts/upload-excludes.txt', 'scripts/project-config.sh', 'scripts/notify-job.sh',
                      'scripts/native-build-with-catchments.sh', 'scripts/create-native-runtime-config.py',
                      'src/flussdiagramme/__init__.py', 'src/flussdiagramme/build_wrapper.py',
                      'src/flussdiagramme/build_locks.py', 'src/flussdiagramme/native_build_output.py',

@@ -17,7 +17,7 @@ def uploads(project, tmp_path, monkeypatch):
     root = tmp_path / 'checkout'; (root / 'scripts').mkdir(parents=True)
     repo = Path(__file__).parents[1]
     (root / 'src/flussdiagramme').mkdir(parents=True)
-    for name in ('scripts/upload.sh', 'scripts/project-config.sh', 'src/flussdiagramme/build_locks.py'):
+    for name in ('scripts/upload.sh', 'scripts/upload-excludes.txt', 'scripts/project-config.sh', 'src/flussdiagramme/build_locks.py'):
         shutil.copyfile(repo / name, root / name)
     # The console must choose its opened site even with a different operator config.
     (root / 'build.local.conf').write_text('echo WRONG_CONFIG; exit 73\n')
