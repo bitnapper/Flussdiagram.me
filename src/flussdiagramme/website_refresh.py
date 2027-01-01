@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from . import website_cleanup
 from .build_locks import build_lock
 from .build_options import DEFAULT_RUST_COMMAND
 from .resources import default_web_dir
@@ -101,9 +102,16 @@ def refresh(output, paths=(), *, source=None, osmium='osmium', site_url=DEFAULT_
             versions = copy_web_assets(source, stage, legal_metadata=legal_metadata, installed_site=site)
             count = _prepare_pages(stage, versions, site_url, rust_command)
             _install_tree(stage, site, validate=True)
-            _install_tree(stage, site, validate=False)
-            # Website changes invalidate the full-build shortcut, never river checkpoints.
-            (root / '.native-noop-state.json').unlink(missing_ok=True)
+            with tempfile.TemporaryDirectory(prefix='.refresh-plan-', dir=root) as work, \
+                    tempfile.TemporaryFile(mode='w+', encoding='utf-8', dir=work) as obsolete:
+                receipt = Path(work) / website_cleanup.STATE
+                website_cleanup.plan(site, stage, count, receipt, obsolete)
+                (root / '.native-noop-state.json').unlink(missing_ok=True)
+                _install_tree(stage, site, validate=False)
+                removed, size = website_cleanup.clean(site, obsolete)
+                os.replace(receipt, root / website_cleanup.STATE)
+                unit = 'Datei' if removed == 1 else 'Dateien'
+                print(f'Website-Bereinigung: {removed} {unit} entfernt, {size} Bytes (logisch).')
     return count
 
 

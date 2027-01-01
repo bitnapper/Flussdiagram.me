@@ -287,3 +287,101 @@ def test_refresh_rejects_bad_inputs_before_installing_assets(worker, tmp_path, b
     assert not (site / 'app.js').exists()
     assert not (tmp_path / 'outside').exists()
     assert not list(root.glob('.website-refresh-*'))
+
+
+def test_refresh_cleanup_only_removes_verified_stale_files(worker, tmp_path, capsys):
+    import shutil
+    from flussdiagramme.website_refresh import refresh
+    from flussdiagramme.website_cleanup import STATE
+
+    root = tmp_path / 'build'
+    site = root / 'site'
+    setup(site, [{'wikidata_id': 'Q1', 'name': 'West'}, {'river_id': 'R2', 'name': 'Ost'}])
+    (root / '.native-build.json').write_text('{}')
+    (site / 'impressum.html').write_text('<!-- OSM_DATA_START -->alt<!-- OSM_DATA_END -->')
+    source = tmp_path / 'assets'
+    shutil.copytree(web.default_web_dir(), source)
+    (source / 'retired.js').write_bytes(b'old')
+    (source / 'custom.css').write_bytes(b'old')
+    refresh(root, source=source, rust_command=worker)
+    refresh(root, source=source, rust_command=worker)
+    assert (root / STATE).is_file() and not (site / STATE).exists()
+    (source / 'retired.js').unlink()
+    (source / 'custom.css').unlink()
+    (site / 'custom.css').write_bytes(b'new')
+    (site / 'rivers/R2.html').write_bytes(b'edited')
+    (site / 'manifest.json').write_text('{"rivers":[]}')
+    size = (site / 'rivers/Q1.html').stat().st_size + 3
+    capsys.readouterr()
+    assert refresh(root, source=source, rust_command=worker) == 0
+    assert f'2 Dateien entfernt, {size} Bytes' in capsys.readouterr().out
+    assert not (site / 'rivers/Q1.html').exists()
+    assert not (site / 'retired.js').exists()
+    assert (site / 'custom.css').read_bytes() == b'new'
+    assert (site / 'rivers/R2.html').read_bytes() == b'edited'
+    assert (site / 'rivers/Q999.html').read_text() == 'stale generated page'
+    assert (site / 'rivers/manual.html').read_text() == 'manual page'
+    refresh(root, source=source, rust_command=worker)
+    assert '0 Dateien entfernt' in capsys.readouterr().out
+
+
+def test_refresh_uses_native_inventory_after_rebuild_and_preserves_protected_paths(worker, tmp_path):
+    from flussdiagramme.website_refresh import refresh
+
+    root = tmp_path / 'build'
+    site = root / 'site'
+    setup(site, [])
+    (root / '.native-build.json').write_text('{}')
+    (site / 'impressum.html').write_text('<!-- OSM_DATA_START -->alt<!-- OSM_DATA_END -->')
+    refresh(root, rust_command=worker)
+    old = ['rivers/Q999.html', 'sitemap-0002.xml', 'old.js']
+    keep = ['rivers/Q999/river.json.gz', 'waterbodies/Q1/waterbody.json.gz',
+            'catalogue-tiles/old.geojson', 'object-index/000.json', 'catchments/a.json',
+            'catchments-custom.json', 'diagram-aa.css', 'diagram-aa.wasm', 'rivers/manual.html',
+            '.well-known/example.json', 'old-link.js', 'vendor/custom/file.js']
+    outside = tmp_path / 'external'
+    outside.mkdir()
+    (outside / 'file.js').write_bytes(b'old')
+    (site / 'old-link.js').symlink_to(outside / 'file.js')
+    (site / 'vendor/custom').symlink_to(outside, target_is_directory=True)
+    records = []
+    for name in old + keep:
+        path = site / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists():
+            path.write_bytes(b'old')
+        records.append(dict(path='site/' + name, bytes=path.stat().st_size,
+                            sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+    records.append(dict(path='site/../external/file.js', sha256=hashlib.sha256(b'old').hexdigest()))
+    (site / '.native-publication-state.json').write_text(json.dumps(
+        {'schema_version': 1, 'result': {'files': records}}))
+    refresh(root, rust_command=worker)
+    assert not any((site / name).exists() for name in old)
+    assert all((site / name).is_file() for name in keep)
+    assert (outside / 'file.js').read_bytes() == b'old'
+
+
+def test_refresh_install_failure_defers_cleanup(worker, tmp_path, monkeypatch):
+    from flussdiagramme import website_refresh, website_cleanup
+
+    root = tmp_path / 'build'
+    site = root / 'site'
+    setup(site, [{'river_id': 'W7', 'name': 'West'}])
+    (root / '.native-build.json').write_text('{}')
+    (site / 'impressum.html').write_text('<!-- OSM_DATA_START -->alt<!-- OSM_DATA_END -->')
+    website_refresh.refresh(root, rust_command=worker)
+    before = (root / website_cleanup.STATE).read_bytes()
+    (site / 'manifest.json').write_text('{"rivers":[]}')
+    install = website_refresh._install_tree
+
+    def fail(stage, destination, *, validate):
+        if not validate:
+            raise OSError('installation failed')
+        install(stage, destination, validate=validate)
+
+    monkeypatch.setattr(website_refresh, '_install_tree', fail)
+    with pytest.raises(OSError, match='installation failed'):
+        website_refresh.refresh(root, rust_command=worker)
+    assert (site / 'rivers/W7.html').exists()
+    assert (root / website_cleanup.STATE).read_bytes() == before
+    assert not list(root.glob('.refresh-plan-*'))
