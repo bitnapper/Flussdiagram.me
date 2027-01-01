@@ -117,6 +117,14 @@ Schätzbudget mit Reserve; es ist keine RSS-Grenze. `--jobs N` erlaubt 1 bis 32
 Worker. `--native-model-batch-size` begrenzt die gemeinsam gehaltenen Modelle.
 `--verbose` zeigt zusätzliche Fortschrittsmeldungen, `--stats` eine Statistik.
 
+Nach der Auswahl der Flüsse legt `--jobs auto` die Zahl der Modell-Worker
+einmalig fest. Unter macOS schätzt Rust den dann verfügbaren RAM aus freien
+und inaktiven Seiten wie bei `vm_stat`. Unter Linux gelten weiterhin
+`MemAvailable` und die cgroup-Grenzen. Nach 1024 MiB Reserve rechnet Rust
+mit 512 MiB pro Worker. Es laufen mindestens ein und höchstens vier Worker,
+abhängig von CPU-Zahl und Aufgaben. Fehlt der Messwert, gelten nur diese
+Grenzen. Eine explizite Workerzahl umgeht die automatische RAM-Prüfung.
+
 Beim regionalen Import berücksichtigt die Schätzung die reservierte Kapazität
 der Way-Tabellen. Häufig gemeinsam genutzte Tag-Sammlungen zählen pro Datensatz
 nur einmal. Die Knotenlisten der Ways zählen weiterhin vollständig, auch wenn
