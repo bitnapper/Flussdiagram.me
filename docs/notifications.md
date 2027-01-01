@@ -63,8 +63,9 @@ gesendeten Bytes und die Gesamtdauer maßgeblich. Verzeichniszeitstempel
 werden nicht synchronisiert.
 
 - `make upload ARGS="--quick"` vergleicht wie bisher Größe und Änderungszeit.
-  Sinnvoll bei wiederholten Uploads desselben Buildordners, besonders bei
-  langsamen Datenträgern. Gleich große Änderungen mit identischer
+  Das ist besonders nach `make incremental` sinnvoll, weil der Build die
+  Änderungszeiten identischer Katalogkacheln, des Webindex und komprimierter
+  Gewässerdetails nach Möglichkeit beibehält. Gleich große Änderungen mit identischer
   Änderungszeit können unentdeckt bleiben.
 - `make upload ARGS="--stream"` ersetzt fertig übertragene Dateien sofort.
   Das vermeidet die zusätzlichen temporären Verzeichnisse von

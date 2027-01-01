@@ -815,6 +815,7 @@ fn finish_pending(
     let tile_count = crate::catalogue_tiles::publish(
         tile_request,
         r.browser(),
+        r.incremental.then(|| r.output_path.join("site")).as_deref(),
         |emit| {
             catalogue_count = visit_index_array(&mut file, publication_limit, "features", emit)?;
             Ok(())

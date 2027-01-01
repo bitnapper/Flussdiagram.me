@@ -82,6 +82,15 @@ Die Make-Ziele verwenden die vorhandene `.venv` ohne Aktivierung.
 `make setup` aktualisiert pip in der lokalen Umgebung und installiert die Betriebshelfer.
 `make build` und `make incremental` lassen Cargo den lokalen Release-Worker bei Bedarf neu bauen.
 Ein abweichender Worker aus `BUILD_RUST_COMMAND` oder `--rust-command` wird direkt verwendet.
+Bei `make incremental` vergleicht der Rust-Build neu erzeugte Katalogkacheln und
+`web-index.json` mit der bisherigen Website. Bei identischem Inhalt übernimmt
+er die bisherige Datei per Hardlink samt Änderungszeit. Ist kein Hardlink
+möglich, schreibt er die neue Datei. Auch neu berechnete `river.json.gz` und
+`waterbody.json.gz` übernehmen bei identischen Bytes die bisherige Änderungszeit
+aus dem lokalen Build-Cache, sofern das Dateisystem dies zulässt.
+Die Vergleiche laufen blockweise. Ein Vollbuild mit `make build` entfernt
+diese Vergleichsdaten vor der Neuberechnung.
+
 Der Rust-Build verwaltet Wiederverwendung und Abhängigkeiten. Der frühere
 Python-Rendercache und `--resume` wurden entfernt.
 

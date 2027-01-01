@@ -77,9 +77,39 @@ def test_browser_publication(worker, osmium, tmp_path):
         css = original.parent / re.search(r'href="([^"]+css)"', svg)[1]
         assert normalise(result.stdout) == normalise(svg.replace('<!--diagram-style-->', '<style>' + css.read_text() + '</style>'))
 
-    stamp = detail.stat().st_mtime_ns
+    details = [site / entry['artifacts']['river_json'] for entry in manifest['rivers']]
+    index = site / 'web-index.json'
+    tile = site / 'catalogue-tiles' / tiles[0][2]
+    artifacts = [index, tile, *details]
+    old = 1_600_000_000_000_000_000
+    for path in artifacts:
+        os.utime(path, ns=(old, old))
+    original = {path: path.read_bytes() for path in artifacts}
+    inodes = {path: path.stat().st_ino for path in artifacts}
     build(site.parent)
-    assert detail.stat().st_mtime_ns == stamp
+    assert all(path.stat().st_mtime_ns == old for path in artifacts)
+
+    # Force all three stages past their cache hits without changing the inputs.
+    (site.parent / 'rivers/Q1/.native-build-state.json').unlink()
+    (site.parent / 'waterbodies/.native-waterbodies-state.json').unlink()
+    (site / '.native-publication-state.json').unlink()
+    build(site.parent)
+    for path in artifacts:
+        assert path.read_bytes() == original[path]
+        assert path.stat().st_mtime_ns == old, path
+    for path in (tile, index):
+        assert path.stat().st_ino == inodes[path]
+    for path in details:
+        assert path.samefile(site.parent / path.relative_to(site))
+
+    # A matching size, name and timestamp must not hide damaged contents.
+    for path in artifacts:
+        path.write_bytes(b'!' * len(original[path]))
+        os.utime(path, ns=(old, old))
+    build(site.parent)
+    for path in artifacts:
+        assert path.read_bytes() == original[path]
+        assert path.stat().st_mtime_ns != old, path
 
 
 RENDER = """
