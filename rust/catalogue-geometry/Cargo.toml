@@ -36,3 +36,6 @@ codegen-units = 1
 
 [profile.test]
 codegen-units = 1
+
+[build-dependencies]
+sha2 = "0.10.9"

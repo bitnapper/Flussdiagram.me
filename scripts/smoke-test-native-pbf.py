@@ -133,6 +133,9 @@ def check_build(worker):
         assert (site / "index.html").stat().st_size > 0
         published = {path: path.read_bytes() for path in (model, geojson, svg)}
 
+        # Scheduling and memory settings do not affect published content.
+        command[command.index("--jobs") + 1] = "auto"
+        command[command.index("--native-cache-mib") + 1] = "1536"
         subprocess.run([*command, "--incremental"], cwd=work, check=True, timeout=120)
         report = json.loads(report_path.read_bytes())
         cache = report["cache"]
