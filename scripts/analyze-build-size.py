@@ -277,12 +277,48 @@ def print_details(details):
     print("Unkomprimierte Dateien wurden nur zum Vergleich komprimiert.")
 
 
+UPLOAD_LABELS = {
+    "details": "Gewässerdetails",
+    "html": "HTML-Seiten",
+    "tiles": "Katalogkacheln",
+    "other": "Sonstige Webressourcen",
+}
+
+
+def upload_rules():
+    paths, names = set(), set()
+    for rule in Path(__file__).with_name("upload-excludes.txt").read_text().splitlines():
+        if not rule:
+            continue
+        if any(c in rule for c in "*?[") or ("/" in rule and not rule.startswith("/")):
+            raise ValueError(f"Unbekannte Upload-Ausschlussregel: {rule}")
+        if rule.startswith("/"):
+            paths.add(("site", *rule[1:].split("/")))
+        else:
+            names.add(rule)
+    if not paths and not names:
+        raise ValueError("Upload-Ausschlussliste ist leer")
+    return paths, names
+
+
+def upload_category(path):
+    if path.parts[1] == "catalogue-tiles":
+        return "tiles"
+    if path.suffix.lower() == ".html":
+        return "html"
+    if (path.parts[1] in ("rivers", "waterbodies") and len(path.parts) >= 4
+            and path.name.removesuffix(".gz").endswith((".json", ".geojson", ".svg"))):
+        return "details"
+    return "other"
+
+
 def disk_usage(root, *, details=False):
     """Count directory entries and unique regular files and optionally inspect published details."""
     root = Path(root).resolve()
     if not root.is_dir():
         raise ValueError(f"Build-Verzeichnis fehlt: {root}")
-    standalone = (root / "web-index.json").is_file() and not (root / "site").is_dir()
+    standalone = ((root / "web-index.json").is_file() and not (root / "site").is_dir()
+                  and not (root / ".native-build.json").is_file())
     analysis = DetailAnalysis() if details else None
     seen = defaultdict(set)
     skipped = 0
@@ -294,7 +330,10 @@ def disk_usage(root, *, details=False):
     purposes = defaultdict(counters)
     types = defaultdict(counters)
 
-    def visit(directory, relative):
+    excluded_paths, excluded_names = upload_rules()
+    upload = {key: dict(files=0, bytes=0) for key in (*UPLOAD_LABELS, "total", "excluded")}
+
+    def visit(directory, relative, excluded=False):
         nonlocal skipped
         with os.scandir(directory) as entries:
             for entry in entries:
@@ -302,12 +341,20 @@ def disk_usage(root, *, details=False):
                     continue
                 metadata = entry.stat(follow_symlinks=False)
                 path = relative / entry.name
+                public = path.parts[0] == "site"
+                omit = public and (excluded or entry.name in excluded_names or path.parts in excluded_paths)
                 if stat.S_ISDIR(metadata.st_mode):
-                    visit(entry.path, path)
+                    visit(entry.path, path, omit)
                     continue
                 if not stat.S_ISREG(metadata.st_mode):
                     skipped += 1
                     continue
+                # rsync -a sends each pathname, even for shared local inodes.
+                if public:
+                    groups = ("excluded",) if omit else ("total", upload_category(path))
+                    for key in groups:
+                        upload[key]["files"] += 1
+                        upload[key]["bytes"] += metadata.st_size
                 duplicate = False
                 if metadata.st_nlink > 1:
                     device = seen[metadata.st_dev]
@@ -333,6 +380,8 @@ def disk_usage(root, *, details=False):
     visit(root, Path("site") if standalone else Path())
     report = dict(root=str(root), total=total, purposes=dict(purposes), types=dict(types),
                   skipped=skipped, hardlink_aliases=total["paths"] - total["files"])
+    if has_site or standalone:
+        report["upload"] = upload
     if analysis is not None:
         report["details"] = analysis.report()
     return report
@@ -350,6 +399,13 @@ def print_disk(report):
         for name, row in rows + [("Gesamt", total)]:
             print(f"{name:<25} {row['paths']:>10} {row['files']:>10} {human(row['logical_bytes']):>12} "
                   f"{human(row['unique_bytes']):>12} {human(row['allocated_bytes']):>12}")
+    if "upload" in report:
+        print(f"\n{'Upload-Bestand':<25} {'Dateien':>10} {'Logisch':>12}")
+        labels = {**UPLOAD_LABELS, "total": "Upload gesamt", "excluded": "Vom Upload ausgeschlossen"}
+        for key, label in labels.items():
+            row = report["upload"][key]
+            print(f"{label:<25} {row['files']:>10} {human(row['bytes']):>12}")
+        print("Reguläre Dateien der Website vor dem Abgleich mit dem Server.")
     print(f"\nZusätzliche Hardlink-Pfade: {report['hardlink_aliases']} "
           f"({human(total['logical_bytes'] - total['unique_bytes'])} mehrfach sichtbar).")
     print("Gemeinsame Dateien zählen zuerst zu site/. Belegt enthält nur Dateiblöcke.")

@@ -50,23 +50,17 @@ remote_shell=ssh
 if [ "$non_interactive" = true ]; then
     remote_shell='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
 fi
-# Full indexes are local build inputs. Keep the web index and its tiles public.
-set -- -a -e "$remote_shell" --omit-dir-times --delete-delay --stats \
-    --exclude='/manifest.json' \
-    --exclude='/catalogue.geojson' \
-    --exclude='/.native-build.lock' \
-    --exclude='.render-state.json' \
-    --exclude='/.native-publication-state.json' \
-    --exclude='/build-metrics-details.json.gz' \
-    --exclude='/build-metrics.json' \
-    --exclude='/build-report.json' \
-    --exclude='/catchments-audit.csv' \
-    --exclude='/catchments-official.csv' \
-    --exclude='/catchments-report.json' \
-    --exclude='/catchments-state.json' \
-    --exclude='/fonts/README.md' \
-    --exclude='/icons/README.md' \
-    --delete-excluded
+# Shared with make size. Use exact root-relative paths or single basenames.
+rules="$repo_root/scripts/upload-excludes.txt"
+if [ ! -s "$rules" ]; then
+    echo "Fehler: Upload-Ausschlussliste fehlt oder ist leer: $rules" >&2
+    exit 2
+fi
+set -- -a -e "$remote_shell" --omit-dir-times --delete-delay --stats
+while IFS= read -r rule || [ -n "$rule" ]; do
+    [ -z "$rule" ] || set -- "$@" "--exclude=$rule"
+done < "$rules"
+set -- "$@" --delete-excluded
 # Fresh builds give unchanged files new timestamps. Avoid rebuilding every
 # matching file on the receiver, even when the delta contains no new bytes.
 if [ "$compare_content" = true ]; then

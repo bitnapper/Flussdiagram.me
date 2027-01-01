@@ -20,6 +20,26 @@ Für eine zusätzliche Messung der möglichen gzip-Übertragungsgröße des Star
 verwende `python3 scripts/analyze-build-size.py dist-dach --gzip-startup`.
 Mit `--json` lässt sich das Ergebnis maschinell auswerten.
 
+## Upload-Bestand
+
+`make size` zeigt für `site/` auch die Anzahl und die logische Größe der
+Gewässerdetails, HTML-Seiten, Katalogkacheln und sonstigen Webressourcen.
+Als `OUTPUT` funktioniert auch der Webordner selbst mit `web-index.json`.
+Die Messung läuft lokal im selben Durchgang wie die Speicheranalyse.
+
+`Upload gesamt` zählt jeden regulären Dateipfad, da rsync die Hardlinks des
+Builds beim Upload als getrennte Dateien behandelt. `Vom Upload ausgeschlossen`
+zählt nur herausgefilterte Dateien innerhalb der Website. Arbeitsdaten außerhalb
+der Website, symbolische Links und Sonderdateien gehen in keine der beiden Summen ein.
+Die Menge der Änderungen seit dem letzten Upload hängt vom Serverstand ab.
+Mit `make upload ARGS="--dry-run"` lässt sich der Abgleich vorab prüfen.
+
+`make size ARGS="--json"` liefert unter `upload` die Gruppen `details`, `html`,
+`tiles`, `other`, `total` und `excluded` mit jeweils `files` und `bytes`.
+Analyse und Upload verwenden [dieselbe Ausschlussliste](../scripts/upload-excludes.txt).
+Ein führender Schrägstrich verankert den Pfad im Webordner. Einzelne Dateinamen
+ohne Schrägstrich gelten auf jeder Ebene. Verwende nur wörtliche Namen ohne Platzhalter.
+
 ## Inhalte der Gewässerdateien messen
 
 ```sh
