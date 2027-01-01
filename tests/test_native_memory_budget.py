@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -67,6 +68,56 @@ def test_free_pages_are_only_a_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(system_memory.os, 'sysconf',
                         lambda name: 4096 if name == 'SC_PAGE_SIZE' else 10 * 1024**3 // 4096)
     assert system_memory.available_memory_mib(tmp_path/'absent', tmp_path/'absent') == 10240
+
+
+@pytest.fixture
+def darwin_memory(tmp_path, monkeypatch):
+    monkeypatch.setattr(system_memory, 'sys', SimpleNamespace(platform='darwin'))
+    monkeypatch.setattr(system_memory.os, 'sysconf', lambda name: -1)
+    return lambda: system_memory.available_memory_mib(tmp_path/'absent', tmp_path)
+
+
+@pytest.mark.parametrize('page_size,expected', [(4096, 2048), (16384, 8192)])
+def test_darwin_counts_free_and_inactive_once(darwin_memory, monkeypatch, page_size, expected):
+    output = (f'Mach Virtual Memory Statistics: (page size of {page_size} bytes)\n'
+              'Pages free:       131072.\nPages active: 123.\nPages inactive: 393216.\n'
+              'Pages speculative: 512.\nPages purgeable: 2048.\nSwapins: 1024.\n')
+
+    def vm_stat(command, **kwargs):
+        assert command == ['/usr/bin/vm_stat']
+        assert kwargs['env']['LC_ALL'] == 'C'
+        return SimpleNamespace(stdout=output)
+
+    monkeypatch.setattr(subprocess, 'run', vm_stat)
+    assert darwin_memory() == expected
+
+
+@pytest.mark.parametrize('output', [
+    'Pages free: 100.\nPages inactive: 50.',
+    'page size of 0 bytes\nPages free: 100.\nPages inactive: 50.',
+    'page size of 4096 bytes\nPages free: 100.',
+    'page size of 4096 bytes\nPages free: unknown\nPages inactive: 50.',
+])
+def test_darwin_invalid_snapshot_keeps_memory_unknown(darwin_memory, monkeypatch, output):
+    monkeypatch.setattr(subprocess, 'run', lambda *a, **kw: SimpleNamespace(stdout=output))
+    assert darwin_memory() is None
+
+
+@pytest.mark.parametrize('error', [FileNotFoundError(), subprocess.TimeoutExpired('vm_stat', 2),
+                                   subprocess.CalledProcessError(1, 'vm_stat')])
+def test_darwin_probe_failure_keeps_memory_unknown(darwin_memory, monkeypatch, error):
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(subprocess, 'run', fail)
+    assert darwin_memory() is None
+
+
+def test_linux_without_meminfo_or_sysconf_skips_vm_stat(tmp_path, monkeypatch):
+    monkeypatch.setattr(system_memory, 'sys', SimpleNamespace(platform='linux'))
+    monkeypatch.setattr(system_memory.os, 'sysconf', lambda name: -1)
+    monkeypatch.setattr(system_memory, '_macos_available_mib', lambda: pytest.fail('vm_stat'))
+    assert system_memory.available_memory_mib(tmp_path/'absent', tmp_path) is None
 
 
 @pytest.mark.parametrize('budget,expected', [([], 16896), (['--native-cache-mib', '6144'], 6144)])

@@ -113,7 +113,11 @@ flussdiagramme-regional-build \
 ```
 
 Mehrere `--pbf-input` sind möglich. `--native-cache-mib auto` ermittelt ein
-Schätzbudget mit Reserve; es ist keine RSS-Grenze. `--jobs N` erlaubt 1 bis 32
+Schätzbudget und lässt mindestens 1024 MiB oder ein Viertel des verfügbaren
+RAM als Reserve frei, je nachdem, was größer ist. Unter macOS schätzt der
+Build den verfügbaren RAM aus freien und inaktiven Seiten laut `vm_stat`.
+Unter Linux berücksichtigt er `MemAvailable` und vorhandene cgroup-Limits.
+Das Budget begrenzt die RSS nicht. `--jobs N` erlaubt 1 bis 32
 Worker. `--native-model-batch-size` begrenzt die gemeinsam gehaltenen Modelle.
 `--verbose` zeigt zusätzliche Fortschrittsmeldungen, `--stats` eine Statistik.
 
