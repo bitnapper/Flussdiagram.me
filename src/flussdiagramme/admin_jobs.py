@@ -279,8 +279,8 @@ class JobManager:
                 raise ValueError('Build benötigt --project-root mit scripts/build.sh und eine Build-Konfiguration')
             return
         if action == 'pbf_update':
-            if ident is not None or options:
-                raise ValueError('PBF-Update akzeptiert keine Objektkennung oder Auftragsoptionen')
+            if ident is not None or (options and set(options) != {'name', 'revision'}):
+                raise ValueError('Ungültige PBF-Auswahl')
             if not self.pbf_update_enabled:
                 raise ValueError('PBF-Update benötigt --project-root mit scripts/update-pbf.sh und eine Build-Konfiguration')
             return
@@ -402,11 +402,20 @@ class JobManager:
         if not isinstance(options, dict):
             raise ValueError('Ungültige Optionen')
         self.validate(action, ident, options)
-        configuration, regions = self.pbf_configuration() if action == 'pbf_update' else (None, None)
+        configuration, regions = None, None
+        if action == 'pbf_update':
+            if options:
+                from .admin_pbf import local_extract
+                region, _, _ = local_extract(self.project_root / 'var/pbf', **options)
+                configuration = self.config.read()[0]
+                regions = [region]
+            else:
+                configuration, regions = self.pbf_configuration()
         settings, build_source = self.build_configuration(options['mode']) if action == 'build' else (None, None)
         with self.condition:
             if action in {'pbf_update', 'upload'} and any(j['action'] == action and j['status'] in {'queued', 'running'}
-                                              for j in self.jobs.values()):
+                    and (action == 'upload' or not options or not j['options']
+                         or j['options']['name'] == options['name']) for j in self.jobs.values()):
                 label = 'PBF-Update' if action == 'pbf_update' else 'Upload'
                 raise ValueError(f'Ein {label} wartet bereits oder läuft noch. Erst nach Abschluss erneut starten.')
             if self.stopping or sum(j['status'] in {'queued', 'running'} for j in self.jobs.values()) >= 20:
@@ -466,6 +475,10 @@ class JobManager:
         elif action == 'pbf_update':
             safe_file(directory, 'pbf-update.conf')
             command = ['sh', str(self.project_root / 'scripts/update-pbf.sh'), '--download', '--require-regions']
+            if options:
+                from .admin_pbf import local_extract
+                region, _, _ = local_extract(self.project_root / 'var/pbf', **options)
+                command.append(region)
         elif action in {'rebuild', 'publish'}:
             command = [sys.executable, '-m', 'flussdiagramme.admin_rebuild', '--output', str(self.project.root),
                        '--job-dir', str(directory), '--river-id', ident, '--rust-command', self.rust_command]

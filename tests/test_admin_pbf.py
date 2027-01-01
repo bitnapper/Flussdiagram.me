@@ -225,3 +225,54 @@ def test_simultaneous_submissions_accept_exactly_one_update(updates):
         marker.touch()
     job = next(result for result in results if isinstance(result, dict))
     wait_for(lambda: updates.jobs[job['id']]['status'] == 'completed')
+
+
+def local_file(updates, region='europe/dach', host='download.geofabrik.de'):
+    import osmium
+    from flussdiagramme.admin_config import pbf_revision
+    directory = updates.project_root / 'var/pbf'
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / (region.split('/')[-1] + '-latest.osm.pbf')
+    header = osmium.io.Header()
+    header.set('osmosis_replication_base_url', f'https://{host}/{region}/updates/')
+    header.set('osmosis_replication_sequence_number', '41')
+    with osmium.SimpleWriter(str(path), header=header) as writer:
+        writer.add_node(osmium.osm.mutable.Node(id=1, location=(1, 1)))
+    return dict(name=path.name, revision=pbf_revision(path.stat()))
+
+
+def test_single_updates_queue_different_files_only(updates):
+    dach = local_file(updates)
+    europe = local_file(updates, 'europe')
+    with updates.condition:
+        first = updates.submit('pbf_update', options=dach)
+        second = updates.submit('pbf_update', options=europe)
+        with pytest.raises(ValueError, match='bereits'):
+            updates.submit('pbf_update', options=dach)
+        with pytest.raises(ValueError, match='bereits'):
+            updates.submit('pbf_update')
+    for job, region in [(first, 'europe/dach'), (second, 'europe')]:
+        wait_for(lambda: updates.jobs[job['id']]['status'] == 'completed')
+        assert job['regions'] == [region]
+        assert updates.file(job['id'], 'output.log').read_text().splitlines()[:3] == [
+            '--download', '--require-regions', region]
+
+
+def test_single_update_checks_header_revision_and_feed(updates, monkeypatch):
+    from io import BytesIO
+    from flussdiagramme import admin_pbf
+    directory = updates.project_root / 'var/pbf'
+    file = local_file(updates)
+    def state(url, timeout):
+        assert url == 'https://download.geofabrik.de/europe/dach/updates/state.txt'
+        return BytesIO(b'sequenceNumber=42\n')
+    monkeypatch.setattr(admin_pbf, 'urlopen', state)
+    assert admin_pbf.update_status(directory, **file) == dict(region='europe/dach', local=41, remote=42)
+    def offline(*args, **kwargs):
+        raise TimeoutError()
+    monkeypatch.setattr(admin_pbf, 'urlopen', offline)
+    assert admin_pbf.update_status(directory, **file)['remote'] is None
+    for invalid in [dict(file, revision='old'), dict(file, name='../dach-latest.osm.pbf'),
+                    local_file(updates, 'europe/france', 'example.org')]:
+        with pytest.raises(ValueError):
+            updates.submit('pbf_update', options=invalid)

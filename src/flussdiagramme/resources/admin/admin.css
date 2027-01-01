@@ -585,3 +585,10 @@ button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font
 #qa-list p { margin: 8px 0; }
 #qa-list summary { cursor: pointer; color: var(--teal); margin-top: 8px; }
 #qa-list pre { white-space: pre-wrap; }
+
+#pbf-files-list { list-style: none; padding: 0; }
+#pbf-files-list li { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .4rem 0; }
+#pbf-files-list button { width: 2rem; height: 2rem; padding: 0; font-size: 1.3rem; line-height: 1; }
+#pbf-files-list .available { color: white; background: #187548; }
+#pbf-files-list .current { background: #e5e7eb; color: #4b5563; opacity: .8; }
+#pbf-files-list span { font-size: .88rem; }

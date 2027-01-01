@@ -162,6 +162,11 @@ class Handler(BaseHTTPRequestHandler):
                 name = path.rsplit('/', 1)[1]
                 body = files('flussdiagramme.resources').joinpath('web/vendor', name).read_bytes()
                 self.send(200, body, 'text/javascript; charset=utf-8' if name.endswith('.js') else 'text/css; charset=utf-8')
+            elif path == '/api/pbf/status':
+                from .admin_pbf import update_status
+                if not self.server.jobs.pbf_update_enabled:
+                    raise ValueError('PBF-Update nicht verfügbar')
+                self.send(200, update_status(self.server.jobs.project_root / 'var/pbf', query['name'], query['revision']))
             elif path == '/api/summary':
                 project.reload()
                 with project.lock:

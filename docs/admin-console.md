@@ -628,10 +628,17 @@ Der Startbutton wechselt während eines wartenden oder laufenden Updates zu
 Auftragssteuerung. Während der Abbruch angefordert bzw. noch nicht bestätigt ist,
 bleibt der Button gesperrt. Erst nach einem Endstatus kann ein neues Update starten.
 
-Zusätzlich lehnt der Server jeden weiteren PBF-Update-Auftrag ab, solange bereits
-einer wartet oder läuft. Das gilt auch für gleichzeitige Anfragen aus mehreren
-Browser-Tabs und während ein Abbruch noch läuft. Erst nach einem Endstatus kann
-wieder ein Update angenommen werden; zusätzliche Updates werden nicht vorgemerkt.
+Unter **Build-Einstellungen → Lokale PBF-Dateien** prüft die Konsole beim
+Laden die Sequenznummer aus dem PBF-Kopf gegen Geofabriks `state.txt`.
+Ein grüner Pfeil reiht genau diesen Extrakt in die vorhandene Warteschlange
+ein, unabhängig von der Build-Auswahl. Bei aktuellem Stand ist der Pfeil
+grau und gesperrt. Ist der Server nicht erreichbar, bleibt ein manueller
+Start möglich. Ohne passende Geofabrik-Quelle im Dateikopf bleibt die
+Einzelaktualisierung gesperrt. „Datei neu laden“ prüft den Stand erneut.
+
+Verschiedene Einzelupdates dürfen nacheinander warten. Doppelte Aufträge
+für dieselbe Datei und gleichzeitige Anmeldungen von Gesamt- und
+Einzelupdates werden abgelehnt. Die Sperre gilt bis zum Ende des Auftrags.
 
 Status und Live-Protokoll werden alle vier Sekunden aktualisiert, auch wenn sich
 der Auftragsstatus nicht ändert. Eine Aktivitätsanzeige kennzeichnet wartende und

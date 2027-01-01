@@ -777,6 +777,7 @@ async function jobs() {
   state.pbf.pollError = false;
   state.jobsError = null;
   state.jobs = data;
+  globalThis.FLUSSDIAGRAMME_ADMIN_CONFIG?.setUpdates(data.filter(j => j.action === "pbf_update"));
   taskMonitor();
   if (!state.logManual) {
     const live = data.find(job => job.status === "running") || data.find(activeJob);

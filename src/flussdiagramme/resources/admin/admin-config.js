@@ -15,7 +15,8 @@
   let deletePending = false;
   const deleteButtons = new Map();
   function updateDeleteButtons() {
-    for (const [button, revision] of deleteButtons) button.disabled = maintenanceBusy || deletePending || !revision;
+    for (const [button, revision] of deleteButtons) button.disabled = maintenanceBusy || updates.length > 0 || deletePending || !revision;
+    updateControls();
   }
   function regionPicker(box, input, data) {
     const files = data.pbf_files || [];
@@ -112,31 +113,97 @@
     return data;
   }
 
+  let updates = [];
+  const updateRows = new Map();
+  function updateControls() {
+    for (const [name, row] of updateRows) {
+      const job = updates.find(j => !j.options?.name || j.options.name === name);
+      row.button.disabled = !!job || row.pending || !row.available || deletePending;
+      row.status.textContent = job ? (job.status === "running" ? "Läuft" : "In Warteschlange") : row.label;
+      row.button.className = "secondary pbf-refresh " + (job ? "busy" : row.color);
+      row.button.title = `${name} aktualisieren · ${row.status.textContent}`;
+    }
+  }
+  function refreshInventory(files) {
+    // Preserve unsaved fields and the original config revision.
+    const draft = new Map([...controls].map(([key, input]) => [key, input.value]));
+    const dirty = new Set(touched);
+    render({...snapshot, pbf_files:files});
+    for (const [key, value] of draft) controls.get(key).value = value;
+    controls.get("PBF_REGIONS")?.oninput();
+    touched.clear();
+    for (const key of dirty) touched.add(key);
+  }
+  async function setUpdates(jobs) {
+    const finished = updates.find(old => jobs.some(j => j.id === old.id && !["queued", "running"].includes(j.status)));
+    updates = jobs.filter(j => ["queued", "running"].includes(j.status));
+    updateDeleteButtons();
+    if (finished && snapshot) {
+      const current = snapshot;
+      try {
+        const data = await request();
+        if (snapshot === current) refreshInventory(data.pbf_files);
+      } catch (error) { $("pbf-delete-status").textContent = error.message; }
+    }
+  }
+  async function checkFile(file, row) {
+    try {
+      const data = await request(undefined, "/api/pbf/status?name=" + encodeURIComponent(file.name)
+        + "&revision=" + encodeURIComponent(file.revision));
+      const known = data.local != null && data.remote != null;
+      row.available = !known || data.remote > data.local;
+      row.color = !known ? "unknown" : row.available ? "available" : "current";
+      row.label = !known ? "Stand unbekannt" : row.available
+        ? `Update verfügbar (#${data.local} → #${data.remote})` : `Aktuell (#${data.local})`;
+    } catch (error) {
+      row.label = error.message;
+    }
+    updateControls();
+  }
   function renderLocalFiles(data) {
     const list = $("pbf-files-list");
     list.replaceChildren();
     deleteButtons.clear();
+    updateRows.clear();
     for (const file of data.pbf_files || []) {
       const row = make("li", `${file.name} (${(file.bytes / 1048576).toLocaleString("de-DE", {maximumFractionDigits: 2})} MiB) `);
-      const remove = make("button", "Löschen");
+      const refresh = make("button", "↻");
+      refresh.type = "button";
+      refresh.setAttribute("aria-label", file.name + " aktualisieren");
+      const entry = {button:refresh, status:make("span"), label:"Prüfe Stand …", color:"", available:false};
+      updateRows.set(file.name, entry);
+      checkFile(file, entry);
+      refresh.onclick = async () => {
+        if (refresh.disabled) return;
+        entry.pending = true;
+        updateControls();
+        try {
+          const job = await request({action:"pbf_update", identity:null,
+            options:{name:file.name, revision:file.revision}}, "/api/jobs");
+          updates.push(job);
+          updateDeleteButtons();
+          $("pbf-delete-status").textContent = "";
+        } catch (error) {
+          $("pbf-delete-status").textContent = error.message;
+        } finally {
+          entry.pending = false;
+          updateControls();
+        }
+      };
+      const remove = make("button", "🗑︎");
+      remove.title = file.name + " löschen";
+      remove.setAttribute("aria-label", remove.title);
       remove.type = "button";
       remove.className = "secondary";
       deleteButtons.set(remove, file.revision);
       remove.onclick = async () => {
-        if (maintenanceBusy || deletePending || !file.revision) return;
+        if (remove.disabled) return;
         if (!confirm(`${file.name} dauerhaft aus var/pbf löschen? Ein späteres PBF-Update lädt die Datei erneut.`)) return;
         deletePending = true;
         updateDeleteButtons();
         try {
           const result = await request({name:file.name, revision:file.revision}, "/api/pbf/delete");
-          // Refresh the inventory and region markers without discarding an unsaved draft.
-          const draft = new Map([...controls].map(([key, input]) => [key, input.value]));
-          const dirty = new Set(touched);
-          render({...snapshot, pbf_files:result.pbf_files});
-          for (const [key, value] of draft) controls.get(key).value = value;
-          controls.get("PBF_REGIONS")?.oninput();
-          touched.clear();
-          for (const key of dirty) touched.add(key);
+          refreshInventory(result.pbf_files);
           $("pbf-delete-status").textContent = `Gelöscht: ${file.name}`;
         } catch (error) {
           $("pbf-delete-status").textContent = error.message;
@@ -145,7 +212,7 @@
           updateDeleteButtons();
         }
       };
-      row.append(remove);
+      row.append(refresh, remove, entry.status);
       list.append(row);
     }
     if (!list.children.length) list.append(make("li", "Keine lokalen PBF-Dateien vorhanden."));
@@ -252,6 +319,7 @@
   };
   globalThis.FLUSSDIAGRAMME_ADMIN_CONFIG = {
     open: () => snapshot ? Promise.resolve() : load(),
+    setUpdates,
     setBusy: busy => { maintenanceBusy = Boolean(busy); updateDeleteButtons(); },
   };
 }());

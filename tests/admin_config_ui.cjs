@@ -20,11 +20,18 @@ let data = { path: '/repo/build.local.conf', revision: 'r1', read_only: false, w
 ]};
 let posts = [], gets = 0, reject = false;
 let regionFailure = false, confirmDeletion = true, rejectDelete = false;
-let deletions = [];
+let deletions = [], remote = 42;
 async function fetch(url, options = {}) {
   if (url.startsWith('/api/regions')) return {ok:true, json:async () => regionFailure
     ? {regions:[], warning:'Geofabrik offline. Manuelle Eingabe bleibt möglich.'}
     : {regions:[{value:'europe',label:'europe — Europe'}, {value:'europe/dach',label:'europe/dach — Germany, Austria, Switzerland'}]}};
+  if (url.startsWith('/api/pbf/status?')) return {ok:true,json:async()=>({local:41,remote})};
+  if (url === '/api/jobs') {
+    assert.equal(options.headers['X-CSRF-Token'],'csrf');
+    const job=JSON.parse(options.body);
+    assert.deepEqual(job,{action:'pbf_update',identity:null,options:{name:'dach-latest.osm.pbf',revision:'file-1'}});
+    return {ok:true,json:async()=>({...job,id:'update',status:'queued'})};
+  }
   if (url === '/api/pbf/delete') {
     assert.equal(options.headers['X-CSRF-Token'],'csrf');
     const body=JSON.parse(options.body); deletions.push(body);
@@ -102,12 +109,23 @@ const save = () => ids.get('config-form').onsubmit({preventDefault() {}});
   await save(); assert.deepEqual(posts.at(-1).updates,{PBF_REGIONS:'custom/region europe/dach'});
   await new Promise(setImmediate);
 
-  const deleteButton = () => flatten(ids.get('pbf-files-list')).find(e=>e.tag==='button');
+  const deleteButton = () => flatten(ids.get('pbf-files-list')).find(e=>e.tag==='button' && e.title.endsWith('löschen'));
   assert.equal(deleteButton().disabled,true);
   await deleteButton().onclick(); assert.equal(deletions.length,0);
   context.FLUSSDIAGRAMME_ADMIN_CONFIG.setBusy(false);
   assert.equal(deleteButton().disabled,false);
   input('PBF_REGIONS').value='europe/france'; input('PBF_REGIONS').oninput();
+  const refresh = () => flatten(ids.get('pbf-files-list')).find(e=>e.textContent==='↻');
+  assert.match(refresh().className,/available/);
+  await refresh().onclick();
+  assert.ok(refresh().disabled && deleteButton().disabled);
+  assert.match(ids.get('pbf-files-list').textContent,/Warteschlange/);
+  remote=41;
+  await context.FLUSSDIAGRAMME_ADMIN_CONFIG.setUpdates([{id:'update',status:'completed'}]);
+  await new Promise(setImmediate);
+  assert.equal(input('PBF_REGIONS').value,'europe/france');
+  assert.ok(refresh().disabled && !deleteButton().disabled);
+  assert.match(refresh().className,/current/);
   confirmDeletion=false;
   await deleteButton().onclick(); assert.equal(deletions.length,0);
   confirmDeletion=true; rejectDelete=true;
