@@ -110,6 +110,16 @@ python -m pip install -e '.[dev]'
 Der zweite Teil der Befehlszeile aktiviert die Umgebung im aktuellen Terminal
 und macht die installierten CLI-Befehle direkt verfügbar.
 
+Vor dem Kompilieren prüft `make setup` die externen Werkzeuge. Mit `make check-tools`
+kannst du die Prüfung separat ohne Installation ausführen. Für abweichende
+Build-Einstellungen verwende beispielsweise `make check-tools CONFIG=config/test.conf`.
+Die Einrichtung bricht ab, wenn `cargo` oder `rustc` fehlt oder nicht startet.
+Auch `osmium` und bei aktiviertem Einzugsgebietsimport `ogr2ogr` werden mit
+`--version` gestartet. Probleme damit meldet die Prüfung als Hinweis.
+Für weitere [Werkzeuge](docs/werkzeuge.md) gibt es Hinweise, abhängig von
+der Konfiguration für Browserdiagramme und Einzugsgebiete. Die Prüfung
+kontrolliert bei Apprise nur die Verfügbarkeit des Befehls.
+
 ## Regionalen Build einrichten
 
 Der regionale Build rendert Diagramme standardmäßig im Browser. Installiere
