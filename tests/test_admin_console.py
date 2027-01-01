@@ -219,6 +219,7 @@ def test_http_api_and_svg_policy(http):
     server, call = http
     code, headers, body = call('/'); assert code == 200 and server.token.encode() in body
     assert headers['Referrer-Policy'] == 'strict-origin-when-cross-origin'
+    assert "connect-src 'self' http://127.0.0.1:8111/load_object;" in headers['Content-Security-Policy']
     assert 'img-src \'self\' data: https://tile.openstreetmap.org' in headers['Content-Security-Policy']
     code, _, body = call('/api/records?status=problems&limit=1'); data = json.loads(body)
     assert code == 200 and data['total'] == 2 and len(data['rows']) == 1

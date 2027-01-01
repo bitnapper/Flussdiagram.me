@@ -580,7 +580,8 @@ button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font
 #qa-list .qa-note label { flex: 0 1 32rem; margin: 0; }
 #qa-list .qa-note input { display: block; width: 100%; margin-top: 4px; }
 #qa-list strong { margin: 0 12px; }
-#qa-list .qa-object { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+#qa-list .qa-object button { padding: 0; font: inherit; text-decoration: underline; }
+#qa-list .qa-object { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
 #qa-list p { margin: 8px 0; }
 #qa-list summary { cursor: pointer; color: var(--teal); margin-top: 8px; }
 #qa-list pre { white-space: pre-wrap; }

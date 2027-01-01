@@ -117,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         # https://operations.osmfoundation.org/policies/tiles/
         self.send_header('Referrer-Policy', 'no-referrer' if svg else 'strict-origin-when-cross-origin')
         self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'" if svg else
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+            "default-src 'self'; connect-src 'self' http://127.0.0.1:8111/load_object; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         if download:
             download = re.sub(r'[^A-Za-z0-9._-]', '_', download)
             self.send_header('Content-Disposition', f'attachment; filename="{download}"')

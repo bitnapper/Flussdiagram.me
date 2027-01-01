@@ -133,7 +133,14 @@ const result = (data) => ({
   json: async () => data,
   text: async () => (typeof data === "string" ? data : JSON.stringify(data)),
 });
+const josmRequests = [];
+let josmResult = "ok";
 async function fetch(url, options) {
+  if (url.startsWith("http://127.0.0.1:8111/load_object?")) {
+    josmRequests.push({url, options});
+    if (josmResult === "offline") throw new Error("offline");
+    return {ok: josmResult === "ok"};
+  }
   const path = new URL(url, "http://test.local");
   if (path.pathname === "/api/settings") {
     const settings = {retention_days:6,directory:"/test/dist-admin",cleanup_error:null};
@@ -391,10 +398,28 @@ async function until(predicate) {
   await until(() => ids.get("qa-list").children.length === 1);
   assert.match(ids.get("qa-list").textContent, /Gewässertyp fehlt/);
   assert.equal(flatten(ids.get("qa-list")).find(e => e.tag === "a").href, "https://www.openstreetmap.org/way/42");
-  const josm = record => flatten(record).filter(e => e.tag === "a" && e.href.startsWith("http://127.0.0.1:8111/"))
-    .map(e => new URL(e.href).search);
-  assert.deepEqual(josm(ids.get("qa-list")), ["?objects=w42"]);
-  assert.deepEqual(josm(context.qaRecord({code:"disconnected_main_relation", identity:"Q1",
+  assert.equal(josmRequests.length, 0);
+  const josm = async record => {
+    const start = josmRequests.length;
+    for (const group of flatten(record).filter(e => e.className === "qa-object")) {
+      assert.equal(group.children.filter(e => e.tag === "a").length, 1);
+      for (const button of group.children.filter(e => e.tag === "button")) {
+        const pending = button.onclick();
+        assert.ok(button.disabled);
+        await pending;
+        assert.ok(!button.disabled);
+        assert.match(group.textContent, /An JOSM gesendet/);
+      }
+    }
+    return josmRequests.slice(start).map(({url, options}) => {
+      assert.equal(options.credentials, "omit");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.cache, "no-store");
+      return new URL(url).search;
+    });
+  };
+  assert.deepEqual(await josm(ids.get("qa-list")), ["?objects=w42"]);
+  assert.deepEqual(await josm(context.qaRecord({code:"disconnected_main_relation", identity:"Q1",
     details:{relation_ids:[9,17]}})), [
     "?objects=r9&relation_members=false", "?objects=r9&relation_members=true",
     "?objects=r17&relation_members=false", "?objects=r17&relation_members=true"
@@ -402,24 +427,33 @@ async function until(predicate) {
   const relation = context.qaRecord({object_type:"relation", osm_id:123, details:{
     relation_ids:[123,456], way_id:123, members:[{object_type:"node", osm_id:7}]
   }});
-  assert.deepEqual(josm(relation), [
+  assert.deepEqual(await josm(relation), [
     "?objects=r123&relation_members=false", "?objects=r123&relation_members=true",
     "?objects=r456&relation_members=false", "?objects=r456&relation_members=true",
     "?objects=w123", "?objects=n7"
   ]);
-  assert.deepEqual(josm(context.qaRecord({details:{parent_relation_id:88}})),
+  assert.deepEqual(await josm(context.qaRecord({details:{parent_relation_id:88}})),
     ["?objects=r88&relation_members=false", "?objects=r88&relation_members=true"]);
-  assert.deepEqual(josm(context.qaRecord({object_type:"way", osm_id:-1,
+  assert.deepEqual(await josm(context.qaRecord({object_type:"way", osm_id:-1,
     details:{relation_ids:[0, "4&bad", null, 2 ** 54]}})), []);
-  assert.deepEqual(josm(context.qaRecord({identity:"R123"})),
+  assert.deepEqual(await josm(context.qaRecord({identity:"R123"})),
     ["?objects=r123&relation_members=false", "?objects=r123&relation_members=true"]);
-  assert.deepEqual(josm(context.qaRecord({identity:"Q123"})), []);
+  assert.deepEqual(await josm(context.qaRecord({identity:"Q123"})), []);
   const many = context.qaRecord({details:{way_ids:[1,2,3,4,5]}});
-  assert.equal(josm(many).length, 4);
+  assert.equal((await josm(many)).length, 4);
   const more = many.children.find(e => e.ontoggle);
   more.open = true;
   more.ontoggle();
-  assert.equal(josm(many)[4], "?objects=w5");
+  assert.equal((await josm(many))[4], "?objects=w5");
+  const send = flatten(relation).find(e => e.textContent === "Mit Mitgliedern laden");
+  josmResult = "offline";
+  await send.onclick();
+  assert.match(relation.textContent, /JOSM nicht erreichbar/);
+  josmResult = "rejected";
+  await send.onclick();
+  assert.match(relation.textContent, /JOSM hat den Aufruf abgelehnt/);
+  assert.ok(!send.disabled);
+  josmResult = "ok";
   await ids.get("qa-next").onclick();
   assert.match(ids.get("qa-count").textContent, /51–51/);
   ids.get("qa-code").value = "missing_water_type";

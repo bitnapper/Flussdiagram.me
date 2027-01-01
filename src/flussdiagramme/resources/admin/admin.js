@@ -510,14 +510,32 @@ function qaObjectLinks(object) {
   const editor = globalThis.FLUSSDIAGRAMME_OSM_EDITOR;
   const ref = `${object.object_type}/${object.osm_id}`;
   const group = make("span", undefined, "qa-object");
-  const load = link("In JOSM laden", editor.josmRemoteUrl(object));
-  load.title = `${ref} in JOSM laden`;
-  group.append(link(`OSM ${ref}`, `https://www.openstreetmap.org/${ref}`), load);
-  if (object.object_type === "relation") {
-    const members = link("Mit Mitgliedern laden", editor.josmRemoteUrl(object, { relationMembers: true }));
-    members.title = `${ref} mit Mitgliedern in JOSM laden`;
-    group.append(members);
+  const status = make("span");
+  status.role = "status";
+  const buttons = [];
+  function josmButton(label, relationMembers = false) {
+    const button = make("button", label, "text-button");
+    button.type = "button";
+    button.title = `${ref} ${relationMembers ? "mit Mitgliedern " : ""}in JOSM laden`;
+    button.onclick = async () => {
+      for (const control of buttons) control.disabled = true;
+      status.textContent = "Verbindung zu JOSM …";
+      try {
+        const response = await fetch(editor.josmRemoteUrl(object, {relationMembers}), {
+          cache: "no-store", credentials: "omit", redirect: "error",
+        });
+        status.textContent = response.ok ? "An JOSM gesendet." : "JOSM hat den Aufruf abgelehnt.";
+      } catch {
+        status.textContent = "JOSM nicht erreichbar. Fernsteuerung und Browserfreigabe prüfen.";
+      } finally {
+        for (const control of buttons) control.disabled = false;
+      }
+    };
+    buttons.push(button);
   }
+  josmButton("In JOSM laden");
+  if (object.object_type === "relation") josmButton("Mit Mitgliedern laden", true);
+  group.append(link(`OSM ${ref}`, `https://www.openstreetmap.org/${ref}`), ...buttons, status);
   return group;
 }
 

@@ -68,13 +68,14 @@ Vorkommen. Der Build-Bericht bleibt unverändert.
 Die OSM-Links führen zu den einzelnen Objekten des Befunds. „In JOSM laden“
 öffnet den Knoten, Weg oder die Relation über die lokale JOSM-Fernsteuerung.
 Für Relationen lädt „Mit Mitgliedern laden“ zusätzlich die Mitglieder.
-Das kann bei großen Flüssen länger dauern. JOSM muss auf dem Rechner mit
+Beide Aktionen laufen im Hintergrund, ohne einen neuen Tab zu öffnen. Die
+Rückmeldung erscheint direkt beim Objekt. JOSM muss auf dem Rechner mit
 dem Browser laufen und die Fernsteuerung muss aktiviert sein. Die Befunde
 selbst lösen keine Anfragen an JOSM aus. „Details“ zeigt die Prüfdaten.
 
 Bei `disconnected_main_relation` ergänzt die Konsole fehlende Objektverweise
 aus dem Manifest des Builds. Für jede dort zugeordnete Hauptlauf-Relation
-stehen beide JOSM-Links bereit. Dafür genügt ein Neustart der Konsole.
+stehen beide JOSM-Aktionen bereit. Dafür genügt ein Neustart der Konsole.
 
 Die Konsole liest den Bericht mit `ijson` abschnittsweise und legt einen
 temporären SQLite-Index an. Er wird bei geänderten Eingabedateien erneuert
