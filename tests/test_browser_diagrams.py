@@ -189,3 +189,37 @@ vm.runInThisContext(source.slice(source.indexOf('  async function fetchText('),
 })().catch(err => {console.error(err); process.exitCode = 1;});
 """
     subprocess.run([NODE, '-e', script, default_web_dir()], check=True)
+
+
+@pytest.mark.skipif(not NODE, reason='requires Node.js')
+def test_static_diagram_style_retry_and_cache(tmp_path):
+    folder = tmp_path / 'rivers/Q1'
+    folder.mkdir(parents=True)
+    css = 'diagram-0123456789abcdef.css'
+    (tmp_path / css).write_text('text{fill:red}')
+    (folder / 'Q1.svg').write_text(
+        f'<?xml-stylesheet type="text/css" href="../../{css}"?>\n'
+        '<svg><!--diagram-style--></svg>'
+    )
+    app = (default_web_dir() / 'app.js').read_text()
+    function = app[app.index("  const diagramStyles"):app.index("  async function fetchJson")]
+    subprocess.run([NODE, "-e", function + """
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+let requests = 0;
+async function fetchText(url) {
+  const path = new URL(url).pathname.replace(/^\\/sub\\//, "");
+  if (path.endsWith(".css")) {
+    if (++requests === 1) throw Error("offline");
+  }
+  return fs.readFileSync(path, "utf8");
+}
+(async () => {
+  const url = "https://example.org/sub/rivers/Q1/Q1.svg";
+  await assert.rejects(fetchDiagram(url), /offline/);
+  const [first, second] = await Promise.all([fetchDiagram(url), fetchDiagram(url)]);
+  assert.equal(first, second);
+  assert.ok(first.includes("<style>text{fill:red}</style>"));
+  assert.equal(requests, 2);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""], cwd=tmp_path, check=True)

@@ -62,52 +62,18 @@ available.
 
 ## Deployable output
 
-`scripts/render-test-series.sh` prepares the complete web application in its
-output directory after generating `manifest.json` and `catalogue.geojson`. The
-resulting directory can be copied unchanged to any ordinary static web server:
+The regional build writes the static website to `site/` under `BUILD_OUTPUT`.
+Use `make incremental` to refresh generated data or `make website` to update
+only the web client in an existing build. Run `make upload` to publish it.
 
-```text
-test-output/
-  index.html
-  app.js
-  app.css
-  config.js
-  vendor/
-  manifest.json
-  catalogue.geojson
-  web-index.json
-  catalogue-tiles/
-  oder/
-  oker/
-  ...
+Serve the site over HTTP so the browser can fetch local data and WebAssembly.
+For example, run the following command and open `http://localhost:8000/`.
+
+```sh
+python3 -m http.server --directory dist-dach/site 8000
 ```
 
-A web server is required because browsers normally do not allow `fetch()` to
-read sibling JSON and SVG files from a `file://` URL. No special routing,
-rewrites, executable code, or application server is required.
-
-For a local check with Python installed:
-
-```bash
-python3 -m http.server --directory test-output 8000
-```
-
-Then open `http://localhost:8000/`.
-
-To update only the web client in an existing output directory without rendering
-the rivers again, run:
-
-```bash
-uv run flussdiagramme-web-assets dist-harz
-```
-
-Without `uv`, use the command from the project's virtual environment:
-
-```bash
-.venv/bin/flussdiagramme-web-assets dist-harz
-```
-
-The command derives twelve-character SHA-256 versions from the exact asset
+The asset staging step derives twelve-character SHA-256 versions from the exact asset
 bytes. It updates the references in `index.html` and the font references in
 `app.css`; deployment-specific `config.js` and generated river artefacts keep
 their stable URLs. Manual `?v=...` increments are therefore unnecessary.
@@ -173,14 +139,11 @@ segment when that Way is unique. The stable diagram identifier and OSM
 aliases continue to resolve as before. From the configured
 minimum zoom (13 by default), it loads clipped catalogue tiles for the
 viewport and lists each waterway once. A feature without a diagram remains
-visible but is marked as unavailable. Detailed
-Detailed River GeoJSON is fetched only after selecting a waterway. Resolved and
-in-flight requests remain in a session-wide cache; failed requests are removed
-so later navigation can retry them.
+visible but is marked as unavailable.
 
-Selecting an available waterway reuses its cached detailed GeoJSON when
-available and loads its River JSON and web SVG (`<ID>.svg`) through the relative paths
-in the manifest. Leaflet highlights and
+Selecting a waterway loads its details on demand. By default one gzip file
+contains the model and GeoJSON, and WebAssembly renders the SVG. In static
+mode the client loads separate JSON, GeoJSON and SVG files. Leaflet highlights and
 fits the detailed geometry. The SVG is parsed and inserted inline so host-mode
 elements can delegate QID navigation back to the application. Selecting a
 non-navigation diagram object shows the corresponding River JSON record when a
@@ -189,7 +152,7 @@ identified diagram object temporarily highlights its exported geometry on the
 map. Point events use a circle marker; lines and water-area boundaries use a
 contrasting non-interactive overlay.
 
-The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `web-index.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. These aliases require a regenerated Web index; site-only updates rebuild it from the existing manifest when necessary.
+The current watercourse is linked with `#wikidata=<QID>`. Existing `#river=<QID>` links still resolve. Links can also use `#osm=relation/<ID>`, `#osm=way/<ID>`, or `#lawa=<Kennzahl>`. OSM aliases come from the main-stem identities in `web-index.json`; LAWA aliases come from `ref:fgkz` on main-course OSM Ways and relations. LAWA values known only through Wikidata P3866 are displayed in metadata but do not have a build-time alias. A shared OSM or LAWA identifier is not assigned to an arbitrary river: the overview reports the matching QIDs. Run `make incremental` to regenerate the Web index after alias changes.
 
 Add `expert=true` or `expert=yes` to the query string or fragment to show edit
 controls next to differing OSM names, for example
@@ -392,13 +355,13 @@ Die Symbolleiste bietet OSM, Standort, Bearbeiten und Teilen. Bearbeiten erschei
 
 Teilen verwendet für Gewässer die vorhandenen Wikidata-/OSM-Kennungen, für ausgewählte Einzelobjekte `#osm=node/123` (entsprechend way/relation), ansonsten `#map=18/50.852030/13.513380`. Kartenlinks erhalten auch gebrochene Zoomstufen. Bei fehlender Systemfreigabe wird der Link kopiert oder als auswählbares Textfeld angeboten.
 
-`flussdiagramme-web-assets dist-harz` aktualisiert diese Funktionen ohne PBF-Neubuild. Dabei entsteht `object-index/` aus vorhandenen `river.json`-Dateien. Die erste Erstellung liest diese Dateien; weitere Läufe verwenden anhand von Pfad, Änderungszeit und Größe einen Cache neben dem Ausgabeverzeichnis (`.<Ausgabename>-object-index-cache.json`, nicht veröffentlichen). Nur der benötigte der 256 Indexteile wird beim Öffnen eines Einzelobjektlinks geladen. Mehrfach verwendete Objekte öffnen einen verfügbaren Gewässerkontext in stabiler Reihenfolge. Den gesamten Ordner mit veröffentlichen.
+Mit `make website` lässt sich die Oberfläche ohne PBF-Neubuild aktualisieren. Der Regional-Build erzeugt den Objektindex unter `site/object-index/`. Nur der benötigte der 256 Indexteile wird beim Öffnen eines Einzelobjektlinks geladen. Mehrfach verwendete Objekte öffnen einen verfügbaren Gewässerkontext in stabiler Reihenfolge. Den gesamten Ordner mit veröffentlichen.
 
 ### Mastodon teilen und Kontaktlogos
 
 Bei ausgewähltem Gewässer oder Einzelobjekt erscheint „Auf Mastodon teilen“ in der Kartenleiste. Der Link öffnet die offizielle Seite `https://share.joinmastodon.org/#text=…` mit dem Namen und demselben Link wie die allgemeine Teilen-Funktion. Dort wählt man den eigenen Mastodon-Server und bearbeitet bzw. veröffentlicht den Beitragsentwurf. Es erfolgt kein automatisches Posting und die Teilen-Seite wird erst beim Klick geöffnet.
 
-Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale Inline-SVGs aus Simple Icons; Herkunft und CC0-Verweis stehen in `icons/README.md`. Kontaktadressen und Linkziele werden durch die Logos nicht verändert. Aktualisierung mit `flussdiagramme-web-assets dist-harz`, ohne Neuberechnung der Gewässer.
+Die Matrix- und Mastodon-Logos im Impressum und das Mastodon-Symbol sind lokale Inline-SVGs aus Simple Icons; Herkunft und CC0-Verweis stehen in `icons/README.md`. Kontaktadressen und Linkziele werden durch die Logos nicht verändert. Aktualisierung mit `make website`, ohne Neuberechnung der Gewässer.
 
 ### OSM-Editorposition
 
@@ -421,96 +384,16 @@ Optional importierte Einzugsgebiete werden als Flächenanteile im Ringdiagramm u
 
 ## Shared diagram styles
 
-The native website build writes content-addressed `diagram-<hash>.css` files
+In static mode (`BUILD_BROWSER_DIAGRAMS=0`), the native build writes content-addressed `diagram-<hash>.css` files
 for river and radial diagrams. Upload the complete `site/` tree with its CSS
 and matching web client. Direct SVG views resolve the XML stylesheet relative
 to the SVG. The viewer fetches each stylesheet once and inserts the rules at
 the diagram marker. The admin preview restores inline CSS on demand.
 Standalone rendering and data-only builds retain embedded styles.
 
-## Optional compact public export
-
-Run this after the native website build has finished and before upload. Use a
-new destination outside the source tree. Leave the source unchanged while the
-export runs.
-
-```sh
-.venv/bin/python scripts/compact-site.py dist-example/site dist-public
-```
-
-The exporter stages the result beside the destination and renames it on
-success. It keeps stable URLs for the interactive viewer, SEO pages, tiles
-and individual geometries. It omits the global manifest, catalogue and native
-publication state, and removes the top-level main_path from river JSON.
-The viewer uses web-index.json and resolves relative URLs against manifestUrl
-without fetching that file. Keep the original site for admin tools, data
-consumers, incremental builds and site refreshes. The export is intended for
-the interactive site only.
-
-This optional tool also handles older river SVGs with embedded styles.
-Refresh older web clients before exporting. A raw website SVG depends on
-its relative CSS file. Use the standalone renderer or the admin preview for
-a self-contained copy.
-
-### Optional gzip-only data files
-
-```sh
-.venv/bin/python scripts/compact-site.py dist-example/site dist-public-gzip --gzip
-```
-
-This variant stores only .gz representations for SVG, JSON, GeoJSON and HTML
-under rivers, waterbodies, catalogue-tiles and object-index. URLs in the client
-stay unchanged. Use it only on a server configured to serve those requests.
-A basic static file server requires the uncompressed export.
-
-For nginx with both the gzip_static and gunzip modules, include the following
-in the server block. Ensure location rules do not reject missing original
-files with try_files before the gzip handler runs.
-
-```nginx
-gzip_static always;
-gunzip on;
-gzip_vary on;
-```
-
-Check a diagram, a tile and an HTML page on staging with both gzip and
-identity requests. Verify the original content type, Vary header, gzip
-encoding for gzip clients and decoded content for identity clients. Keep the
-previous deployment available until these checks pass. The standard upload
-script uses rsync deletion and will remove uncompressed originals when
-pointed at the gzip-only export.
-
-### Optional read-only filesystem image
-
-To avoid allocating a separate filesystem block for each small data file,
-pack a finished, trusted compact export with SquashFS tools. On macOS,
-`brew install squashfs` provides both commands. The normal export and
-upload do not require these tools.
-
-```sh
-.venv/bin/python scripts/pack-site.py dist-public-gzip dist-release.squashfs
-unsquashfs -s dist-release.squashfs
-```
-
-Choose a new image name outside the source directory. Keep the export
-unchanged until packing completes. The cache for mksquashfs is set to
-64 MiB. Directory metadata and compression buffers need additional RAM.
-
-The image contains the original paths. To serve it, the host must support
-mounting SquashFS read-only and exposing that mount as the web root.
-For a jailed web server, arrange the mount on the host if necessary.
-Keep the image itself outside the public directory. The standard rsync
-upload expects a directory and does not install or mount images.
-The gzip-only variant still requires the nginx configuration above.
-A plain compact export can also be packed for hosts without gzip_static.
-
-For deployment, mount each version separately, check the website and switch
-the web root only after verification. Retain the previous mount for rollback.
-An extracted copy again uses separate files and loses the block savings.
-
 ## Optional validation
 
-Run `make validate` after generation and before exporting a compressed site.
+Run `make validate` after generation and before upload.
 It reads `BUILD_OUTPUT/site` from the build configuration. Use `SITE` to
 select another complete site. The regular build, incremental build and
 website refresh never run this check.

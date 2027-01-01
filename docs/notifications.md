@@ -17,21 +17,9 @@ Die Benachrichtigungen werden durch diese Warnung nicht automatisch deaktiviert.
 
 ## Regional-Build
 
-Das eingecheckte `scripts/build.sh` verwendet den Wrapper bereits. `scripts/build.sh` berechnet die Gewässer neu; `scripts/build.sh --resume` übernimmt bestehende Ausgaben nur auf ausdrücklichen Wunsch. Der folgende Ausschnitt verwendet dieselben PBFs und denselben Ausgabeordner wie der bisherige Build; `--resume` nur bei unverändertem Datenstand verwenden:
-
-```sh
-#!/bin/sh
-set -eu
-
-time bash scripts/notify-job.sh --label Build --report dist-harz/build-report.json -- \
-    flussdiagramme-regional-build \
-    --jobs 14 \
-    --pbf-input var/pbf/hamburg-latest.osm.pbf \
-    --pbf-input var/pbf/niedersachsen-latest.osm.pbf \
-    --pbf-input var/pbf/sachsen-anhalt-latest.osm.pbf \
-    --pbf-input var/pbf/thueringen-latest.osm.pbf \
-    --output dist-harz
-```
+`make build` und `make incremental` verwenden den Benachrichtigungswrapper
+über `scripts/build.sh`. `make build` ersetzt die bisherige Ausgabe.
+`make incremental` prüft vorhandene Ergebnisse und verwendet passende wieder.
 
 Der Wrapper prüft bei `--report`, dass `build-report.json` **während dieses Laufs** geschrieben wurde. Eine alte Datei kann deshalb nicht mehr als Erfolg durchgehen. Die Meldung enthält Anzahl der gerenderten Gewässer und Fehler; bei einzelnen Renderfehlern lautet der Titel „Build mit … Gewässerfehlern“. Der Kommando-Exit-Status bleibt in diesem Fall erhalten. Soll jeder einzelne Renderfehler zum Exit-Status 1 führen, `--fail-on-render-error` zum Build-Befehl hinzufügen.
 

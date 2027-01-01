@@ -1,5 +1,7 @@
 # Vollständige Website im direkten Rust-Build
 
+> Historischer Prüfstand. Die aktuelle Build-Anleitung steht in [REGIONAL.md](../REGIONAL.md).
+
 Schema 127 ergänzt optional `website` mit `assets_path` und `site_url`.
 Der Helfer setzt diese Felder mit `--website`; diese Option impliziert
 `--publication` und eingebettete Fluss-SVGs. Ohne die neue Option bleiben
@@ -112,8 +114,7 @@ Ressourcenversionierung, SEO-Seiten, Sitemaps und `robots.txt` unabhängig in Py
 Alle 1.056 öffentlichen Dateien stimmen bytegenau mit diesem Referenzbestand
 überein. Die Einzelzeiten sind kein kontrollierter Sprach-/Backendvergleich und keine
 vollständige regionale Abnahme. Der Nachweis enthält Pläne, Originalberichte,
-Dateihashes und den genauen Vergleichsumfang. Das erweiterte
-[Prüfskript](../scripts/check-native-global-publication.py) nutzt `--website`.
+Dateihashes und den genauen Vergleichsumfang.
 
 Ein installiertes natives Laufzeitprofil, die Einbindung in den regionalen
 Standardaufruf und die abschließende regionale Abnahme bleiben offen. Es gibt

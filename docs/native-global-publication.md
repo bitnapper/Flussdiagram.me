@@ -1,5 +1,7 @@
 # Globale Datenveröffentlichung im direkten Rust-Build
 
+> Historischer Prüfstand. Die aktuelle Build-Anleitung steht in [REGIONAL.md](../REGIONAL.md).
+
 Schema 127 unterstützt `publication: true` (Standard `false`). Der Plan-Helfer
 setzt es mit `--publication` und aktiviert zugleich eingebettete Fluss-SVGs.
 Die Ausführung von PBF bis Manifest, Gesamtkatalog, Browserindex und Kacheln läuft
@@ -116,8 +118,7 @@ sind bytegleich zur vorherigen realen Abnahme. Die Fluss-SVGs wechseln bewusst
 in den eingebetteten Modus. Modell- und Structural-QA bleiben vollständig gleich;
 alle abschließenden Retained-Zähler sind null. PBF, Worker, osmium und 481
 getrackte Quell-/Testdateien werden vor und nach jeder Phase geprüft. Pläne,
-Originalberichte und Dateihashes sind im Nachweis gesichert. Das ausführbare
-[Prüfskript](../scripts/check-native-global-publication.py) bleibt bewusst Python.
+Originalberichte und Dateihashes sind im Nachweis gesichert.
 
 Der Referenzlauf übernimmt die 96 bestätigten Flussdateien als Eingaben und
 berechnet Manifest, vollständigen Katalog, Wasserflächen, Browserindex und

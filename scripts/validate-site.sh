@@ -1,5 +1,5 @@
 #!/bin/sh
-# Optional, read-only validation of generated documents before compression.
+# Optional, read-only validation of generated documents before upload.
 set -eu
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
@@ -12,7 +12,7 @@ if [ ! -s "$SITE/index.html" ] || [ ! -s "$SITE/web-index.json" ] || [ ! -s "$SI
     exit 2
 fi
 if [ ! -s "$SITE/manifest.json" ]; then
-    echo "Bitte den vollständigen Build vor dem Kompaktexport prüfen." >&2
+    echo "Keine vollständige Website in $SITE. manifest.json fehlt oder ist leer." >&2
     exit 2
 fi
 site=$(CDPATH= cd -- "$SITE" && pwd)

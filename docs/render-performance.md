@@ -28,7 +28,7 @@ Der gesamte konfigurierte PBF-Extrakt wird weiterhin eingelesen: Die kleinere
 Gewässerauswahl macht den PBF-Import und dessen RAM-Bedarf nicht klein.
 
 Jeder Lauf erhält einen eigenen Ordner `run-01`, `run-02`, `run-03` und nutzt
-weder `--resume` noch `--incremental`. Einzugsgebietsimporte und zusätzliche
+kein `--incremental`. Einzugsgebietsimporte und zusätzliche
 Standalone-SVGs sind für diese Kernmessung ausgeschaltet. Damit ist dies eine
 Pipeline-Baseline, keine Messung des vollständigen `scripts/build.sh` mit NLWKN-Import.
 Andere Auswahl, Workerzahl oder Optionen erfordern getrennte Vergleichsreihen.
@@ -120,9 +120,10 @@ Der Befehl lädt denselben PBF, rendert jedoch nur Elbe und schreibt `build-metr
 
 ## Abgebrochenen Regional-Build fortsetzen
 
-Wenn die Diagramme fertig sind, aber die abschließende Erzeugung der Webdateien oder Reports scheitert, kann derselbe Befehl mit `--resume` erneut laufen. Dabei müssen **dieselben PBF-Dateien und Renderoptionen** verwendet werden. Vollständige Fälle (River-JSON, GeoJSON und Web-SVG sowie bei Bedarf eigenständigem SVG) werden geprüft und wiederverwendet; alte `-embedded.svg`-Dateien werden auf den neuen Webnamen umgestellt. Unvollständige Fälle werden gerendert. Die PBFs und strukturelle QA werden erneut eingelesen, Katalog, Manifest, Webdateien, Build-Report und Metriken neu geschrieben. `reused_rivers` in Report und Metriken zählt die übernommenen Fälle. Zeitwerte der übernommenen Gewässer messen nur die Prüfung der Artefakte, nicht die ursprüngliche Renderzeit.
-
-`--resume` nicht nach einem Wechsel des PBF-Datenstands oder der Renderoptionen verwenden: Die bestehenden Diagramme werden nicht gegen den Inhalt der PBFs verglichen. Nach solchen Änderungen ist `--incremental` der inhaltsgeprüfte Wiederverwendungsmodus; ohne beide Optionen baut der Befehl alles neu. Die Modi können nicht kombiniert werden. Details zu Eingabe-, Code- und Artefaktprüfung: [REGIONAL.md](../REGIONAL.md#reusing-output).
+Starte `make incremental` mit denselben Eingaben und demselben Ausgabeordner.
+Der Build prüft vorhandene Checkpoints und verwendet passende Ergebnisse wieder.
+`make build` leert den Ausgabeordner vor dem Neubau. Details stehen in
+[REGIONAL.md](../REGIONAL.md).
 
 ## Kompakte Terminalausgabe
 

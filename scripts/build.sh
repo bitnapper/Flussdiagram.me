@@ -6,9 +6,7 @@ repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 . "$repo_root/scripts/project-config.sh"
 
-# Resume is opt-in: it does not detect changed PBF data or render options.
-# Normal builds clear the output first; resume/incremental builds retain it.
-# Usage: scripts/build.sh [--resume|--incremental] [other regional-build options]
+# Full builds clean the output. Use --incremental to reuse verified artifacts.
 build_output=$BUILD_OUTPUT
 build_engine=$BUILD_ENGINE
 local_worker=rust/catalogue-geometry/target/release/flussdiagramme-catalogue-geometry
@@ -31,7 +29,10 @@ for argument in "$@"; do
         expect_setting=
     else
         case "$argument" in
-            --resume|--incremental) clean_output=0 ;;
+            --resume|--resume=*)
+                echo "Fehler: --resume wurde entfernt. Bitte make incremental verwenden." >&2
+                exit 2 ;;
+            --incremental) clean_output=0 ;;
             --output) expect_setting=output ;;
             --output=*) build_output=${argument#--output=} ;;
             --build-engine) expect_setting=engine ;;

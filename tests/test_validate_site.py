@@ -23,6 +23,7 @@ def test_validate_uses_existing_site_and_propagates_errors(tmp_path):
     for filename in ("index.html", "rivers.html", "web-index.json"):
         (site / filename).write_text("fixture")
     incomplete = validate()
+    assert "manifest.json" in incomplete.stderr
     assert incomplete.returncode and "--skip-non-svg" not in incomplete.stdout
     (site / "manifest.json").write_text("{}")
     checked = validate()

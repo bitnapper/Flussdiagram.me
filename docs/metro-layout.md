@@ -44,4 +44,4 @@ flussdiagramme \
 
 Zum Vergleich eignen sich außerdem Oker (`Q701512`), Röthenbach (`Q124261171`) und Eckergraben (`R15704005`). Ein vorhandenes River-Modell muss die Quell- und Mündungsstruktur bereits enthalten; ein Layoutwechsel ergänzt keine zuvor fehlenden OSM-Daten.
 
-Bei einem neuen Regional-Build `--layout-preset metro` ergänzen. `--resume` prüft Änderungen der Renderoptionen derzeit nicht: Es übernimmt vorhandene SVGs auch dann, wenn eine andere Layoutvariante angefordert wird. Deshalb für eine vollständige Layoutumstellung ohne `--resume` bauen oder die vorhandenen Modelle gezielt erneut rendern.
+Für einen Regional-Build mit dem Standardlayout Metro genügt `make incremental`.
