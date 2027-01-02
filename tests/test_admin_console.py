@@ -202,6 +202,43 @@ def test_cancellation_stops_descendants_and_queue(manager, monkeypatch):
     wait_for(stopped)
 
 
+def test_shutdown_keeps_directory_locked_until_postprocessing_is_saved(manager, monkeypatch):
+    entered, release = threading.Event(), threading.Event()
+
+    def delayed_reports(job):
+        entered.set()
+        assert release.wait(20)
+
+    monkeypatch.setattr(manager, 'command', lambda job: [sys.executable, '-c', 'pass'])
+    monkeypatch.setattr(manager, '_reports', delayed_reports)
+    active = manager.submit('gkz')['id']
+    assert entered.wait(5)
+    queued = manager.submit('gkz')['id']
+    shutdown = threading.Thread(target=manager.close)
+    shutdown.start()
+    try:
+        wait_for(lambda: manager.jobs[queued]['status'] == 'cancelled')
+        # Hold the worker beyond the old five-second shutdown timeout.
+        shutdown.join(timeout=5.2)
+        assert shutdown.is_alive() and manager.thread.is_alive()
+        with pytest.raises(ValueError, match='bereits'):
+            JobManager(manager.project, manager.directory)
+    finally:
+        release.set()
+        shutdown.join(timeout=5)
+    assert not shutdown.is_alive() and not manager.thread.is_alive()
+    saved = json.loads((manager.directory / 'jobs.json').read_text())
+    jobs = {job['id']: job for job in saved['jobs']}
+    assert jobs[active]['status'] == 'completed' and jobs[active]['finished']
+    assert jobs[queued]['status'] == 'cancelled' and jobs[queued]['finished']
+    reopened = JobManager(manager.project, manager.directory)
+    try:
+        assert reopened.jobs[active]['status'] == 'completed'
+        assert reopened.jobs[queued]['status'] == 'cancelled'
+    finally:
+        reopened.close()
+
+
 def test_directory_locks(manager):
     with pytest.raises(ValueError, match='bereits'): JobManager(manager.project, manager.directory)
     with pytest.raises(ValueError, match='außerhalb'): JobManager(manager.project, manager.project.root / 'jobs')

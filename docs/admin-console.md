@@ -10,7 +10,10 @@ flussdiagramme-admin
 
 Die Konsole öffnet `http://127.0.0.1:8765/` im Browser und bleibt im Terminal aktiv.
 `--no-browser` unterdrückt das Öffnen; `--port 8766` wählt einen anderen Port.
-`Strg+C` beendet die Konsole und bricht ihre laufenden/wartenden Aufträge ab.
+`Strg+C` bricht wartende Aufträge und laufende Prozesse ab. Hat die
+Nachverarbeitung bereits begonnen, wartet die Konsole auf deren Abschluss.
+Erst wenn der Worker den letzten Auftragsstatus gespeichert und sich beendet
+hat, gibt die Konsole das Auftragsverzeichnis für eine neue Instanz frei.
 Native Builds mit `site/manifest.json` und ältere Builds mit `manifest.json`
 werden unterstützt. Ohne `--output` öffnet die Konsole den in `BUILD_OUTPUT`
 eingestellten Ordner relativ zum Projekt-Checkout. Die Einstellungen stammen
