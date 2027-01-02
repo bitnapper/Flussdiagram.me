@@ -621,11 +621,41 @@ pub(super) fn cached(
     Ok(reused(&r.output_path, &prepared.signature, r.into()))
 }
 
+// Only a pure polygon outline can be redundant. A shared Wikidata ID
+// alone says nothing about independent watercourses crossing a lake.
+fn outline_relation(data: &crate::pbf::Imported, props: &Value) -> Option<i64> {
+    let [id] = props["osm_relation_ids"].as_array()?.as_slice() else {
+        return None;
+    };
+    let id = id.as_i64()?;
+    let rel = data.relations.get(&id)?;
+    if !selection::standing_relation(rel) {
+        return None;
+    }
+    let boundary: HashSet<_> = rel
+        .members
+        .iter()
+        .filter(|m| {
+            m.kind == "way" && matches!(m.role.as_deref().unwrap_or(""), "" | "outer" | "inner")
+        })
+        .filter_map(|m| m.r#ref)
+        .collect();
+    for way in props["osm_way_ids"].as_array()? {
+        let way = way.as_i64()?;
+        if !boundary.contains(&way)
+            || crate::raw::flowing(crate::raw::tag(&data.ways.get(&way)?.tags, "waterway"))
+        {
+            return None;
+        }
+    }
+    Some(id)
+}
+
 fn visit_rivers(
     store: &Store,
     groups: Option<&crate::raw::SavedGroups>,
     r: &Request,
-    emit: impl FnMut(Value) -> Result<(), String>,
+    mut emit: impl FnMut(Value, Option<i64>) -> Result<(), String>,
 ) -> Result<(), String> {
     let region = r
         .publication_bbox
@@ -635,7 +665,14 @@ fn visit_rivers(
         groups,
         |_| true,
         |segments| region.is_none_or(|b| selection::intersects(segments, b)),
-        emit,
+        |f| {
+            let outline = if r.waterbodies {
+                outline_relation(&store.datasets["region"].0, &f["properties"])
+            } else {
+                None
+            };
+            emit(f, outline)
+        },
     )
 }
 
@@ -648,8 +685,8 @@ pub(super) fn stage_rivers(
     groups: Option<&crate::raw::SavedGroups>,
 ) -> Result<fs::File, String> {
     let mut writer = BufWriter::new(tempfile::tempfile_in(staging).map_err(|e| e.to_string())?);
-    visit_rivers(store, groups, r, |feature| {
-        serde_json::to_writer(&mut writer, &feature).map_err(|e| e.to_string())?;
+    visit_rivers(store, groups, r, |feature, outline| {
+        serde_json::to_writer(&mut writer, &(feature, outline)).map_err(|e| e.to_string())?;
         writer.write_all(b"\n").map_err(|e| e.to_string())
     })?;
     let mut file = writer.into_inner().map_err(|e| e.to_string())?;
@@ -767,6 +804,7 @@ pub(super) fn build(
         manifest.push(&crate::manifest::staged_entry(id, &directory, &target)?)?;
     }
     let publication_limit = Limits::from(r).publication;
+    let mut published_lakes = Vec::new();
     let mut water_index = if r.waterbodies {
         use std::io::BufRead;
         let list = water.files.as_ref().ok_or("missing waterbody files")?;
@@ -788,8 +826,12 @@ pub(super) fn build(
             if r.browser() {
                 e["artifacts"]["browser_diagram"] = json!(true);
             }
+            if let Some(ids) = e["osm_relation_ids"].as_array() {
+                published_lakes.extend(ids.iter().filter_map(Value::as_i64));
+            }
             manifest.push(&water_entry(&e))
         })?;
+        published_lakes.sort_unstable();
         Some(file)
     } else {
         None
@@ -836,28 +878,56 @@ pub(super) fn build(
         }
         catalogue.push(&feature(&f))
     };
-    let mut river = |mut f: Value| -> Result<(), String> {
+    let mut outline_ways = BTreeMap::new();
+    let mut river = |mut f: Value, outline: Option<i64>| -> Result<(), String> {
         let props = &mut f["properties"];
         let id = props["river_id"]
             .as_str()
             .or_else(|| props["wikidata_id"].as_str())
             .ok_or("missing publication identity")?;
-        props["diagram_available"] = json!(rows.contains(id));
+        let available = rows.contains(id);
+        if let Some(rel) =
+            outline.filter(|rid| !available && published_lakes.binary_search(rid).is_ok())
+        {
+            outline_ways.insert(rel, props["osm_way_ids"].take());
+            return Ok(());
+        }
+        props["diagram_available"] = json!(available);
         emit(f)
     };
     let defer = matches!(mode, SiteMode::Deferred(_));
     if let SiteMode::Deferred(Some(file)) = mode {
-        for feature in
-            serde_json::Deserializer::from_reader(BufReader::new(file)).into_iter::<Value>()
+        for feature in serde_json::Deserializer::from_reader(BufReader::new(file))
+            .into_iter::<(Value, Option<i64>)>()
         {
-            river(feature.map_err(|e| e.to_string())?)?;
+            let (f, outline) = feature.map_err(|e| e.to_string())?;
+            river(f, outline)?;
         }
     } else {
         visit_rivers(store, None, r, &mut river)?;
     }
     store.discard_batch_key("region");
     let water_count = if let Some(mut file) = water_index.take() {
-        visit_index_array(&mut file, publication_limit, "features", emit)?
+        visit_index_array(&mut file, publication_limit, "features", |mut f| {
+            let props = f["properties"]
+                .as_object_mut()
+                .ok_or("invalid waterbody properties")?;
+            let ids = props["osm_relation_ids"].clone();
+            if let Some(ids) = ids.as_array() {
+                for rel in ids.iter().filter_map(Value::as_i64) {
+                    if let Some(Value::Array(ways)) = outline_ways.remove(&rel) {
+                        let target = props
+                            .get_mut("osm_way_ids")
+                            .and_then(Value::as_array_mut)
+                            .ok_or("invalid waterbody way IDs")?;
+                        target.extend(ways);
+                        target.sort_unstable_by_key(Value::as_i64);
+                        target.dedup();
+                    }
+                }
+            }
+            emit(f)
+        })?
     } else {
         0
     };
