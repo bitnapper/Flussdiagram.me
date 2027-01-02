@@ -799,8 +799,12 @@ Browser-Tab geschlossen werden.
 
 Konfigurationsänderungen sichern den vorherigen Inhalt unter
 `<Dateiname>.admin-backup-<ISO-8601-Zeitpunkt-in-UTC>-<Kennung>` mit privaten
-Dateirechten. Nach erfolgreichem Speichern bleiben die drei neuesten regulären
-Admin-Sicherungen erhalten; ältere werden entfernt, einschließlich der bisherigen
+Dateirechten. Die Konsole legt die Sicherung erst unter ihrem endgültigen Namen
+ab, wenn beide Dateien vollständig geschrieben sind und die ursprüngliche
+Konfiguration unverändert ist. Scheitert das Schreiben oder Ersetzen, räumt
+die Konsole die neuen Dateien auf. Die bisherigen Sicherungen bleiben erhalten.
+Nach erfolgreichem Speichern bleiben die drei neuesten regulären
+Admin-Sicherungen erhalten. Ältere werden entfernt, einschließlich der bisherigen
 undatierten Admin-Sicherungen. Symlinks und andere Dateien bleiben erhalten.
 Scheitert das Entfernen alter Sicherungen, meldet das Formular dies ausdrücklich;
 die Konfiguration ist dann trotzdem gespeichert.

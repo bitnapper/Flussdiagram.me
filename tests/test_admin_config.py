@@ -1,10 +1,12 @@
 """Literal shell configuration editing, optimistic concurrency and HTTP protection."""
 from http.client import HTTPConnection
+import errno
 import json
 import os
 from pathlib import Path
 import shlex
 import subprocess
+import tempfile
 import threading
 
 import pytest
@@ -357,6 +359,67 @@ def test_change_during_save_keeps_external_file(config, monkeypatch):
     monkeypatch.setattr(config, 'read', concurrent_edit)
     with pytest.raises(ConfigConflict): config.save(revision, {'BUILD_JOBS': '2'})
     assert config.path.read_text() == 'BUILD_OUTPUT=dist-external\n'
+    assert not list(config.path.parent.glob('*.admin-backup-*'))
+
+
+def test_partial_backup_write_is_discarded(config, monkeypatch):
+    original = config.path.read_bytes()
+    create = tempfile.NamedTemporaryFile
+
+    def incomplete_file(**kwargs):
+        stream = create(**kwargs)
+        write = stream.write
+
+        def partial_write(data):
+            write(data[:5])
+            stream.flush()
+            raise OSError(errno.ENOSPC, 'No space left on device')
+
+        stream.write = partial_write
+        return stream
+
+    monkeypatch.setattr(tempfile, 'NamedTemporaryFile', incomplete_file)
+    with pytest.raises(OSError, match='No space'):
+        config.save(config.snapshot()['revision'], {'BUILD_JOBS': '2'})
+    assert config.path.read_bytes() == original
+    assert set(config.path.parent.iterdir()) == {config.path, config.path.with_name(config.path.name + '.admin.lock')}
+
+
+@pytest.mark.parametrize('failure', ['first_sync', 'second_sync', 'backup_link', 'replace'])
+def test_failed_save_preserves_three_backups_and_leaves_no_temporary_files(config, monkeypatch, failure):
+    for value in ('2', '3', '4'):
+        config.save(config.snapshot()['revision'], {'BUILD_JOBS': value})
+    directory = config.path.parent
+    before = {p: p.read_bytes() for p in directory.iterdir()}
+    backups = set(directory.glob('*.admin-backup-*'))
+    assert len(backups) == 3
+    revision = config.snapshot()['revision']
+    sync = os.fsync
+    calls = 0
+
+    def full(*args):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    def check_sync(fd):
+        nonlocal calls
+        calls += 1
+        assert set(directory.glob('*.admin-backup-*')) == backups
+        if calls == (1 if failure == 'first_sync' else 2):
+            full()
+        sync(fd)
+
+    with monkeypatch.context() as patch:
+        if failure.endswith('_sync'):
+            patch.setattr(os, 'fsync', check_sync)
+        else:
+            patch.setattr(os, 'link' if failure == 'backup_link' else 'replace', full)
+        with pytest.raises(OSError, match='No space'):
+            config.save(revision, {'BUILD_JOBS': '5'})
+    assert {p: p.read_bytes() for p in directory.iterdir()} == before
+
+    result = config.save(revision, {'BUILD_JOBS': '5'})
+    assert Path(result['backup']).read_bytes() == before[config.path]
+    assert sorted(parse(p.read_text())[1]['BUILD_JOBS'] for p in directory.glob('*.admin-backup-*')) == ['2', '3', '4']
 
 
 def test_dated_backup_rotation_keeps_three_private_versions(config):
