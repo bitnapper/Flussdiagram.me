@@ -231,7 +231,11 @@ def test_waterbody_fallback_does_not_shadow_river(worker, osmium, tmp_path, case
     assert len(matches) == 1 and matches[0]["diagram_available"]
     if case == "same_way":
         assert matches[0]["feature_type"] == "waterway"
-        assert (site / "rivers/W20/river.json").is_file()
+        model = json.loads((site / "rivers/W20/river.json").read_text())
+        assert not model["passages"]
+        way = next(obj for obj in model["metadata"]["osm_objects"]
+                   if obj["object_type"] == "way" and obj["osm_id"] == 20)
+        assert "main" in way["roles"] and "passage" not in way["roles"]
         assert not (site / "waterbodies/W20").exists()
         assert [(f.wikidata_id, f.object_type, f.osm_id) for f in findings] == [("W20", "way", 20)]
         assert findings[0].details["waterway"] == "ditch"
@@ -239,3 +243,32 @@ def test_waterbody_fallback_does_not_shadow_river(worker, osmium, tmp_path, case
         assert matches[0]["feature_type"] == "waterbody"
         assert (site / "waterbodies/W20/waterbody.json").is_file()
         assert not findings
+
+
+@pytest.mark.parametrize("relation", [False, True])
+@pytest.mark.parametrize("kind", ["lake", "pond"])
+def test_distinct_area_with_same_wikidata_remains_a_passage(worker, relation, kind):
+    from test_water_area_classification_742 import area_dataset
+
+    dataset = area_dataset(kind, relation)
+    area = dataset.relations[200] if relation else dataset.ways[100]
+    area.tags["wikidata"] = "Q1"
+    with RustWorkerSession(worker) as session:
+        session.import_dataset("source", dataset)
+        session.dataset_model_start("source", "Q1", save_as="model")
+        session.dataset_model_features("source", "model", save_as="model")
+        passages = session.get("model", pointer="/passages")
+    assert [(p["object_type"], p["osm_id"], p["kind"]) for p in passages] == [
+        ("relation", 200, kind) if relation else ("way", 100, kind)
+    ]
+
+
+def test_flowing_multipolygon_does_not_create_passage_from_own_ring(worker):
+    dataset, _ = data("relation")
+    dataset.relations[30].tags.update(waterway="ditch", wikidata="Q2")
+    dataset.ways[20].tags.update(waterway="ditch")
+    with RustWorkerSession(worker) as session:
+        session.import_dataset("source", dataset)
+        session.dataset_model_start("source", "Q2", save_as="model")
+        session.dataset_model_features("source", "model", save_as="model")
+        assert session.get("model", pointer="/passages") == []

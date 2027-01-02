@@ -108,6 +108,8 @@ pub(super) fn build(
             &order.relations,
             &order.ways,
             &HashSet::new(),
+            array(main_ids)?,
+            |rel| river_id.is_some_and(|id| crate::graph::matches_relation(rel, id)),
         )
     })?;
     let plans = feature_step("passage_nodes", river_id, || {
