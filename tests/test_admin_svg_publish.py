@@ -1,4 +1,5 @@
 """SVG-only publication, input conflicts, atomic commit and restart receipts."""
+import errno
 import hashlib
 import json
 import os
@@ -101,6 +102,78 @@ def test_native_lock_blocks_svg_replacement(reviewed, tmp_path):
     with build_lock(project.root, exclusive=True):
         with pytest.raises(ValueError, match='gerade verwendet'):
             p.publish(project.root, source, destination(tmp_path), ident)
+    assert project.artifact(ident, 'svg').read_bytes() == OLD
+
+
+def test_identical_preview_records_success_without_replacing_target(reviewed, tmp_path):
+    project, ident, source = reviewed
+    job = destination(tmp_path)
+    target = project.artifact(ident, 'svg')
+    (source / 'preview.svg').write_bytes(OLD)
+    p.finish(project, ident, source)
+    before = target.stat()
+    p.publish(project.root, source, job, ident)
+    assert os.path.samestat(before, target.stat()) and target.stat().st_mtime_ns == before.st_mtime_ns
+    assert not (job / 'previous.svg').exists()
+    receipt = json.loads((job / 'svg-published.json').read_text())
+    assert receipt['phase'] == 'unchanged'
+    assert p.applied(project.root, source, job, ident) == receipt['published']
+
+
+def test_identical_preview_needs_successfully_saved_receipt(reviewed, tmp_path, monkeypatch):
+    project, ident, source = reviewed
+    job = destination(tmp_path)
+    (source / 'preview.svg').write_bytes(OLD)
+    p.finish(project, ident, source)
+
+    def full(fd):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    monkeypatch.setattr(os, 'fsync', full)
+    with pytest.raises(OSError, match='No space'):
+        p.publish(project.root, source, job, ident)
+    assert not list(job.iterdir())
+    assert p.applied(project.root, source, job, ident) is None
+
+
+def test_legacy_prepared_receipt_cannot_prove_identical_svg_was_published(reviewed, tmp_path):
+    project, ident, source = reviewed
+    job = destination(tmp_path)
+    (source / 'preview.svg').write_bytes(OLD)
+    p.finish(project, ident, source)
+    review, _ = p.proof(project.root, source, ident)
+    receipt = dict(review, phase='prepared', preview_job=source.name, published='2027-01-02T00:00:00Z')
+    p.write_json(job / 'svg-published.json', receipt)
+    assert p.applied(project.root, source, job, ident) is None
+    assert json.loads((job / 'svg-published.json').read_text()) == receipt
+
+
+def test_full_disk_during_backup_leaves_no_partial_file_or_receipt(reviewed, tmp_path, monkeypatch):
+    project, ident, source = reviewed
+    job = destination(tmp_path)
+
+    def full(fd):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'fsync', full)
+        with pytest.raises(OSError, match='No space'):
+            p.publish(project.root, source, job, ident)
+    assert not list(job.iterdir())
+    assert project.artifact(ident, 'svg').read_bytes() == OLD
+    assert p.applied(project.root, source, job, ident) is None
+    p.publish(project.root, source, job, ident)
+    assert (job / 'previous.svg').read_bytes() == OLD
+
+
+def test_existing_backup_is_never_overwritten(reviewed, tmp_path):
+    project, ident, source = reviewed
+    job = destination(tmp_path)
+    (job / 'previous.svg').write_bytes(b'keep')
+    with pytest.raises(FileExistsError):
+        p.publish(project.root, source, job, ident)
+    assert (job / 'previous.svg').read_bytes() == b'keep'
+    assert not (job / 'svg-published.json').exists()
     assert project.artifact(ident, 'svg').read_bytes() == OLD
 
 
