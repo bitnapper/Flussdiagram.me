@@ -114,6 +114,14 @@ in der Übergabedatei muss zum Modellbericht passen, bevor Rust die Listen
 eintragsweise gelesen. Bereits als wiederverwendet markierte, erfolgreiche Flüsse mit
 zurückgesetzten Zeiten können unverändert übernommen werden.
 
+Für die Katalogerstellung übergibt Rust die Dateiangaben erfolgreicher
+Flüsse in der temporären Datei `rows.json`. Vor dem regionalen Import liest
+Rust die Einträge einzeln und behält die IDs nur bei aktivierter Verarbeitung
+stehender Gewässer. Für die Flussauswahl im Katalog lädt Rust die Tabelle
+vollständig. Bei der anschließenden Signaturprüfung der Website verarbeitet
+Rust wieder jeweils nur die Dateiliste eines Flusses. Jeder Durchlauf prüft
+die SHA-256-Summe der gesamten Übergabedatei.
+
 Rust legt die Listen vorübergehend im Ausgabeverzeichnis ab. Dafür muss
 während des Schreibens zusätzlich zum bisherigen und zum neuen Bericht
 Platz für die ausgelagerten Listen vorhanden sein. Die temporären Dateien
