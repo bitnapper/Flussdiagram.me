@@ -1088,6 +1088,13 @@ pub(super) fn run_stage(
     report["batches"] = Value::Array(batches);
     report["rivers"] = Value::Array(rows);
     if let Some(selection) = selection_report {
+        if let Some(skipped) = selection["skipped"].as_array() {
+            for item in skipped {
+                let key = item["reason"].as_str().ok_or("invalid selection reason")?;
+                let count = report["summary"][key].as_u64().unwrap_or(0);
+                report["summary"][key] = json!(count + 1);
+            }
+        }
         report["selection"] = selection;
     }
     report["review_state_sha256"] = noop::review_digest(&r)?;
@@ -1340,8 +1347,10 @@ fn prepare_region(
         }
         Ok(g)
     });
+    let mut skipped = Vec::new();
     let selection_report = if let Some(selection) = &r.selection {
-        let (ids, report) = selection::resolve(groups, data, selection)?;
+        let (ids, report, findings) = selection::resolve(groups, data, selection)?;
+        skipped = findings;
         r.river_ids = ids;
         Some(report)
     } else {
@@ -1384,13 +1393,23 @@ fn prepare_region(
     let selection_seconds = phase.elapsed().as_secs_f64();
     let phase = Instant::now();
     eprintln!("Rust: structural QA started; {}", memory::status());
-    let structural_qa = crate::structural_qa::retained(
+    let mut qa_ids: HashSet<_> = r.river_ids.iter().cloned().collect();
+    qa_ids.extend(
+        skipped
+            .iter()
+            .filter_map(|v| v["wikidata_id"].as_str().map(str::to_owned)),
+    );
+    let mut structural_qa = crate::structural_qa::retained(
         &store.datasets["region"].0,
-        Some(r.river_ids.iter().cloned().collect()),
+        Some(qa_ids),
         r.selection
             .as_ref()
             .is_some_and(|selection| selection.region_bbox.is_none()),
     )?;
+    structural_qa["findings"]
+        .as_array_mut()
+        .ok_or("missing structural findings")?
+        .extend(skipped);
     let structural_qa_seconds = phase.elapsed().as_secs_f64();
     batch::trace::snapshot("structural_qa_released", None, store);
     let phase = Instant::now();

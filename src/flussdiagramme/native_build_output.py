@@ -71,6 +71,16 @@ def overview(report):
            f"{rebuilt} neu gerendert, {reused} wiederverwendet, "
            f"{summary.get('failed', 0)} Fehler, {summary.get('deferred', 0)} zurückgestellt, "
            f"{summary.get('review_required', 0)} erneut prüfen")
+    skipped = [
+        f'{label} ({summary[key]})'
+        for key, label in (
+            ('skipped_incomplete_extract', 'Unvollständiger Datenausschnitt'),
+            ('skipped_standing_water', 'Stehendes Gewässer'),
+            ('skipped_water_supply', 'Wasserversorgungsleitung'),
+        ) if summary.get(key)
+    ]
+    if skipped:
+        yield 'Bei der Flussauswahl übersprungen: ' + ', '.join(skipped)
     counts = report.get('failure_counts') or {}
     if counts:
         yield 'Fehler nach Ursache: ' + ', '.join(

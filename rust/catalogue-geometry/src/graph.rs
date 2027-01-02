@@ -104,6 +104,10 @@ pub(super) fn matches_relation(r: &Relation, id: &str) -> bool {
         id == wd
     }
 }
+pub(crate) fn main_member_role(role: &str) -> bool {
+    !matches!(role, "side_stream" | "anabranch" | "tributary")
+}
+
 pub(crate) fn main_ids(
     data: &pbf::Imported,
     id: &str,
@@ -149,10 +153,7 @@ pub(crate) fn main_ids(
                 continue;
             }
             if let Some(wid) = m.r#ref {
-                if matches!(
-                    m.role.as_deref().unwrap_or(""),
-                    "side_stream" | "anabranch" | "tributary"
-                ) {
+                if !main_member_role(m.role.as_deref().unwrap_or("")) {
                     if excluded.insert(wid) {
                         parts.excluded.push(wid);
                     }

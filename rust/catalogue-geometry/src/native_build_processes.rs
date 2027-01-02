@@ -1316,7 +1316,9 @@ mod cached_finalization_tests {
         let (_root, input) = fixture();
         let mut r: Request = serde_json::from_value(input["plan"].clone()).unwrap();
         let rivers = r.output_path.join("rivers");
-        for id in ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W9", "W10", "W11"] {
+        for id in [
+            "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W9", "W10", "W11", "W12",
+        ] {
             let path = rivers.join(id);
             fs::create_dir(&path).unwrap();
             let names: &[&str] = if matches!(id, "W9" | "W10" | "W11") {
@@ -1348,7 +1350,8 @@ mod cached_finalization_tests {
         fs::write(rivers.join("W6/river.json"), "modified").unwrap();
         std::os::unix::fs::symlink(rivers.join("W5"), rivers.join("W8")).unwrap();
         let report = json!({"completed":true,"publication":{"enabled":true},
-            "selection":{"mode":"catalogue","river_ids":["QTEST","W2","W3","W4"],"requested_exclusions":["W7"]},
+            "selection":{"mode":"catalogue","river_ids":["QTEST","W2","W3","W4"],"requested_exclusions":["W7"],
+                "skipped":[{"river_id":"W12","reason":"skipped_incomplete_extract"}]},
             "rivers":[{"river_id":"QTEST","status":"ok"},{"river_id":"W2","status":"error"},
                 {"river_id":"W3","status":"deferred"},{"river_id":"W4","status":"review_required"}]});
         assert!(prune(&r, &report).unwrap().is_null());
@@ -1367,7 +1370,7 @@ mod cached_finalization_tests {
         assert!(stats["freed_bytes"].as_u64().unwrap() > 0);
         assert!(!rivers.join("W1").exists());
         for id in [
-            "QTEST", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W10", "W11",
+            "QTEST", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W10", "W11", "W12",
         ] {
             assert!(rivers.join(id).exists());
         }
