@@ -347,7 +347,7 @@ ausstehende Änderungen und setzt die Warteschlange automatisch fort. Sollen
 Aufträge nicht mehr starten, brich sie vor der Wiederherstellung ab. Willst du
 stattdessen die externe Fassung verwenden, beende laufende und wartende Aufträge
 und starte die Konsole neu. Bei ungespeicherten Änderungen ist dafür Strg+C
-nötig. Diese Änderungen gehen dabei verloren.
+nötig. Beachte dazu die Hinweise zur Notfallsicherung unten.
 
 Bei einem Schreibfehler nach Abschluss oder Abbruch zeigt die Konsole eine
 Warnung neben dem Auftragsstatus. Sie behält den aktuellen Stand im Speicher,
@@ -357,9 +357,27 @@ verschwindet die Warnung und die Warteschlange läuft weiter. Bereits ausgeführ
 Aufträge werden dabei nicht wiederholt.
 
 Bei anhaltendem Schreibfehler bitte vor dem Beenden Speicherplatz freigeben
-oder die Schreibrechte prüfen. Bei erzwungenem Beenden kann der letzte Status
-verloren gehen. Beim nächsten Start markiert die Konsole noch als wartend oder
-laufend gespeicherte Aufträge als unterbrochen.
+oder die Schreibrechte prüfen. Beim nächsten Start markiert die Konsole noch
+als wartend oder laufend gespeicherte Aufträge als unterbrochen.
+
+**Notfallsicherung beim Beenden**
+
+Scheitert beim Beenden mit Strg+C auch der letzte Versuch, ausstehende
+Statusänderungen in `jobs.json` zu speichern, versucht die Konsole, den gesamten
+Auftragsbestand separat als `jobs-recovery-<UTC-Zeitstempel>.json` im selben
+Auftragsordner zu sichern. Die Datei enthält die Auftragsdaten einschließlich
+der Aufbewahrungszeit. Protokolle und Ergebnisdateien werden nicht kopiert.
+Die Konsole meldet den Pfad im Terminal. Fehlen auch dafür Speicherplatz oder
+Schreibrechte, gehen die ausstehenden Änderungen verloren. Bei einem abrupten
+Prozessabbruch ohne reguläres Beenden ist keine Notfallsicherung gewährleistet.
+
+Beim Start weisen Terminal und Oberfläche auf die neueste Notfallsicherung hin.
+Die Konsole liest weiterhin ausschließlich `jobs.json` als Auftragsbestand.
+Sie übernimmt keine Sicherung automatisch und startet daraus keine Aufträge.
+Vergleiche bei beendeter Konsole die Sicherung mit `jobs.json` und bewahre
+vor Änderungen beide Fassungen auf. Die automatische Bereinigung entfernt
+keine Notfallsicherungen. Verschiebe geprüfte Sicherungen aus dem Auftragsordner,
+damit der Hinweis beim nächsten Start entfällt.
 
 Nach dem Ende des Prozesses bleibt der Auftrag während der Nachverarbeitung
 aktiv. Das Protokoll ist weiterhin verfügbar. Abbrechen ist jetzt nicht mehr

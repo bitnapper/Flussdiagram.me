@@ -177,10 +177,13 @@ class Handler(BaseHTTPRequestHandler):
                     reports = [report_source(path) for path in project.report_paths]
                     sources = list(dict.fromkeys(source for source in [*reports, *sorted(used_sources)]
                                                  if source in used_sources))
+                    warnings = [*project.warnings, *project.qa.state_errors.values()]
+                    if self.server.jobs.recovery_warning:
+                        warnings.append(self.server.jobs.recovery_warning)
                     self.send(200, dict(build=str(project.root), site=str(project.site),
                         problems=sum(needs_review(r) for r in project.rows),
                         counts=dict(Counter(r['status'] for r in project.rows)),
-                        sources=sources, warnings=[*project.warnings, *project.qa.state_errors.values()],
+                        sources=sources, warnings=warnings,
                         total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
                         rebuild_enabled=self.server.jobs.rebuild_enabled,
                         build_enabled=self.server.jobs.build_enabled,
