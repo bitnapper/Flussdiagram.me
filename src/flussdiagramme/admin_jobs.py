@@ -839,5 +839,7 @@ class JobManager:
             self.condition.notify_all()
         for job_id in active:
             self.cancel(job_id)
-        self.thread.join(timeout=5)
+        # Post-processing can outlive the child process. The worker still
+        # writes jobs.json in its finally block and needs the directory lock.
+        self.thread.join()
         self.file_lock.close()
