@@ -1,6 +1,8 @@
 //! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
 #[path = "native_build_cache.rs"]
 mod cache;
+#[path = "native_build_directory.rs"]
+mod directory;
 #[path = "native_build_fingerprints.rs"]
 mod fingerprints;
 #[path = "native_build_jobs.rs"]

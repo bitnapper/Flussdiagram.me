@@ -205,14 +205,6 @@ fn visit_files(
 ) -> Result<(), String> {
     // Path ordering compares components. Sorting one directory at a time
     // preserves the original order without keeping all descendant paths.
-    fn entries(dir: &Path) -> Result<Vec<fs::DirEntry>, String> {
-        let mut entries = fs::read_dir(dir)
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-        entries.sort_by_key(|e| e.file_name());
-        Ok(entries)
-    }
     let mut check = |p: PathBuf| {
         let relative = p.strip_prefix(root).map_err(|e| e.to_string())?;
         // Only the root index combines all waterbodies.
@@ -227,20 +219,17 @@ fn visit_files(
             limit,
         )?)
     };
-    for entry in entries(root)? {
-        if entry.file_name() == STATE {
-            continue;
-        }
-        let kind = entry.file_type().map_err(|e| e.to_string())?;
+    for (name, kind) in directory::entries(root, |name| name == STATE)? {
+        let path = root.join(name.as_os_str());
         if kind.is_dir() {
-            for child in entries(&entry.path())? {
-                if !child.file_type().map_err(|e| e.to_string())?.is_file() {
+            for (child, kind) in directory::entries(&path, |_| false)? {
+                if !kind.is_file() {
                     return Err("invalid standing-water snapshot member".into());
                 }
-                check(child.path())?;
+                check(path.join(child.as_os_str()))?;
             }
         } else if kind.is_file() {
-            check(entry.path())?;
+            check(path)?;
         } else {
             return Err("invalid standing-water snapshot entry".into());
         }
@@ -576,7 +565,13 @@ fn streamed_waterbody_cache_preserves_order_and_checks_each_file() {
         file: 4096,
         publication: 8192,
     };
-    let names = ["W1/a", "W1/z", "W10", "index.json"];
+    let names = [
+        "W1/a",
+        "W1/long-waterbody-filename.json",
+        "W1/z",
+        "W10",
+        "index.json",
+    ];
     for name in names.iter().rev() {
         fs::write(root.join(name), name).unwrap();
     }
@@ -597,4 +592,25 @@ fn streamed_waterbody_cache_preserves_order_and_checks_each_file() {
     fs::write(root.join("W1/a"), "W1/a").unwrap();
     fs::remove_file(root.join("index.json")).unwrap();
     assert!(reused(dir.path(), "fixture", limits).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn waterbody_snapshot_rejects_symlinks_at_both_levels() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let limits = Limits {
+        file: 4096,
+        publication: 8192,
+    };
+    fs::create_dir(root.join("W1")).unwrap();
+    fs::write(root.join("W1/data"), "data").unwrap();
+    for (name, target) in [("W2", "W1"), ("W1/link", "data")] {
+        let path = root.join(name);
+        std::os::unix::fs::symlink(target, &path).unwrap();
+        assert!(snapshot_files(root, limits)
+            .unwrap_err()
+            .contains("invalid standing-water snapshot"));
+        fs::remove_file(path).unwrap();
+    }
 }
