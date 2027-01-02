@@ -1010,7 +1010,7 @@ pub(super) fn run_stage(
     let waterbodies = if r.waterbodies && !defer_finalization {
         let phase = memory::Phase::start("waterbodies");
         let files = cache::successful_files(&rows);
-        let water_signature = waterbodies::signature(&signature, &files);
+        let water_signature = waterbodies::signature(&signature, &files)?;
         let result = waterbodies::publish(
             &mut store,
             &r,

@@ -607,7 +607,7 @@ fn prepare(
 
 pub(super) fn cached(
     r: &Request,
-    rows: &BTreeMap<String, impl serde::Serialize>,
+    rows: &impl serde::Serialize,
     base: &str,
     water: &Publication,
 ) -> Result<Option<Publication>, String> {

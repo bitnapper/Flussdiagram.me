@@ -115,12 +115,18 @@ eintragsweise gelesen. Bereits als wiederverwendet markierte, erfolgreiche Flüs
 zurückgesetzten Zeiten können unverändert übernommen werden.
 
 Zu Beginn der Finalisierung liest Rust die Flusseinträge aus dem ausstehenden
-Build-Bericht einzeln. Eine gemeinsame Tabelle erkennt doppelte IDs auch bei
-unterschiedlichen Statuswerten. Nur für erfolgreiche Flüsse bleiben die
-Dateilisten als JSON erhalten. Nach dem Einlesen entfernt Rust die übrigen
-IDs. Erst wenn die Prüfsumme des Berichts, die Eingaben und die Laufzeitumgebung
-stimmen, öffnet Rust die Flussdateien. Es prüft und vereinheitlicht die
-Dateilisten für die Katalogübergabe jeweils für einen Fluss.
+Build-Bericht einzeln. Rust schreibt die Dateilisten erfolgreicher Flüsse als
+kompaktes JSON in eine temporäre Datei im Ausgabeverzeichnis. Im Speicher
+bleiben die IDs und die Positionen der Listen. Nach dem Sortieren prüft Rust
+alle IDs auf Duplikate, auch bei unterschiedlichen Statuswerten, und entfernt
+anschließend die IDs der nicht erfolgreichen Flüsse.
+
+Erst wenn die Prüfsumme des Berichts, die Eingaben und die Laufzeitumgebung
+stimmen, öffnet Rust die Flussdateien. Für die Prüfung und die Signaturen liest
+Rust jeweils eine Liste in der Reihenfolge der sortierten IDs. Beim Schreiben
+von `rows.json` benötigen beide Dateien vorübergehend Platz. Die temporäre
+Datei mit den Listen wird vor dem Katalogprozess, bei einem Cache-Treffer
+oder bei einem Fehler automatisch geschlossen und entfernt.
 
 Für die Katalogerstellung übergibt Rust die Dateiangaben erfolgreicher
 Flüsse in der temporären Datei `rows.json`. Vor dem regionalen Import liest

@@ -30,6 +30,7 @@ impl<R: Read> Read for DigestReader<R> {
     }
 }
 
+#[cfg(test)]
 fn read_checkpoint<T: serde::de::DeserializeOwned>(
     path: &Path,
     expected_hash: &str,
@@ -293,80 +294,187 @@ struct Checkpoint {
     finalization_input_signature: String,
     runtime: Value,
     dataset_counts: Value,
-    #[serde(deserialize_with = "checkpoint_rivers")]
-    rivers: CheckpointRivers,
 }
 
-// A missing list marks a non-successful ID only until duplicate detection
-// is complete. Retained Some values serialize exactly like their inner arrays.
-type CheckpointRivers = BTreeMap<String, Option<Box<serde_json::value::RawValue>>>;
+struct CheckpointRivers {
+    file: fs::File,
+    index: Vec<(Box<str>, u64)>,
+}
 
-fn checkpoint_rivers<'de, D: serde::Deserializer<'de>>(
-    de: D,
-) -> Result<CheckpointRivers, D::Error> {
-    use serde::de::{Error, SeqAccess, Visitor};
-    use std::collections::btree_map::Entry;
+// Pass the output directory through serde so large regions never spill to /tmp.
+struct CheckpointReader<'a>(&'a Path);
+struct RiverReader<'a>(&'a Path);
 
-    #[derive(Deserialize)]
-    struct River {
-        river_id: String,
-        status: String,
-        #[serde(default = "empty_files")]
-        files: Box<serde_json::value::RawValue>,
+impl<'de> serde::de::Visitor<'de> for CheckpointReader<'_> {
+    type Value = (Checkpoint, CheckpointRivers);
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a finalization checkpoint")
     }
 
-    fn empty_files() -> Box<serde_json::value::RawValue> {
-        serde_json::value::RawValue::from_string("[]".into()).unwrap()
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        use serde::de::Error;
+        let mut fields = serde_json::Map::new();
+        let mut rivers = None;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "rivers" => {
+                    if rivers.is_some() {
+                        return Err(A::Error::duplicate_field("rivers"));
+                    }
+                    rivers = Some(map.next_value_seed(RiverReader(self.0))?);
+                }
+                "schema_version"
+                | "completed"
+                | "finalization_pending"
+                | "finalization_signature"
+                | "finalization_input_signature"
+                | "runtime"
+                | "dataset_counts" => {
+                    if fields.insert(key, map.next_value()?).is_some() {
+                        return Err(A::Error::custom("duplicate checkpoint field"));
+                    }
+                }
+                _ => {
+                    map.next_value::<serde::de::IgnoredAny>()?;
+                }
+            }
+        }
+        Ok((
+            serde_json::from_value(Value::Object(fields)).map_err(A::Error::custom)?,
+            rivers.ok_or_else(|| A::Error::missing_field("rivers"))?,
+        ))
+    }
+}
+
+fn read_pending(path: &Path, digest: &str) -> Result<(Checkpoint, CheckpointRivers), String> {
+    use serde::Deserializer;
+    let root = path.parent().ok_or("missing checkpoint directory")?;
+    verified_read(path, digest, |reader| {
+        let mut parser = serde_json::Deserializer::from_reader(reader);
+        let result = parser.deserialize_map(CheckpointReader(root))?;
+        parser.end()?;
+        Ok(result)
+    })
+}
+
+impl<'de> serde::de::DeserializeSeed<'de> for RiverReader<'_> {
+    type Value = CheckpointRivers;
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, de: D) -> Result<Self::Value, D::Error> {
+        de.deserialize_seq(self)
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for RiverReader<'_> {
+    type Value = CheckpointRivers;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a list of finalization rivers")
     }
 
-    struct Rivers;
-    impl<'de> Visitor<'de> for Rivers {
-        type Value = CheckpointRivers;
-
-        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            f.write_str("a list of finalization rivers")
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        use serde::de::Error;
+        #[derive(Deserialize)]
+        struct River {
+            river_id: Box<str>,
+            status: String,
+            #[serde(default)]
+            files: Vec<Value>,
         }
 
-        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            let mut rows = CheckpointRivers::new();
-            while let Some(river) = seq.next_element::<River>()? {
-                if !identity(&river.river_id) {
+        let file = tempfile::tempfile_in(self.0).map_err(A::Error::custom)?;
+        let mut writer = std::io::BufWriter::with_capacity(256 * 1024, file);
+        let mut index = Vec::new();
+        let mut buffer = Vec::new();
+        let mut offset = 0u64;
+        while let Some(river) = seq.next_element::<River>()? {
+            if !identity(&river.river_id) {
+                return Err(A::Error::custom(
+                    "invalid finalization river identity/status",
+                ));
+            }
+            let position = match river.status.as_str() {
+                "ok" => {
+                    // Compact JSON has no literal newlines and preserves signature ordering.
+                    buffer.clear();
+                    serde_json::to_writer(&mut buffer, &river.files).map_err(A::Error::custom)?;
+                    buffer.push(b'\n');
+                    writer.write_all(&buffer).map_err(A::Error::custom)?;
+                    let start = offset;
+                    offset += buffer.len() as u64;
+                    start
+                }
+                "error" | "deferred" | "review_required" => u64::MAX,
+                _ => {
                     return Err(A::Error::custom(
                         "invalid finalization river identity/status",
-                    ));
+                    ))
                 }
-                let Entry::Vacant(slot) = rows.entry(river.river_id) else {
-                    return Err(A::Error::custom("duplicate finalization river identity"));
-                };
-                let files = match river.status.as_str() {
-                    "ok" => Some(river.files),
-                    "error" | "deferred" | "review_required" => {
-                        // Require an array even for records without published files.
-                        serde_json::from_str::<Vec<Value>>(river.files.get())
-                            .map_err(A::Error::custom)?;
-                        None
-                    }
-                    _ => {
-                        return Err(A::Error::custom(
-                            "invalid finalization river identity/status",
-                        ))
-                    }
-                };
-                slot.insert(files);
-            }
-            rows.retain(|_, files| files.is_some());
-            Ok(rows)
+            };
+            index.push((river.river_id, position));
         }
+        index.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        if index.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+            return Err(A::Error::custom("duplicate finalization river identity"));
+        }
+        index.retain(|(_, position)| *position != u64::MAX);
+        let file = writer.into_inner().map_err(A::Error::custom)?;
+        Ok(CheckpointRivers { file, index })
     }
-    de.deserialize_seq(Rivers)
+}
+
+impl CheckpointRivers {
+    fn visit(
+        &self,
+        mut emit: impl FnMut(&str, &serde_json::value::RawValue) -> Result<(), String>,
+    ) -> Result<(), String> {
+        use std::io::{BufRead, Seek, SeekFrom};
+        let mut reader = BufReader::new(&self.file);
+        reader.rewind().map_err(|e| e.to_string())?;
+        let mut position = 0;
+        let mut buffer = Vec::new();
+        for (id, offset) in &self.index {
+            if position != *offset {
+                reader
+                    .seek(SeekFrom::Start(*offset))
+                    .map_err(|e| e.to_string())?;
+            }
+            buffer.clear();
+            let bytes = reader
+                .read_until(b'\n', &mut buffer)
+                .map_err(|e| e.to_string())?;
+            if buffer.pop() != Some(b'\n') {
+                return Err("truncated finalization file list".into());
+            }
+            position = offset + bytes as u64;
+            emit(
+                id,
+                serde_json::from_slice(&buffer).map_err(|e| e.to_string())?,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl serde::Serialize for CheckpointRivers {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{Error, SerializeMap};
+        let mut map = serializer.serialize_map(Some(self.index.len()))?;
+        self.visit(|id, files| map.serialize_entry(id, files).map_err(|e| e.to_string()))
+            .map_err(S::Error::custom)?;
+        map.end()
+    }
 }
 
 #[test]
 fn streamed_checkpoint_keeps_only_successes_and_checks_all_ids() {
     fn parse(input: &str) -> serde_json::Result<CheckpointRivers> {
-        checkpoint_rivers(&mut serde_json::Deserializer::from_str(input))
+        use serde::de::DeserializeSeed;
+        let dir = tempfile::tempdir().unwrap();
+        RiverReader(dir.path()).deserialize(&mut serde_json::Deserializer::from_str(input))
     }
-    assert!(parse("[]").unwrap().is_empty());
+    assert!(parse("[]").unwrap().index.is_empty());
     let rows = parse(
         r#"[
         {"river_id":"Q9","status":"ok","files":[{"path":"Ö", "bytes":2}]},
@@ -379,7 +487,7 @@ fn streamed_checkpoint_keeps_only_successes_and_checks_all_ids() {
     .unwrap();
     assert_eq!(
         serde_json::to_string(&rows).unwrap(),
-        r#"{"Q1":[],"Q9":[{"path":"Ö", "bytes":2}]}"#
+        r#"{"Q1":[],"Q9":[{"bytes":2,"path":"Ö"}]}"#
     );
     for first in ["ok", "error", "deferred", "review_required"] {
         for last in ["ok", "error", "deferred", "review_required"] {
@@ -397,33 +505,57 @@ fn streamed_checkpoint_keeps_only_successes_and_checks_all_ids() {
     }
 }
 
-// Keep the original allocation for canonical lists. Replacing every list
-// during verification can retain a second region's worth of allocator pages.
-fn normalize_files(
-    raw: &mut Box<serde_json::value::RawValue>,
-    files: &[Value],
-    buffer: &mut Vec<u8>,
-) -> Result<(), String> {
-    buffer.clear();
-    serde_json::to_writer(&mut *buffer, files).map_err(|e| e.to_string())?;
-    if raw.get().as_bytes() != buffer.as_slice() {
-        *raw = serde_json::value::to_raw_value(files).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+#[test]
+fn disk_rows_replay_sorted_lists_and_propagate_read_errors() {
+    use serde::de::DeserializeSeed;
+    let dir = tempfile::tempdir().unwrap();
+    let large = json!([{"path":"Ö\n".repeat(8192), "bytes":42}]);
+    let input = json!([
+        {"river_id":"Q9","status":"ok","files":large},
+        {"river_id":"Q2","status":"ok","files":[]},
+        {"river_id":"Q1","status":"ok","files":[{"path":"a"}]}
+    ])
+    .to_string();
+    let rows = RiverReader(dir.path())
+        .deserialize(&mut serde_json::Deserializer::from_str(&input))
+        .unwrap();
+    let expected = json!({"Q1":[{"path":"a"}],"Q2":[],"Q9":large});
+    let path = dir.path().join("rows.json");
+    let digest = write_catalogue_rows(&path, &rows).unwrap();
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        serde_json::to_vec(&expected).unwrap()
+    );
+    assert_eq!(
+        read_catalogue_ids(&path, &digest).unwrap(),
+        ["Q1", "Q2", "Q9"]
+    );
+    assert_eq!(
+        waterbodies::signature("base", &rows).unwrap(),
+        waterbodies::signature("base", &expected).unwrap()
+    );
+    rows.file.set_len(1).unwrap();
+    assert!(waterbodies::signature("base", &rows).is_err());
+    drop(rows);
+    fs::remove_file(path).unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 }
 
 #[test]
-fn normalization_reuses_canonical_lists_and_preserves_signature_bytes() {
-    let mut buffer = Vec::new();
-    for input in [r#"[{"path":"Ö", "bytes":2}]"#, "[]"] {
-        let mut raw = serde_json::value::RawValue::from_string(input.into()).unwrap();
-        let files: Vec<Value> = serde_json::from_str(input).unwrap();
-        normalize_files(&mut raw, &files, &mut buffer).unwrap();
-        assert_eq!(raw.get(), serde_json::to_string(&files).unwrap());
-        let original = raw.get().as_ptr();
-        normalize_files(&mut raw, &files, &mut buffer).unwrap();
-        assert_eq!(raw.get().as_ptr(), original);
-    }
+fn pending_checkpoint_checks_required_fields_duplicates_and_trailing_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("report.json");
+    let fields = r#""schema_version":127,"completed":false,"finalization_pending":true,"finalization_signature":"a","finalization_input_signature":"b","runtime":{},"dataset_counts":{}"#;
+    let read = |input: String| {
+        fs::write(&path, &input).unwrap();
+        read_pending(&path, &format!("{:x}", Sha256::digest(input.as_bytes())))
+    };
+    assert!(read(format!(r#"{{"rivers":[],{fields},"extra":[1]}}"#)).is_ok());
+    assert!(read(format!("{{{fields}}}")).is_err());
+    assert!(read(format!(r#"{{{fields},"rivers":[],"rivers":[]}}"#)).is_err());
+    assert!(read(format!(r#"{{{fields},"rivers":[],"completed":false}}"#)).is_err());
+    assert!(read(format!(r#"{{{fields},"rivers":[]}} true"#)).is_err());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
 pub(crate) fn stage(stage: &str, value: Value) -> Result<(), String> {
@@ -507,7 +639,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
     let report_hash = value["report_sha256"]
         .as_str()
         .ok_or("native finalization checkpoint changed")?;
-    let checkpoint: Checkpoint = read_checkpoint(&report_path, report_hash)?;
+    let (checkpoint, rows) = read_pending(&report_path, report_hash)?;
     if checkpoint.schema_version != 127 || checkpoint.completed || !checkpoint.finalization_pending
     {
         return Err("native finalization requires a pending model checkpoint".into());
@@ -519,10 +651,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
         return Err("native finalization input/runtime changed since model processing".into());
     }
     // Never open paths from a report until its digest and runtime are verified.
-    let mut rows = checkpoint.rivers;
-    let mut buffer = Vec::new();
-    for (id, raw) in &mut rows {
-        let raw = raw.as_mut().ok_or("missing finalization file list")?;
+    rows.visit(|id, raw| {
         let files: Vec<Value> = serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
         if files.len() != r.river_files().len() {
             return Err("invalid finalization file list".into());
@@ -539,12 +668,10 @@ fn finalize(mut value: Value) -> Result<(), String> {
                 ));
             }
         }
-        // Normalize ordering and whitespace for the existing catalogue signature.
-        normalize_files(raw, &files, &mut buffer)?;
-    }
-    drop(buffer);
+        Ok(())
+    })?;
     if r.incremental && r.waterbodies && r.publication {
-        if let Some(water) = waterbodies::cached(&r, &rows, &checkpoint.finalization_signature) {
+        if let Some(water) = waterbodies::cached(&r, &rows, &checkpoint.finalization_signature)? {
             if let Some(publication) =
                 publication::cached(&r, &rows, &checkpoint.finalization_signature, &water)?
             {
@@ -560,7 +687,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
     let (water, publication, import_seconds) = isolated_catalogue(
         &r,
         plan,
-        rows,
+        (rows.index.len(), rows),
         &checkpoint.finalization_signature,
         &checkpoint.dataset_counts,
         staging.path(),
@@ -573,7 +700,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
 pub(super) fn isolated_catalogue(
     r: &Request,
     plan: Value,
-    rows: BTreeMap<String, impl serde::Serialize>,
+    (river_count, rows): (usize, impl serde::Serialize),
     base: &str,
     counts: &Value,
     staging: &Path,
@@ -582,12 +709,11 @@ pub(super) fn isolated_catalogue(
     let mut input = json!({"snapshot":snapshot,"staging":staging,"base":base,"counts":counts,"bbox":r.publication_bbox});
     input["plan"] = plan;
     let path = staging.join("rows.json");
-    let river_count = rows.len();
     let digest = write_catalogue_rows(&path, &rows)?;
     // Hash the canonical rows here while they are already available.
     // The geometry phase needs only the successful IDs and this signature.
     if r.waterbodies {
-        input["water_signature"] = json!(waterbodies::signature(base, &rows));
+        input["water_signature"] = json!(waterbodies::signature(base, &rows)?);
     }
     drop(rows);
     input["rows_sha256"] = json!(digest);
@@ -621,10 +747,7 @@ type CatalogueFiles = BTreeMap<String, Box<serde_json::value::RawValue>>;
 
 // Hash the exact bytes being written. All readers check the same digest
 // before using the file, even if the staged path has been replaced.
-fn write_catalogue_rows(
-    path: &Path,
-    rows: &BTreeMap<String, impl serde::Serialize>,
-) -> Result<String, String> {
+fn write_catalogue_rows(path: &Path, rows: &impl serde::Serialize) -> Result<String, String> {
     let file = fs::File::create_new(path).map_err(|e| e.to_string())?;
     let mut writer = std::io::BufWriter::new(cache::DigestWriter(file, Sha256::new()));
     serde_json::to_writer(&mut writer, rows).map_err(|e| e.to_string())?;
@@ -632,7 +755,7 @@ fn write_catalogue_rows(
     Ok(format!("{:x}", digest.finalize()))
 }
 
-// The writer serializes a BTreeMap. Visit it in that same order, retaining
+// The writer serializes a sorted map. Visit it in that same order, retaining
 // at most one raw file list when replaying the publication signature.
 struct CatalogueHandoff<'a> {
     path: &'a Path,

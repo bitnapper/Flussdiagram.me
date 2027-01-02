@@ -39,17 +39,17 @@ fn streamed_plan_accounts_for_retained_metadata_and_rejects_overflow() {
     assert_eq!(plan_bytes(1, 0, 0, None), None);
 }
 
-fn hash(value: &impl serde::Serialize) -> String {
+fn hash(value: &impl serde::Serialize) -> Result<String, String> {
     let mut digest = Sha256::new();
-    serde_json::to_writer(&mut digest, value).expect("serializable waterbody signature");
-    format!("{:x}", digest.finalize())
+    serde_json::to_writer(&mut digest, value).map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", digest.finalize()))
 }
 
 // Field order matches the sorted JSON object used by existing snapshots.
 #[derive(serde::Serialize)]
 struct Signature<'a, T> {
     base: &'a str,
-    rivers: &'a BTreeMap<String, T>,
+    rivers: &'a T,
     schema_version: u32,
 }
 
@@ -260,17 +260,17 @@ fn reused(root: &Path, signature: &str, limits: Limits) -> Option<Publication> {
 
 pub(super) fn cached(
     r: &Request,
-    rows: &BTreeMap<String, impl serde::Serialize>,
+    rows: &impl serde::Serialize,
     base: &str,
-) -> Option<Publication> {
+) -> Result<Option<Publication>, String> {
     if !r.incremental {
-        return None;
+        return Ok(None);
     }
-    let signature = signature(base, rows);
-    reused(&r.output_path, &signature, r.into())
+    let signature = signature(base, rows)?;
+    Ok(reused(&r.output_path, &signature, r.into()))
 }
 
-pub(super) fn signature(base: &str, rivers: &BTreeMap<String, impl serde::Serialize>) -> String {
+pub(super) fn signature(base: &str, rivers: &impl serde::Serialize) -> Result<String, String> {
     hash(&Signature {
         base,
         rivers,
@@ -602,7 +602,7 @@ fn streamed_waterbody_cache_preserves_order_and_checks_each_file() {
         .map(|name| file(&root.join(name), &format!("waterbodies/{name}"), 4096).unwrap())
         .collect();
     let result = json!({"enabled":true,"files":expected,"count":1,"plan_estimated_bytes":4,"phase_seconds":{"total":0.5}});
-    let state = json!({"schema_version":1,"signature":"fixture","result_sha256":hash(&result),"result":result});
+    let state = json!({"schema_version":1,"signature":"fixture","result_sha256":hash(&result).unwrap(),"result":result});
     fs::write(root.join(STATE), state.to_string()).unwrap();
     let cached = reused(dir.path(), "fixture", limits).unwrap();
     let value = serde_json::to_value(&cached).unwrap();
