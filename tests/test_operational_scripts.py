@@ -30,7 +30,7 @@ def sandbox(tmp_path, script):
     (repo / 'config').mkdir(exist_ok=True)
     (repo / 'config/build.local.conf').write_text(f"PBF_REGIONS='{regions}'\nBUILD_ENGINE=rust\nBUILD_CATCHMENTS=none\n")
     if script == 'scripts/build.sh':
-        for name in ('__init__.py', 'seo_reuse.py', 'build_wrapper.py'):
+        for name in ('__init__.py', 'seo_reuse.py', 'build_wrapper.py', 'notification_report.py'):
             helper = progress.with_name(name)
             shutil.copyfile(ROOT / helper, repo / helper)
         (repo / 'var/pbf').mkdir(parents=True)

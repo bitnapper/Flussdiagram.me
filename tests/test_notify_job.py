@@ -215,3 +215,52 @@ def test_notification_failure_keeps_command_status_and_final_log_result(tmp_path
                 assert 'Auftragsstatus unverändert.' in result.stdout
             else:
                 assert 'Apprise-Benachrichtigung fehlgeschlagen' not in result.stdout
+
+
+def test_report_streaming_skips_nested_records_and_unknown_fields():
+    from io import BytesIO
+    from flussdiagramme.notification_report import read_report
+
+    class BoundedStream(BytesIO):
+        def read(self, size=-1):
+            assert 0 <= size <= 65536
+            return super().read(size)
+
+        def readinto(self, buffer):
+            assert len(buffer) <= 65536
+            return super().readinto(buffer)
+
+    rows = [{'summary': {'failed_rivers': 99}, 'nested': [[1], {'a': []}]}] * 5000
+    data = {'rivers': rows, 'cache': {'reused': 4, 'details': rows},
+            'summary': {'failed_rivers': 0, 'extra': {'rows': rows}},
+            'other': {'a': [{'b': 1}]}, 'slowest_phase': None}
+    stream = BoundedStream(json.dumps(data).encode())
+    assert read_report(stream) == {
+        'cache': {'reused': 4}, 'summary': {'failed_rivers': 0}, 'slowest_phase': None,
+    }
+    assert stream.tell() == len(stream.getbuffer())
+
+
+def test_notification_rejects_damage_after_valid_summary(tmp_path):
+    report = tmp_path / 'build-report.json'
+    summary = {'requested_rivers': 1, 'rendered_rivers': 1, 'failed_rivers': 0}
+    valid = json.dumps({'summary': summary})
+    for broken in (valid[:-1] + ', "rivers": [{}', valid + ' trailing'):
+        result, notification = run_notified(tmp_path, [
+            '--label', 'Build', '--report', str(report), '--', sys.executable, '-c',
+            'import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])',
+            str(report), broken,
+        ])
+        assert result.returncode == 1
+        assert 'Build-Report lässt sich nicht auswerten' in result.stderr
+        assert 'Build fehlgeschlagen' in notification
+
+
+def test_report_preserves_large_integers_and_legacy_cache_counts(capsys):
+    from io import BytesIO
+    from flussdiagramme.notification_report import print_summary, read_report
+
+    data = {'unrelated': [2**80], 'cache': {'reused': 3},
+            'summary': {'rendered_rivers': 5, 'failed_rivers': 0, 'requested_rivers': 5}}
+    print_summary(read_report(BytesIO(json.dumps(data).encode())))
+    assert capsys.readouterr().out == '2 neu gebaut, 3 wiederverwendet, 0 Fehler, 5 verarbeitet\n0\n'

@@ -26,7 +26,7 @@ start_marker=$(mktemp) || { rm -f "$log_file"; exit 1; }
 trap 'rm -f "$log_file" "$start_marker"' EXIT
 started=$SECONDS
 
-progress_script="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../src/flussdiagramme" && pwd)/console_progress.py"
+helper_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../src/flussdiagramme" && pwd)"
 progress_flags=()
 if [[ "$label" == Upload ]]; then
   progress_flags+=(--upload)
@@ -39,7 +39,7 @@ done
 if (( pbf_summary )) && [[ ${FLUSSDIAGRAMME_PBF_COMPACT:-0} == 1 ]]; then
   progress_flags+=(--compact-pbf)
 fi
-FLUSSDIAGRAMME_PROGRESS_RELAY=1 "$@" 2>&1 | python3 "$progress_script" "$log_file" ${progress_flags[@]+"${progress_flags[@]}"}
+FLUSSDIAGRAMME_PROGRESS_RELAY=1 "$@" 2>&1 | python3 "$helper_dir/console_progress.py" "$log_file" ${progress_flags[@]+"${progress_flags[@]}"}
 status=${PIPESTATUS[0]}
 elapsed=$((SECONDS - started))
 report_summary=
@@ -54,31 +54,7 @@ raise SystemExit(os.stat(sys.argv[1]).st_mtime_ns <= os.stat(sys.argv[2]).st_mti
     status=1
     printf 'Fehler: Build-Report wurde nicht neu geschrieben: %s\n' "$report" | tee -a "$log_file" >&2
   else
-    report_summary=$(python3 - "$report" <<'PY'
-import json
-import sys
-
-with open(sys.argv[1], encoding="utf-8") as stream:
-    report = json.load(stream)
-    summary = report["summary"]
-reused = summary.get("reused_rivers", (report.get("cache") or {}).get("reused", 0))
-new = summary.get("newly_rendered_rivers", summary["rendered_rivers"] - reused)
-print(f"{new} neu gebaut, {reused} wiederverwendet, "
-      f"{summary['failed_rivers']} Fehler, "
-      f"{summary['requested_rivers']} verarbeitet")
-if summary.get("deferred_rivers") or summary.get("review_required_rivers"):
-    print(f"{summary.get('deferred_rivers', 0)} zurückgestellt, "
-          f"{summary.get('review_required_rivers', 0)} erneut prüfen")
-cleanup = report.get("cleanup")
-if cleanup:
-    print(f"Fluss-Cache: {cleanup['removed']} Verzeichnisse entfernt, "
-          f"{cleanup['freed_bytes'] / 1024:.1f} KiB freigegeben")
-phase = report.get("slowest_phase")
-if phase:
-    print(f"Langsamste Phase: {phase['name']} ({phase['seconds']:.1f} s)")
-print(summary["failed_rivers"])
-PY
-    ) || status=1
+    report_summary=$(python3 "$helper_dir/notification_report.py" "$report") || status=1
     if (( status == 0 )); then
       render_errors=${report_summary##*$'\n'}
       report_summary=${report_summary%$'\n'*}

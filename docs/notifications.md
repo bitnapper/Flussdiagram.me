@@ -21,6 +21,12 @@ Die Benachrichtigungen werden durch diese Warnung nicht automatisch deaktiviert.
 über `scripts/build.sh`. `make build` ersetzt die bisherige Ausgabe.
 `make incremental` prüft vorhandene Ergebnisse und verwendet passende wieder.
 
+Für die Abschlussmeldung liest `notification_report.py` den Bericht mit
+`ijson` in kleinen Blöcken bis zum Dateiende. Es behält nur die benötigten
+Werte aus `summary`, `cache`, `cleanup` und `slowest_phase`. Die Listen der
+Gewässer und Dateien werden dabei nicht im Speicher aufgebaut. Ungültiges
+JSON nach der Zusammenfassung führt weiterhin zu einem Fehler.
+
 Der Wrapper prüft bei `--report`, dass `build-report.json` **während dieses Laufs** geschrieben wurde. Eine alte Datei kann deshalb nicht mehr als Erfolg durchgehen. Die Meldung enthält Anzahl der gerenderten Gewässer und Fehler; bei einzelnen Renderfehlern lautet der Titel „Build mit … Gewässerfehlern“. Der Kommando-Exit-Status bleibt in diesem Fall erhalten. Soll jeder einzelne Renderfehler zum Exit-Status 1 führen, `--fail-on-render-error` zum Build-Befehl hinzufügen.
 
 ## Upload
