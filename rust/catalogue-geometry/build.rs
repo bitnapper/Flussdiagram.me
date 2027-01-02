@@ -1,4 +1,4 @@
-//! Bind cached output to its producers, independently of executable layout.
+// Bind cached output to its producers, independently of executable layout.
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::Path, process::Command};
 
@@ -24,6 +24,7 @@ fn source(hash: &mut Sha256, path: &Path) {
     if matches!(
         name.as_str(),
         "src/native_build_jobs.rs"
+            | "src/native_build_verification.rs"
             | "src/native_build_memory.rs"
             | "src/native_build_timings.rs"
             | "src/worker_batch_trace.rs"

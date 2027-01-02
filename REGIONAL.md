@@ -69,6 +69,14 @@ Auswahl nach ID oder Bounding Box entfällt die Bereinigung.
 Bei `make incremental` dürfen sich Workerzahl, Batchgröße und RAM-Budget
 ändern. Auch reine Änderungen in den Rust-Modulen für Workerwahl,
 Speichermessung, Laufzeiten und Speicherprotokolle lassen den Cache gültig.
+Das gilt auch für die Verteilung der Ausgabekontrolle auf Worker in
+`native_build_verification.rs`. Die Dateiauswahl, das Prüfsummenformat
+und die Regeln für die Wiederverwendung in `native_build_noop.rs` bleiben
+Teil der Worker-Signatur. Auch bei unveränderter Signatur prüft Rust alle
+erfassten Ausgabedateien und den Build-Bericht. Beim Wechsel auf die
+getrennte Prüfsteuerung ändert sich die Signatur einmalig, weil sich
+auch das Buildskript geändert hat. Das Ausgabeverzeichnis kann bestehen bleiben.
+
 Alle anderen Rust-Quellen fließen standardmäßig in die Prüfsumme ein.
 Das gilt auch für neue Module. Die Ausnahmen stehen in
 `rust/catalogue-geometry/build.rs` und dürfen keine fachliche Logik enthalten.
@@ -79,8 +87,7 @@ Beim ersten Lauf nach der Umstellung auf Cache-Schema 4 werden die
 bisherigen Ergebnisse einmal neu berechnet. Das Ausgabeverzeichnis kann
 bestehen bleiben. Danach nennt `whole-build reuse unavailable` die geänderten
 Komponenten, etwa `inputs` (PBF), `worker` (Rust-Code und Build-Umgebung)
-oder `website` (Webressourcen). Auch wenn der Gesamtbuild entfällt, prüft
-Rust die Ausgabedateien. Wenn der Gesamtbuild erneut läuft, prüft Rust die
+oder `website` (Webressourcen). Wenn der Gesamtbuild erneut läuft, prüft Rust die
 vorhandenen Flussdaten einzeln auf Wiederverwendbarkeit.
 
 Mit `make incremental ARGS="--stats"` zeigt Rust bei vollständiger
