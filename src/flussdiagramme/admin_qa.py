@@ -1,5 +1,5 @@
 """Stream the build report once and page its findings from a temporary index."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -48,13 +48,6 @@ def report_items(path, *, manifest=False):
         raise ValueError(error) from exc
 
 
-def _save(path, state):
-    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
-        temporary = Path(directory) / path.name
-        temporary.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
-        temporary.replace(path)
-
-
 def _fingerprint(row):
     # Display names may come from the manifest and change independently of the finding.
     content = {key: value for key, value in row.items() if key != 'name'}
@@ -67,12 +60,14 @@ class QaIndex:
     def __init__(self, report_stamp=None):
         # Row numbers are stable only within the same streamed report.
         self.revision = sha256(repr(report_stamp).encode()).hexdigest()
+        self.valid = True
         self.done = set()
         self.db = sqlite3.connect('', check_same_thread=False)
         self.close = weakref.finalize(self, self.db.close)
         self.codes = None
         self.hidden = {}
         self.objects = {}
+        self._pending_counts = None
         self.db.execute('''CREATE TABLE findings (
             code TEXT, severity TEXT, source TEXT, search TEXT, data TEXT,
             fingerprint TEXT, hidden_key TEXT, done INTEGER DEFAULT 0, entry_id TEXT,
@@ -133,11 +128,13 @@ class QaIndex:
                                         (ident,)).fetchone()
         if key in self.objects:
             record = self.objects[key]
-            counts = record['qa_counts'].copy()
+            if self._pending_counts is None:
+                counts = record['qa_counts']
+            else:
+                counts = self._pending_counts.setdefault(key, record['qa_counts'].copy())
             counts[severity] = counts.get(severity, 0) + delta
             if not counts[severity]:
                 del counts[severity]
-            record['qa_counts'] = counts
 
     def finish(self):
         for field in ('severity', 'source'):
@@ -161,8 +158,8 @@ class QaIndex:
         if row:
             self.db.execute('UPDATE findings SET done = 1 WHERE rowid = ?', (ident,))
             self.codes = None
-            self.done.add(ident)
             self._adjust(ident, -1)
+        return bool(row)
 
     def restore(self, path):
         hidden_path = path.with_name('qa-hidden.json')
@@ -192,13 +189,37 @@ class QaIndex:
                 state = json.loads(path.read_text(encoding='utf-8'))
                 if state['revision'] == self.revision:
                     for ident in state['done']:
-                        self._mark_done(ident)
+                        if self._mark_done(ident):
+                            self.done.add(ident)
                         self._refresh_leader(ident)
 
     def _set_hidden(self, ident, key):
         self.db.execute('UPDATE findings SET hidden_key = ? WHERE rowid = ?', (key, ident))
         self.codes = None
         self._adjust(ident, -1)
+
+    @contextmanager
+    def _decision(self, path, state):
+        # The JSON file is authoritative. Prepare it before touching the index,
+        # then publish it only once all group members have committed.
+        with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+            temporary = Path(directory) / path.name
+            temporary.write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+            # Map readers may still hold references to these records. Only
+            # publish their new counts after both writes have succeeded.
+            self.valid = False
+            self._pending_counts = {}
+            try:
+                with self.db:
+                    yield
+                temporary.replace(path)
+                for key, counts in self._pending_counts.items():
+                    self.objects[key]['qa_counts'] = counts
+            finally:
+                self._pending_counts = None
+        # A failed commit or rename leaves the index invalid. AdminProject
+        # reconstructs it from the saved decisions before the next request.
+        self.valid = True
 
     def change(self, path, action, ident, note=''):
         hidden_path = path.with_name('qa-hidden.json')
@@ -219,10 +240,11 @@ class QaIndex:
             members = [r[0] for r in self.db.execute(
                 'SELECT rowid FROM findings WHERE group_key = ? AND hidden_key IS NULL AND done = 0', (key,))]
         if action == 'done':
-            _save(path, dict(revision=self.revision, done=sorted(self.done.union(members))))
-            with self.db:
+            updated = dict(revision=self.revision, done=sorted(self.done.union(members)))
+            with self._decision(path, updated):
                 for member in members:
                     self._mark_done(member)
+            self.done.update(members)
         elif action == 'hide':
             if len(members) == 1:
                 # A single-row action must not silence another river in a later build.
@@ -230,11 +252,10 @@ class QaIndex:
                                           'AND rowid > 0 AND rowid < ?', (fingerprint, ident)).fetchone()[0]
                 key = f'{fingerprint}:{ordinal}'
             updated = {**self.hidden, key: dict(row=json.loads(data), note='')}
-            _save(hidden_path, updated)
-            self.hidden = updated
-            with self.db:
+            with self._decision(hidden_path, updated):
                 for member in members:
                     self._set_hidden(member, key)
+            self.hidden = updated
         else:
             raise ValueError('Unbekannte QA-Aktion')
 
@@ -248,16 +269,14 @@ class QaIndex:
             updated[ident] = dict(updated[ident], note=note.strip())
         else:
             del updated[ident]
-        _save(hidden_path, updated)
-        self.hidden = updated
-        if action == 'unhide':
-            with self.db:
+        with self._decision(hidden_path, updated):
+            if action == 'unhide':
                 matches = self.db.execute('SELECT rowid, group_key FROM findings WHERE hidden_key = ?',
                                           (ident,)).fetchall()
                 for rowid, group_key in matches:
                     if rowid < 0:
                         self.db.execute('DELETE FROM findings WHERE rowid = ?', (rowid,))
-                    elif group_key in self.hidden:
+                    elif group_key in updated:
                         # Removing an older individual note leaves the group decision in force.
                         self.db.execute('DELETE FROM findings WHERE rowid < 0 AND hidden_key = ?', (group_key,))
                         self.db.execute('UPDATE findings SET hidden_key = ? WHERE rowid = ?', (group_key, rowid))
@@ -267,6 +286,7 @@ class QaIndex:
                         self._adjust(rowid, 1)
                 if matches:
                     self._refresh_leader(matches[0][0])
+        self.hidden = updated
 
     def _river(self, data, entry_id):
         river = {field: data[field] for field in ('identity', 'name')}

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import secrets
 import signal
+import sqlite3
 import sys
 import threading
 import re
@@ -267,6 +268,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.file(self.server.jobs.file(job_id, name), tail=name == 'output.log')
             else:
                 self.send(404, {'error': 'Nicht gefunden'})
+        except sqlite3.Error as exc:
+            self.send(500, {'error': f'Fehler im lokalen QA-Index: {exc}'})
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.send(400, {'error': str(exc)})
 
@@ -292,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.post_action(body)
         except ConfigConflict as exc:
             self.send(409, {'error': str(exc)})
+        except sqlite3.Error as exc:
+            self.send(500, {'error': f'Fehler im lokalen QA-Index: {exc}'})
         except (OSError, ValueError, KeyError, TypeError) as exc:
             self.send(400, {'error': str(exc)})
 

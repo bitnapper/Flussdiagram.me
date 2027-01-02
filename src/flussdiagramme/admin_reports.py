@@ -321,7 +321,7 @@ class AdminProject:
             if self.allow_missing:
                 self.site = self.root / 'site' if (self.root / 'site/manifest.json').is_file() else self.root
                 if not (self.site / 'manifest.json').exists():
-                    if self.stamp is not None:
+                    if self.stamp is not None or not self.qa.valid:
                         self.qa.close()
                         self.qa = QaIndex()
                         if self.qa_state:
@@ -341,7 +341,7 @@ class AdminProject:
                     stamp.append((str(path), info.st_ino, info.st_mtime_ns, info.st_size))
                 else:
                     stamp.append((str(path), None))
-            if stamp == self.stamp:
+            if stamp == self.stamp and self.qa.valid:
                 return
             entries, rows, warnings = {}, {}, []
             for number, (_, entry) in enumerate(report_items(paths[0], manifest=True), 1):
