@@ -99,6 +99,18 @@ Unter Unix zählt `hardlink_hits` die eingesparten Lesevorgänge für zusätzlic
 Hardlinks. Jeder Pfad fließt weiterhin in die Prüfsumme ein. Der Worker
 merkt sich die Dateiinhalte nur als Prüfsummen für die Dauer eines Durchlaufs.
 
+Beim Einlesen des Build-Berichts verarbeitet Rust die QA-Befunde und
+Gebietseinträge einzeln. Bei vollständiger Wiederverwendung gilt das auch
+für die Flussauswahl und die Dateilisten der Website und der stehenden
+Gewässer. Bereits als wiederverwendet markierte, erfolgreiche Flüsse mit
+zurückgesetzten Zeiten können unverändert übernommen werden.
+
+Rust legt die Listen vorübergehend im Ausgabeverzeichnis ab. Dafür muss
+während des Schreibens zusätzlich zum bisherigen und zum neuen Bericht
+Platz für die ausgelagerten Listen vorhanden sein. Die temporären Dateien
+werden beim Schließen freigegeben. Der Bericht wird erst nach erfolgreicher
+Prüfung der Eingabedatei und vollständigem Schreiben ersetzt.
+
 Die Ausgabekontrolle prüft große Verzeichnisse mit bis zu vier Workern.
 `--jobs auto` lässt nach Möglichkeit einen CPU-Kern frei und rechnet nach
 1024 MiB Reserve mit 64 MiB pro Prüf-Worker. Ab 1280 MiB verfügbarem RAM

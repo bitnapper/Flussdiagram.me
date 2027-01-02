@@ -42,23 +42,22 @@ fn read_checkpoint<T: serde::de::DeserializeOwned>(
 pub(super) fn verified_read<T>(
     path: &Path,
     expected_hash: &str,
-    parse: impl FnOnce(&mut dyn Read) -> serde_json::Result<T>,
+    parse: impl FnOnce(&mut BufReader<&mut dyn Read>) -> serde_json::Result<T>,
 ) -> Result<T, String> {
     ordinary(path)?;
-    let mut reader = BufReader::with_capacity(
-        64 * 1024,
-        DigestReader {
-            source: fs::File::open(path).map_err(|e| e.to_string())?,
-            hash: Sha256::new(),
-        },
-    );
+    // Dispatch to the underlying reader once per block rather than per JSON byte.
+    let mut source = DigestReader {
+        source: fs::File::open(path).map_err(|e| e.to_string())?,
+        hash: Sha256::new(),
+    };
+    let mut reader = BufReader::with_capacity(64 * 1024, &mut source as &mut dyn Read);
     let parsed = parse(&mut reader);
     // On a parse error the reader may have stopped early. Finish hashing so
     // changed checkpoints are rejected even when the JSON is malformed.
     if parsed.is_err() {
         std::io::copy(&mut reader, &mut std::io::sink()).map_err(|e| e.to_string())?;
     }
-    let actual_hash = format!("{:x}", reader.into_inner().hash.finalize());
+    let actual_hash = format!("{:x}", source.hash.finalize());
     if actual_hash != expected_hash {
         return Err("native finalization checkpoint changed".into());
     }
