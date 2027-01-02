@@ -1,5 +1,9 @@
 //! Whole-build reuse before importing the PBF. Hashes are streamed, never OSM trees.
 use super::*;
+use std::io::{Seek, Write};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+use std::time::Duration;
 
 const RECEIPT: &str = ".native-noop-state.json";
 
@@ -56,108 +60,192 @@ fn changed(previous: &Value, current: &Value) -> String {
     }
 }
 
-// Keep only multiply linked files, and only for one verification pass.
-// A new inode or a metadata change forces a fresh read, even at the same path.
-struct Snapshot {
-    buffer: Vec<u8>,
-    hash: Sha256,
+#[cfg(unix)]
+type LinkKey = (u64, u64, u64, i64, i64, i64, i64);
+#[cfg(unix)]
+type SharedDigest = Arc<std::sync::OnceLock<Result<String, String>>>;
+
+#[derive(Default)]
+struct Links {
     #[cfg(unix)]
-    links: std::collections::HashMap<(u64, u64), (FileStamp, String)>,
-    hits: usize,
+    files: std::sync::Mutex<std::collections::HashMap<LinkKey, SharedDigest>>,
 }
 
-#[cfg(unix)]
-type FileStamp = (u64, i64, i64, i64, i64);
+#[derive(Default)]
+struct Stats {
+    hits: usize,
+    walk: Duration,
+    files: Duration,
+}
 
-impl Snapshot {
-    fn new() -> Self {
+struct Walker<'a> {
+    links: &'a Links,
+    buffer: Vec<u8>,
+    stats: Stats,
+}
+
+impl<'a> Walker<'a> {
+    fn new(links: &'a Links) -> Self {
         Self {
+            links,
             buffer: vec![0; 64 * 1024],
-            hash: Sha256::new(),
-            #[cfg(unix)]
-            links: Default::default(),
-            hits: 0,
+            stats: Stats::default(),
         }
     }
 
-    fn file(&mut self, path: &Path, _metadata: &fs::Metadata) -> Result<(), String> {
+    fn file(&mut self, path: &Path, _metadata: &fs::Metadata) -> Result<String, String> {
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
+        if _metadata.nlink() > 1 {
             let m = _metadata;
-            if m.nlink() > 1 {
-                let key = (m.dev(), m.ino());
-                let stamp = (
-                    m.size(),
-                    m.mtime(),
-                    m.mtime_nsec(),
-                    m.ctime(),
-                    m.ctime_nsec(),
-                );
-                if let Some((old, digest)) = self.links.get(&key) {
-                    if stamp == *old {
-                        self.hits += 1;
-                        self.hash.update(digest.as_bytes());
-                        return Ok(());
-                    }
-                }
-                let digest = cache::digest_buffered(path, &mut self.buffer)?;
-                self.hash.update(digest.as_bytes());
-                self.links.insert(key, (stamp, digest));
-                return Ok(());
-            }
+            let key = (
+                m.dev(),
+                m.ino(),
+                m.size(),
+                m.mtime(),
+                m.mtime_nsec(),
+                m.ctime(),
+                m.ctime_nsec(),
+            );
+            // Only the lookup holds the map lock. Concurrent aliases wait for
+            // this inode alone, and share read errors as well as successful hashes.
+            let cell = self
+                .links
+                .files
+                .lock()
+                .map_err(|_| "hardlink cache poisoned")?
+                .entry(key)
+                .or_default()
+                .clone();
+            let mut hit = true;
+            let result = cell.get_or_init(|| {
+                hit = false;
+                cache::digest_buffered(path, &mut self.buffer)
+            });
+            self.stats.hits += usize::from(hit);
+            return result.clone();
         }
-        self.hash
-            .update(cache::digest_buffered(path, &mut self.buffer)?.as_bytes());
-        Ok(())
+        cache::digest_buffered(path, &mut self.buffer)
     }
 
-    fn tree(&mut self, root: &Path, path: &Path) -> Result<(), String> {
+    fn tree(
+        &mut self,
+        root: &Path,
+        path: &Path,
+        workers: usize,
+        out: &mut dyn Write,
+    ) -> Result<(), String> {
+        let start = Instant::now();
         let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
         let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
-        // The separate official-catchment helper owns these additions. They do not
-        // change native models or the generated website snapshot.
         if relative.parent() == Some(Path::new("site"))
             && cache::external_catchment(relative.file_name().unwrap())
         {
             return Ok(());
         }
         let name = relative.to_string_lossy();
-        self.hash.update((name.len() as u64).to_le_bytes());
-        self.hash.update(name.as_bytes());
+        out.write_all(&(name.len() as u64).to_le_bytes())
+            .and_then(|_| out.write_all(name.as_bytes()))
+            .map_err(|e| e.to_string())?;
         if metadata.is_dir() {
-            self.hash.update(b"directory");
+            out.write_all(b"directory").map_err(|e| e.to_string())?;
             let mut entries = fs::read_dir(path)
                 .map_err(|e| e.to_string())?
                 .map(|entry| entry.map(|e| e.file_name()))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| e.to_string())?;
             entries.sort_unstable();
-            for entry in entries {
-                self.tree(root, &path.join(entry))?;
+            self.stats.walk += start.elapsed();
+            if workers > 1 && entries.len() >= 256 {
+                self.parallel(root, path, &entries, workers, out)?;
+            } else {
+                for entry in entries {
+                    self.tree(root, &path.join(entry), workers, out)?;
+                }
             }
         } else if metadata.file_type().is_file() {
-            self.hash.update(b"file");
-            self.file(path, &metadata)?;
+            self.stats.walk += start.elapsed();
+            let reading = Instant::now();
+            let digest = self.file(path, &metadata)?;
+            self.stats.files += reading.elapsed();
+            out.write_all(b"file")
+                .and_then(|_| out.write_all(digest.as_bytes()))
+                .map_err(|e| e.to_string())?;
         } else {
             return Err("non-ordinary file in native snapshot".into());
         }
         Ok(())
     }
+
+    // Only wide directories fan out. Keep at most one group per worker
+    // in flight and replay its exact schema-4 bytes in sorted path order.
+    fn parallel(
+        &mut self,
+        root: &Path,
+        path: &Path,
+        entries: &[std::ffi::OsString],
+        workers: usize,
+        out: &mut dyn Write,
+    ) -> Result<(), String> {
+        const GROUP: usize = 128;
+        let links = self.links;
+        for batch in entries.chunks(GROUP * workers) {
+            std::thread::scope(|scope| {
+                let mut handles = Vec::new();
+                for group in batch.chunks(GROUP) {
+                    let handle = std::thread::Builder::new()
+                        .spawn_scoped(scope, move || {
+                            let mut walker = Walker::new(links);
+                            let mut bytes = tempfile::spooled_tempfile(256 * 1024);
+                            for entry in group {
+                                walker.tree(root, &path.join(entry), 1, &mut bytes)?;
+                            }
+                            Ok::<_, String>((bytes, walker.stats))
+                        })
+                        .map_err(|e| e.to_string())?;
+                    handles.push(handle);
+                }
+                for handle in handles {
+                    let (mut bytes, stats) = handle
+                        .join()
+                        .map_err(|_| "verification worker panicked")??;
+                    bytes
+                        .rewind()
+                        .and_then(|_| std::io::copy(&mut bytes, out))
+                        .map_err(|e| e.to_string())?;
+                    self.stats.hits += stats.hits;
+                    self.stats.walk += stats.walk;
+                    self.stats.files += stats.files;
+                }
+                Ok::<_, String>(())
+            })?;
+        }
+        Ok(())
+    }
 }
 
-fn outputs(r: &Request) -> Result<(String, usize), String> {
-    let mut snapshot = Snapshot::new();
+fn outputs(r: &Request) -> Result<(String, Stats, usize), String> {
+    let workers = r
+        .jobs
+        .as_ref()
+        .map_or_else(|| r.workers.clamp(1, 4), |mode| jobs::host(mode, 4).0);
+    let links = Links::default();
+    let mut walker = Walker::new(&links);
+    let mut hash = Sha256::new();
     for (name, _) in publication::styles(r) {
-        snapshot.tree(&r.output_path, &r.output_path.join(name))?;
+        walker.tree(
+            &r.output_path,
+            &r.output_path.join(name),
+            workers,
+            &mut hash,
+        )?;
     }
     for name in [".native-build.json", "rivers", "waterbodies", "site"] {
         let path = r.output_path.join(name);
         if path.try_exists().map_err(|e| e.to_string())? {
-            snapshot.tree(&r.output_path, &path)?;
+            walker.tree(&r.output_path, &path, workers, &mut hash)?;
         }
     }
-    Ok((format!("{:x}", snapshot.hash.finalize()), snapshot.hits))
+    Ok((format!("{:x}", hash.finalize()), walker.stats, workers))
 }
 
 pub(super) fn review_digest(r: &Request) -> Result<Value, String> {
@@ -264,9 +352,9 @@ pub(super) fn reuse(
     }
     eprintln!("Rust: unchanged inputs; verifying native output files before PBF import");
     let check = Instant::now();
-    let Some((_, hits)) = outputs(r)
+    let Some((_, stats, workers)) = outputs(r)
         .ok()
-        .filter(|(digest, _)| receipt["outputs"] == *digest)
+        .filter(|(digest, _, _)| receipt["outputs"] == *digest)
     else {
         eprintln!("Rust: whole-build reuse unavailable: output files changed or unreadable");
         return None;
@@ -284,8 +372,8 @@ pub(super) fn reuse(
     .ok()?;
     if cli == Some(true) {
         eprintln!(
-            "Rust: verification outputs={:.3}s hardlink_hits={hits} report_read={:.3}s",
-            output_time.as_secs_f64(),
+            "Rust: verification outputs={:.3}s workers={workers} hardlink_hits={} walk_sum={:.3}s file_sum={:.3}s report_read={:.3}s",
+            output_time.as_secs_f64(), stats.hits, stats.walk.as_secs_f64(), stats.files.as_secs_f64(),
             reading.elapsed().as_secs_f64()
         );
     }
@@ -375,10 +463,43 @@ mod tests {
         assert!(!reusable_report(&report));
     }
     fn fingerprint(root: &Path) -> String {
-        let mut snapshot = Snapshot::new();
-        snapshot.tree(root, &root.join("site")).unwrap();
-        format!("{:x}", snapshot.hash.finalize())
+        let links = Links::default();
+        let mut snapshot = Walker::new(&links);
+        let mut hash = Sha256::new();
+        snapshot
+            .tree(root, &root.join("site"), 1, &mut hash)
+            .unwrap();
+        format!("{:x}", hash.finalize())
     }
+    #[test]
+    #[cfg(unix)]
+    fn parallel_groups_match_serial_order_and_reject_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let site = root.join("site");
+        fs::create_dir(&site).unwrap();
+        for i in (0..523).rev() {
+            let folder = site.join(format!("{i:04}"));
+            fs::create_dir(&folder).unwrap();
+            fs::write(folder.join("data"), i.to_string()).unwrap();
+        }
+        fs::hard_link(site.join("0000/data"), site.join("0150/link")).unwrap();
+        fs::hard_link(site.join("0000/data"), site.join("0522/link")).unwrap();
+        let expected = fingerprint(root);
+        for workers in [2, 4] {
+            let links = Links::default();
+            let mut walker = Walker::new(&links);
+            let mut hash = Sha256::new();
+            walker.tree(root, &site, workers, &mut hash).unwrap();
+            assert_eq!(walker.stats.hits, 2);
+            assert_eq!(format!("{:x}", hash.finalize()), expected);
+        }
+        std::os::unix::fs::symlink(site.join("0000/data"), site.join("0400/bad")).unwrap();
+        assert!(Walker::new(&Links::default())
+            .tree(root, &site, 4, &mut Sha256::new())
+            .is_err());
+    }
+
     #[test]
     fn detects_same_size_edits_additions_and_deletions() {
         let dir = tempfile::tempdir().unwrap();
@@ -411,17 +532,21 @@ mod tests {
         let expected = fingerprint(root);
         fs::remove_file(&b).unwrap();
         fs::hard_link(&a, &b).unwrap();
-        let mut snapshot = Snapshot::new();
-        snapshot.tree(root, &site).unwrap();
-        assert_eq!(snapshot.hits, 1);
-        assert_eq!(format!("{:x}", snapshot.hash.finalize()), expected);
+        let links = Links::default();
+        let mut snapshot = Walker::new(&links);
+        let mut hash = Sha256::new();
+        snapshot.tree(root, &site, 1, &mut hash).unwrap();
+        assert_eq!(snapshot.stats.hits, 1);
+        assert_eq!(format!("{:x}", hash.finalize()), expected);
         fs::write(&a, "two").unwrap();
         assert_ne!(fingerprint(root), expected);
-        let mut snapshot = Snapshot::new();
-        snapshot.tree(root, &a).unwrap();
+        let links = Links::default();
+        let mut snapshot = Walker::new(&links);
+        let mut hash = Sha256::new();
+        snapshot.tree(root, &a, 1, &mut hash).unwrap();
         fs::write(&b, "longer").unwrap();
-        snapshot.tree(root, &b).unwrap();
-        assert_eq!(snapshot.hits, 0);
+        snapshot.tree(root, &b, 1, &mut hash).unwrap();
+        assert_eq!(snapshot.stats.hits, 0);
     }
     #[test]
     fn catchment_helper_does_not_invalidate_native_snapshot() {
