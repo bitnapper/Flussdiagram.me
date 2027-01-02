@@ -70,12 +70,15 @@ class QaIndex:
         self.done = set()
         self.db = sqlite3.connect('', check_same_thread=False)
         self.close = weakref.finalize(self, self.db.close)
-        self.codes = {}
+        self.codes = None
         self.hidden = {}
         self.objects = {}
         self.db.execute('''CREATE TABLE findings (
             code TEXT, severity TEXT, source TEXT, search TEXT, data TEXT,
-            fingerprint TEXT, hidden_key TEXT, done INTEGER DEFAULT 0, entry_id TEXT)''')
+            fingerprint TEXT, hidden_key TEXT, done INTEGER DEFAULT 0, entry_id TEXT,
+            group_key TEXT, leader INTEGER)''')
+        self.db.execute('CREATE INDEX by_group_key ON findings(group_key) WHERE group_key IS NOT NULL')
+        self.db.execute('CREATE INDEX by_fingerprint ON findings(fingerprint)')
 
     def add(self, finding, source, river_id=None, name=None, entry_id=None):
         if not isinstance(finding, dict) or not finding.get('message'):
@@ -86,15 +89,30 @@ class QaIndex:
         row = dict(code=code, severity=severity, source=source, identity=ident, name=name,
                    message=str(finding['message']), object_type=finding.get('object_type'),
                    osm_id=finding.get('osm_id'), details=finding.get('details'))
-        self._insert(row, entry_id=entry_id)
-        self.codes[code] = self.codes.get(code, 0) + 1
+        # Group only findings with an explicit, unambiguous OSM reference.
+        # Keep each original row for map counts, search and pre-existing decisions.
+        group_key = None
+        if (source == 'model' and entry_id and entry_id == ident and row['object_type'] in ('way', 'node', 'relation')
+                and type(row['osm_id']) is int and row['osm_id'] > 0):
+            group_key = 'group-' + _fingerprint(dict(row, identity=None))
+        self._insert(row, entry_id=entry_id, group_key=group_key)
 
-    def _insert(self, row, ident=None, hidden_key=None, entry_id=None):
+    def _insert(self, row, ident=None, hidden_key=None, entry_id=None, group_key=None):
         search = ' '.join(str(v) for v in row.values() if v is not None).casefold()
-        self.db.execute('INSERT INTO findings (rowid,code,severity,source,search,data,fingerprint,hidden_key,entry_id) '
-                        'VALUES (?,?,?,?,?,?,?,?,?)',
+        fingerprint = _fingerprint(row)
+        leader = True
+        if group_key:
+            # Repeated occurrences within a single river remain individually actionable.
+            ordinal = self.db.execute('SELECT count(*) FROM findings WHERE fingerprint = ?',
+                                      (fingerprint,)).fetchone()[0]
+            group_key += f':{ordinal}'
+            first = self.db.execute('SELECT rowid FROM findings WHERE group_key = ? LIMIT 1',
+                                    (group_key,)).fetchone()
+            leader = first is None
+        self.db.execute('INSERT INTO findings (rowid,code,severity,source,search,data,fingerprint,hidden_key,'
+                        'entry_id,group_key,leader) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
                         (ident, row['code'], row['severity'], row['source'], search,
-                         json.dumps(row, ensure_ascii=False), _fingerprint(row), hidden_key, entry_id))
+                         json.dumps(row, ensure_ascii=False), fingerprint, hidden_key, entry_id, group_key, leader))
 
     def bind_objects(self, records):
         # Only the canonical build record contributes to map totals, even
@@ -122,19 +140,27 @@ class QaIndex:
             record['qa_counts'] = counts
 
     def finish(self):
-        for field in ('severity', 'source', 'fingerprint'):
+        for field in ('severity', 'source'):
             self.db.execute(f'CREATE INDEX by_{field} ON findings ({field})')
-        self.db.execute('CREATE INDEX by_hidden_code ON findings (code) WHERE hidden_key IS NOT NULL')
-        self.db.execute('CREATE INDEX by_open_code ON findings (code) WHERE hidden_key IS NULL AND done = 0')
+        self.db.execute('CREATE INDEX by_hidden ON findings (hidden_key) WHERE hidden_key IS NOT NULL')
+        self.db.execute('CREATE INDEX by_open_code ON findings (code) '
+                        'WHERE hidden_key IS NULL AND done = 0 AND leader = 1')
         self.db.commit()
-        self.codes = dict(sorted(self.codes.items()))
+
+    def _refresh_leader(self, ident):
+        # Older decisions can affect just one member, including the first one.
+        key = self.db.execute('SELECT group_key FROM findings WHERE rowid = ?', (ident,)).fetchone()
+        if key and key[0]:
+            self.db.execute('UPDATE findings SET leader = (rowid = (SELECT min(rowid) FROM findings '
+                            'WHERE group_key = ? AND hidden_key IS NULL AND done = 0)) WHERE group_key = ?',
+                            (key[0], key[0]))
 
     def _mark_done(self, ident):
         row = self.db.execute('SELECT code FROM findings WHERE rowid = ? AND done = 0 AND hidden_key IS NULL',
                               (ident,)).fetchone()
         if row:
             self.db.execute('UPDATE findings SET done = 1 WHERE rowid = ?', (ident,))
-            self.codes[row[0]] -= 1
+            self.codes = None
             self.done.add(ident)
             self._adjust(ident, -1)
 
@@ -143,12 +169,22 @@ class QaIndex:
         with self.db:
             if hidden_path.is_file():
                 self.hidden = json.loads(hidden_path.read_text(encoding='utf-8'))
-                for number, (key, entry) in enumerate(self.hidden.items(), 1):
-                    fingerprint, ordinal = key.split(':')
-                    row = self.db.execute('SELECT rowid, code FROM findings WHERE fingerprint = ? AND rowid > 0 '
-                                          'ORDER BY rowid LIMIT 1 OFFSET ?', (fingerprint, int(ordinal))).fetchone()
-                    if row:
-                        self._set_hidden(row[0], row[1], key)
+                # Restore legacy per-river notes before applying wider group decisions.
+                entries = sorted(self.hidden.items(), key=lambda item: item[0].startswith('group-'))
+                for number, (key, entry) in enumerate(entries, 1):
+                    if key.startswith('group-'):
+                        matches = self.db.execute('SELECT rowid FROM findings WHERE group_key = ? '
+                                                  'AND hidden_key IS NULL', (key,)).fetchall()
+                    else:
+                        # Old keys refer to one occurrence in one river.
+                        fingerprint, ordinal = key.split(':')
+                        matches = self.db.execute('SELECT rowid FROM findings WHERE fingerprint = ? AND rowid > 0 '
+                                                  'ORDER BY rowid LIMIT 1 OFFSET ?', (fingerprint, int(ordinal))).fetchall()
+                    if matches:
+                        for (rowid,) in matches:
+                            self._set_hidden(rowid, key)
+                        if not key.startswith('group-'):
+                            self._refresh_leader(matches[0][0])
                     else:
                         # Keep a snapshot editable even when this build has no matching finding.
                         self._insert(entry['row'], -number, key)
@@ -157,10 +193,11 @@ class QaIndex:
                 if state['revision'] == self.revision:
                     for ident in state['done']:
                         self._mark_done(ident)
+                        self._refresh_leader(ident)
 
-    def _set_hidden(self, ident, code, key):
+    def _set_hidden(self, ident, key):
         self.db.execute('UPDATE findings SET hidden_key = ? WHERE rowid = ?', (key, ident))
-        self.codes[code] -= 1
+        self.codes = None
         self._adjust(ident, -1)
 
     def change(self, path, action, ident, note=''):
@@ -172,25 +209,32 @@ class QaIndex:
             raise ValueError('Ungültige Befundnummer')
         if action == 'done' and ident in self.done:
             return
-        row = self.db.execute('SELECT fingerprint, code, data FROM findings WHERE rowid = ? '
+        row = self.db.execute('SELECT fingerprint, group_key, data FROM findings WHERE rowid = ? '
                               'AND hidden_key IS NULL AND done = 0', (ident,)).fetchone()
         if not row:
             raise ValueError('Unbekannter QA-Befund')
+        fingerprint, key, data = row
+        members = [ident]
+        if key:
+            members = [r[0] for r in self.db.execute(
+                'SELECT rowid FROM findings WHERE group_key = ? AND hidden_key IS NULL AND done = 0', (key,))]
         if action == 'done':
-            _save(path, dict(revision=self.revision, done=sorted(self.done | {ident})))
+            _save(path, dict(revision=self.revision, done=sorted(self.done.union(members))))
             with self.db:
-                self._mark_done(ident)
+                for member in members:
+                    self._mark_done(member)
         elif action == 'hide':
-            fingerprint, code, data = row
-            # Distinguish identical findings without depending on the order of other findings.
-            ordinal = self.db.execute('SELECT count(*) FROM findings WHERE fingerprint = ? '
-                                      'AND rowid > 0 AND rowid < ?', (fingerprint, ident)).fetchone()[0]
-            key = f'{fingerprint}:{ordinal}'
+            if len(members) == 1:
+                # A single-row action must not silence another river in a later build.
+                ordinal = self.db.execute('SELECT count(*) FROM findings WHERE fingerprint = ? '
+                                          'AND rowid > 0 AND rowid < ?', (fingerprint, ident)).fetchone()[0]
+                key = f'{fingerprint}:{ordinal}'
             updated = {**self.hidden, key: dict(row=json.loads(data), note='')}
             _save(hidden_path, updated)
             self.hidden = updated
             with self.db:
-                self._set_hidden(ident, code, key)
+                for member in members:
+                    self._set_hidden(member, key)
         else:
             raise ValueError('Unbekannte QA-Aktion')
 
@@ -208,14 +252,28 @@ class QaIndex:
         self.hidden = updated
         if action == 'unhide':
             with self.db:
-                rowid, code = self.db.execute('SELECT rowid, code FROM findings WHERE hidden_key = ?',
-                                              (ident,)).fetchone()
-                if rowid < 0:
-                    self.db.execute('DELETE FROM findings WHERE rowid = ?', (rowid,))
-                else:
-                    self.db.execute('UPDATE findings SET hidden_key = NULL WHERE rowid = ?', (rowid,))
-                    self.codes[code] += 1
-                    self._adjust(rowid, 1)
+                matches = self.db.execute('SELECT rowid, group_key FROM findings WHERE hidden_key = ?',
+                                          (ident,)).fetchall()
+                for rowid, group_key in matches:
+                    if rowid < 0:
+                        self.db.execute('DELETE FROM findings WHERE rowid = ?', (rowid,))
+                    elif group_key in self.hidden:
+                        # Removing an older individual note leaves the group decision in force.
+                        self.db.execute('DELETE FROM findings WHERE rowid < 0 AND hidden_key = ?', (group_key,))
+                        self.db.execute('UPDATE findings SET hidden_key = ? WHERE rowid = ?', (group_key, rowid))
+                    else:
+                        self.db.execute('UPDATE findings SET hidden_key = NULL WHERE rowid = ?', (rowid,))
+                        self.codes = None
+                        self._adjust(rowid, 1)
+                if matches:
+                    self._refresh_leader(matches[0][0])
+
+    def _river(self, data, entry_id):
+        river = {field: data[field] for field in ('identity', 'name')}
+        if entry_id in self.objects:
+            record = self.objects[entry_id]
+            river.update(entry_id=entry_id, build_status=record['status'], mapped=bool(record['bbox']))
+        return river
 
     def page(self, query):
         offset = min(2**63 - 1, max(0, int(query.get('offset', 0))))
@@ -230,26 +288,47 @@ class QaIndex:
         for word in query.get('q', '').casefold().split()[:16]:
             clauses.append('instr(search, ?) > 0')
             args.append(word)
+        # Normal pages use the indexed first occurrence. A name search may
+        # match only a later river, so choose a representative after filtering.
+        visibility = clauses[0]
+        group = None
+        if hidden:
+            group = 'hidden_key'
+        elif not query.get('entry_id'):
+            if query.get('q', '').strip():
+                group = 'coalesce(group_key, rowid)'
+            else:
+                clauses.append('leader = 1')
         where = ' WHERE ' + ' AND '.join(clauses)
+        if group:
+            where = ' WHERE rowid IN (SELECT min(rowid) FROM findings' + where + ' GROUP BY ' + group + ')'
         with closing(self.db.cursor()) as cursor:
             total = cursor.execute('SELECT count(*) FROM findings' + where, args).fetchone()[0]
-            codes = self.codes.copy()
             if query.get('entry_id'):
-                visibility = 'hidden_key IS NOT NULL' if hidden else 'hidden_key IS NULL AND done = 0'
                 codes = dict(cursor.execute('SELECT code, count(*) FROM findings WHERE entry_id = ? AND '
                                             + visibility + ' GROUP BY code ORDER BY code', (query['entry_id'],)))
             elif hidden:
-                codes = dict(cursor.execute('SELECT code, count(*) FROM findings WHERE hidden_key IS NOT NULL '
-                                            'GROUP BY code ORDER BY code'))
+                codes = dict(cursor.execute('SELECT code, count(DISTINCT hidden_key) FROM findings '
+                                            'WHERE hidden_key IS NOT NULL GROUP BY code ORDER BY code'))
+            else:
+                if self.codes is None:
+                    self.codes = dict(cursor.execute('SELECT code, count(*) FROM findings WHERE '
+                                                     + visibility + ' AND leader = 1 GROUP BY code ORDER BY code'))
+                codes = self.codes.copy()
             order = 'code, rowid' if hidden else 'rowid'
-            rows = cursor.execute('SELECT rowid, data, hidden_key, entry_id FROM findings' + where +
+            rows = cursor.execute('SELECT rowid, data, hidden_key, entry_id, group_key FROM findings' + where +
                                   ' ORDER BY ' + order + ' LIMIT ? OFFSET ?', [*args, limit, offset])
             result = []
-            for ident, data, key, entry_id in rows:
+            for ident, data, key, entry_id, group_key in rows:
                 row = dict(json.loads(data), id=ident)
-                if entry_id in self.objects:
-                    record = self.objects[entry_id]
-                    row.update(entry_id=entry_id, build_status=record['status'], mapped=bool(record['bbox']))
+                row.update(self._river(row, entry_id))
+                if group_key:
+                    members = self.db.execute('SELECT data, entry_id FROM findings WHERE group_key = ? AND '
+                                              + ('hidden_key = ?' if hidden else visibility) + ' ORDER BY rowid',
+                                              (group_key, key) if hidden else (group_key,))
+                    rivers = [self._river(json.loads(d), e) for d, e in members]
+                    if len(rivers) > 1:
+                        row['rivers'] = rivers
                 if hidden:
                     row.update(id=key, present=ident > 0, note=self.hidden[key]['note'])
                 result.append(row)

@@ -996,3 +996,106 @@ def test_deferrals_manage_notes_review_and_release(http):
         assert call(url, dict(action='remove', id=ident, revision=page()['revision']), headers)[0] == 200
     assert not page()['rows']
     assert json.loads(state.read_text()) == dict(schema_version=1, rivers={}, decisions={}, annotations={})
+
+
+def test_grouped_qa_search_actions_and_restore(project, tmp_path):
+    path = tmp_path / 'qa-done.json'
+    project.set_qa_state(path)
+    report = project.root / 'build-report.json'
+    code = 'named_waterway_without_wikidata'
+    finding = dict(code=code, message='Wikidata prüfen', object_type='way', osm_id=42)
+
+    def build(ids):
+        write(report, {'rivers': [dict(river_id=key, name=name, status='published',
+                                       qa={'findings': [finding]}) for key, name in ids]})
+
+    build([('Q1', 'Bach'), ('Q3', 'Graben')])
+    original = report.read_bytes()
+    page = project.qa_page({})
+    assert page['total'] == page['codes'][code] == 1
+    assert project.qa_page({'offset': 1})['rows'] == []
+    row = project.qa_page({'q': 'Graben'})['rows'][0]
+    assert [r['entry_id'] for r in row['rivers']] == ['Q1', 'Q3']
+    assert row['identity'] == 'Q3'
+    for key in ('Q1', 'Q3'):
+        assert project.qa_page({'entry_id': key})['codes'] == {code: 1}
+        assert project.detail('object:' + key)['qa_counts'] == {'warning': 1}
+    project.qa_change('hide', page['revision'], row['id'])
+    assert project.qa_page({})['total'] == 0
+    for key in ('Q1', 'Q3'):
+        assert not project.detail('object:' + key)['qa_counts']
+    hidden = project.qa_page({'view': 'hidden'})
+    assert hidden['total'] == hidden['codes'][code] == 1
+    key = hidden['rows'][0]['id']
+    project.qa_change('note', page['revision'], key, 'geprüft')
+    assert report.read_bytes() == original
+    build([('Q3', 'Graben'), ('Q4', 'Fluss')])
+    hidden = project.qa_page({'view': 'hidden', 'entry_id': 'Q4'})
+    assert hidden['rows'][0]['note'] == 'geprüft'
+    assert len(hidden['rows'][0]['rivers']) == 2
+    project.qa_change('unhide', hidden['revision'], key)
+    assert project.qa_page({})['codes'] == {code: 1}
+    scope = project.qa_page({'entry_id': 'Q4'})
+    project.qa_change('done', scope['revision'], scope['rows'][0]['id'])
+    project.stamp = None
+    assert project.qa_page({})['total'] == 0
+    for key in ('Q3', 'Q4'):
+        assert not project.detail('object:' + key)['qa_counts']
+
+
+def test_qa_group_requires_same_osm_reference_and_evidence(project):
+    finding = dict(code='check', message='Prüfen', object_type='way', osm_id=42)
+    variants = [finding, dict(finding, details={'way_ids': [1]}), dict(finding, message='Anders'),
+                dict(finding, severity='error'), dict(finding, object_type='relation'),
+                dict(finding, osm_id=43), dict(finding, osm_id=None)]
+    write(project.root / 'build-report.json', {'rivers': [
+        dict(river_id=key, qa={'findings': variants + [finding]}) for key in ('Q1', 'Q3')]})
+    page = project.qa_page({})
+    assert page['total'] == 9
+    assert sum('rivers' in r for r in page['rows']) == 7
+    assert project.qa_page({'entry_id': 'Q3'})['total'] == 8
+
+
+def test_qa_legacy_marks_stay_scoped_to_original_river(project, tmp_path):
+    from flussdiagramme.admin_qa import _fingerprint
+
+    state = tmp_path / 'qa-done.json'
+    finding = dict(code='check', message='Prüfen', object_type='way', osm_id=42)
+    write(project.root / 'build-report.json', {'rivers': [
+        dict(river_id=key, qa={'findings': [finding]}) for key in ('Q1', 'Q3', 'Q4')]})
+    original = dict(finding, source='model', severity='warning', details=None, identity='Q1', name='Testfluss')
+    key = _fingerprint(original) + ':0'
+    write(tmp_path / 'qa-hidden.json', {key: {'row': original, 'note': 'Altbestand'}})
+    write(state, {'revision': project.qa_page({})['revision'], 'done': [2]})
+    project.set_qa_state(state)
+    page = project.qa_page({})
+    assert page['total'] == page['codes']['check'] == 1
+    assert page['rows'][0]['identity'] == 'Q4'
+    assert project.qa_page({'view': 'hidden'})['rows'][0]['note'] == 'Altbestand'
+    project.qa_change('unhide', page['revision'], key)
+    page = project.qa_page({})
+    assert page['total'] == 1
+    assert [r['identity'] for r in page['rows'][0]['rivers']] == ['Q1', 'Q4']
+
+
+def test_qa_single_hide_does_not_silence_new_rivers(project, tmp_path):
+    project.set_qa_state(tmp_path / 'qa-done.json')
+    finding = dict(code='check', message='Prüfen', object_type='way', osm_id=42)
+    report = project.root / 'build-report.json'
+    rivers = [dict(river_id=key, qa={'findings': [finding]}) for key in ('Q1', 'Q3', 'Q4')]
+    write(report, {'rivers': rivers[:1]})
+    page = project.qa_page({})
+    project.qa_change('hide', page['revision'], page['rows'][0]['id'])
+    single = project.qa_page({'view': 'hidden'})['rows'][0]['id']
+    write(report, {'rivers': rivers})
+    page = project.qa_page({})
+    assert [r['identity'] for r in page['rows'][0]['rivers']] == ['Q3', 'Q4']
+    project.qa_change('hide', page['revision'], page['rows'][0]['id'])
+    project.stamp = None
+    assert project.qa_page({'view': 'hidden'})['total'] == 2
+    project.qa_change('unhide', page['revision'], single)
+    assert project.qa_page({})['total'] == 0
+    hidden = project.qa_page({'view': 'hidden'})
+    assert hidden['total'] == 1 and len(hidden['rows'][0]['rivers']) == 3
+    project.qa_change('unhide', page['revision'], hidden['rows'][0]['id'])
+    assert project.qa_page({})['total'] == 1

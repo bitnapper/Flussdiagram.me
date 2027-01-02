@@ -589,11 +589,13 @@ function qaRecord(row, revision) {
   item.append(make("small", row.build_status ? "Build: " + (labels[row.build_status] || row.build_status)
     : "Kein zugeordneter Build-Eintrag", "muted build-status"));
   const actions = make("span", undefined, "qa-actions");
-  if (row.entry_id) {
-    const show = make("button", row.mapped ? "Auf Karte zeigen" : "In Prüfliste zeigen", "secondary");
-    show.onclick = () => showInInspection(row.entry_id, row.name);
-    actions.append(show);
+  function inspectionButton(river) {
+    const show = make("button", river.mapped ? "Auf Karte zeigen" : "In Prüfliste zeigen", "secondary");
+    show.onclick = () => showInInspection(river.entry_id, river.name);
+    return show;
   }
+  const grouped = row.rivers?.length > 1;
+  if (row.entry_id) actions.append(inspectionButton(row));
   function action(label, name, note) {
     const button = make("button", label, "secondary");
     button.onclick = async () => {
@@ -620,14 +622,27 @@ function qaRecord(row, revision) {
     return button;
   }
   if (row.present === undefined) {
-    const done = action("Erledigt", "done");
+    const done = action(grouped ? "Für alle erledigt" : "Erledigt", "done");
     done.title = "Diesen Befund bis zum nächsten Build ausblenden";
-    actions.append(done, action("Dauerhaft ausblenden", "hide"));
+    actions.append(done, action(grouped ? "Für alle dauerhaft ausblenden" : "Dauerhaft ausblenden", "hide"));
   } else {
-    actions.append(action(row.present ? "Wieder einblenden" : "Ausblendung entfernen", "unhide"));
+    const restore = grouped ? "Für alle wieder einblenden" : "Wieder einblenden";
+    actions.append(action(row.present ? restore : "Ausblendung entfernen", "unhide"));
     if (!row.present) item.append(make("small", "Im aktuellen Build nicht enthalten", "muted"));
   }
   item.append(actions);
+  if (grouped) {
+    const group = make("details");
+    group.append(make("summary", `${row.rivers.length} betroffene Gewässer`));
+    const list = make("ul");
+    for (const river of row.rivers) {
+      const entry = make("li", [river.name, river.identity].filter(Boolean).join(" · ") + " ");
+      if (river.entry_id) entry.append(inspectionButton(river));
+      list.append(entry);
+    }
+    group.append(list);
+    item.append(group);
+  }
   const objects = qaObjects(row);
   for (const object of objects.slice(0, 4)) item.append(qaObjectLinks(object));
   if (objects.length > 4) {
