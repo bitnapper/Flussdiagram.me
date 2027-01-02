@@ -83,6 +83,15 @@ oder `website` (Webressourcen). Auch wenn der Gesamtbuild entfällt, prüft
 Rust die Ausgabedateien. Wenn der Gesamtbuild erneut läuft, prüft Rust die
 vorhandenen Flussdaten einzeln auf Wiederverwendbarkeit.
 
+Mit `make incremental ARGS="--stats"` zeigt Rust bei vollständiger
+Wiederverwendung die Prüfzeiten in Sekunden. `inputs` umfasst die PBF-Dateien,
+die Laufzeitbibliotheken und die Website-Konfiguration. `outputs` misst die
+Prüfung der Ausgabedateien, `report_read` und `report_write` die Verarbeitung
+des Build-Berichts. Diese Zeiten sind in der Gesamtlaufzeit enthalten.
+Unter Unix zählt `hardlink_hits` die eingesparten Lesevorgänge für zusätzliche
+Hardlinks. Jeder Pfad fließt weiterhin in die Prüfsumme ein. Der Worker
+merkt sich die Dateiinhalte nur als Prüfsummen für die Dauer eines Durchlaufs.
+
 Geschützt bleiben fehlgeschlagene, zurückgestellte, zur Prüfung vorgemerkte und
 explizit ausgeschlossene Kennungen. Das Programm entfernt nur vollständige
 Cache-Verzeichnisse mit gültigen Prüfsummen und ohne zusätzliche Dateien.

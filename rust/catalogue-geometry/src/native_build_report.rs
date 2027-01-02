@@ -42,9 +42,9 @@ impl Report {
         Ok(report)
     }
 
-    pub(super) fn persist(mut self, root: &Path) -> Result<BuildOutput, String> {
+    pub(super) fn persist(mut self, root: &Path) -> Result<(BuildOutput, String), String> {
         let failed = self.fields["summary"]["failed"].as_u64().unwrap_or(0) > 0;
-        self.rows.checkpoint(root, &self.fields)?;
+        let digest = self.rows.checkpoint(root, &self.fields)?;
         let file = if let Some((timings, rows)) = self.cli {
             crate::runtime_profile::compact_report(&mut self.fields, timings);
             let mut file = tempfile::tempfile_in(root).map_err(|e| e.to_string())?;
@@ -54,7 +54,7 @@ impl Report {
         } else {
             fs::File::open(root.join("build-report.json")).map_err(|e| e.to_string())?
         };
-        Ok(BuildOutput::File { file, failed })
+        Ok((BuildOutput::File { file, failed }, digest))
     }
 }
 
@@ -153,11 +153,13 @@ mod tests {
                         row["seconds"] = json!(0.0);
                     }
                 }
-                let BuildOutput::File { file, failed } = parsed.persist(root.path()).unwrap()
+                let (BuildOutput::File { file, failed }, digest) =
+                    parsed.persist(root.path()).unwrap()
                 else {
                     panic!()
                 };
                 assert!(failed);
+                assert_eq!(digest, cache::digest(&path).unwrap());
                 assert_eq!(
                     fs::read(&path).unwrap(),
                     serde_json::to_vec(&expected).unwrap()
