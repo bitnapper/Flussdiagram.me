@@ -1,5 +1,6 @@
 """Single-target rebuild orchestration and publication, without network services."""
 from copy import deepcopy
+import errno
 import fcntl
 import json
 import os
@@ -170,6 +171,63 @@ def test_stale_preview_rejected_without_writes(build, preview, reference_generat
     before = tree_hashes(build)
     with pytest.raises(ValueError): rebuild.publish(build, directory, 'Q1', command)
     assert tree_hashes(build) == before
+
+
+@pytest.mark.parametrize('failure', ['write', 'sync', 'replace'])
+def test_json_write_failure_keeps_previous_journal(tmp_path, monkeypatch, failure):
+    journal = rebuild.journal_path(tmp_path / 'dist')
+    write(journal, {'phase': 'installing'})
+    before = journal.read_bytes()
+
+    def full(*args):
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    def partial_write(value, stream, **kwargs):
+        stream.write('{"phase":')
+        full()
+
+    if failure == 'write':
+        monkeypatch.setattr(json, 'dump', partial_write)
+    else:
+        monkeypatch.setattr(os, 'fsync' if failure == 'sync' else 'replace', full)
+    with pytest.raises(OSError, match='No space'):
+        write(journal, {'phase': 'committed'})
+    assert journal.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [journal]
+
+
+def test_json_write_leaves_existing_temporary_hardlink_untouched(tmp_path):
+    path = tmp_path / 'manifest.json'
+    path.write_text('{"original":true}')
+    other = tmp_path / 'manifest.json.tmp'
+    os.link(path, other)
+    write(path, {'new': True})
+    assert other.read_text() == '{"original":true}'
+    assert json.loads(path.read_text()) == {'new': True}
+
+
+@pytest.mark.parametrize('phase', ['preparing', 'installing', 'committed'])
+def test_publish_recovers_from_full_disk_at_journal_update(build, preview, reference_generators, monkeypatch, phase):
+    directory, command = preview
+    before = tree_hashes(build)
+    with rebuild.build_lock(build, exclusive=True):
+        siblings = set(build.parent.iterdir())
+    journal = rebuild.journal_path(build)
+    replace = os.replace
+
+    def fail_journal(source, target):
+        if Path(target) == journal and json.loads(Path(source).read_text())['phase'] == phase:
+            raise OSError(errno.ENOSPC, 'No space left on device')
+        return replace(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'replace', fail_journal)
+        with pytest.raises(OSError, match='No space'):
+            rebuild.publish(build, directory, 'Q1', command)
+    assert tree_hashes(build) == before
+    assert set(build.parent.iterdir()) == siblings
+    assert rebuild.publish(build, directory, 'Q1', command)['identity'] == 'Q1'
+    assert not journal.exists()
 
 
 @pytest.mark.parametrize('failure', [1, 2, 3, 4])

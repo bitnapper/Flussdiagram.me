@@ -11,6 +11,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from uuid import uuid4
 
 from .detail_io import write_gzip_json
 from .build_locks import build_lock
@@ -19,11 +20,19 @@ from .admin_reports import entry_key, identity, read_json, safe_file
 
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + '.tmp')
-    with temporary.open('w', encoding='utf-8') as stream:
-        json.dump(value, stream, ensure_ascii=False, separators=(',', ':'))
-        stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
-    os.replace(temporary, path)
+    # Exclusive creation avoids truncating a hardlink in the staged snapshot.
+    temporary = path.with_name(f'.admin-{uuid4().hex}.tmp')
+    stream = temporary.open('x', encoding='utf-8')
+    try:
+        with stream:
+            json.dump(value, stream, ensure_ascii=False, separators=(',', ':'))
+            stream.write('\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def digest(path):

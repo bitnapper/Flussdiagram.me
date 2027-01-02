@@ -506,6 +506,13 @@ Snapshot benötigt zusätzliche Verzeichniseinträge und Platz für neue Dateien
 unveränderte Dateien werden über Hardlinks eingebunden. Die temporäre Vorbereitung
 liegt neben dem Build und benötigt dasselbe Dateisystem.
 
+Die Konsole schreibt JSON-Dateien und das Übernahmejournal zunächst in eigene
+temporäre Dateien. Erst nach erfolgreichem Schreiben und Synchronisieren ersetzt
+sie die jeweilige Zieldatei. Scheitert ein Journaleintrag während der Übernahme,
+räumt die Konsole die temporäre Datei auf und stellt den bisherigen Build wieder
+her. Nach Behebung der Ursache kann dieselbe Vorschau erneut übernommen werden,
+sofern die Ausgangsdaten unverändert sind.
+
 Ein dauerhaftes Übernahmejournal ermöglicht bei einem Prozessabbruch die
 Wiederherstellung des vorherigen Stands. Beim Konsolenstart wird es vor dem Laden
 des Manifests geprüft; eine bereits vollständig abgeschlossene Übernahme wird
