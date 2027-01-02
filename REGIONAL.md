@@ -114,6 +114,14 @@ in der Übergabedatei muss zum Modellbericht passen, bevor Rust die Listen
 eintragsweise gelesen. Bereits als wiederverwendet markierte, erfolgreiche Flüsse mit
 zurückgesetzten Zeiten können unverändert übernommen werden.
 
+Zu Beginn der Finalisierung liest Rust die Flusseinträge aus dem ausstehenden
+Build-Bericht einzeln. Eine gemeinsame Tabelle erkennt doppelte IDs auch bei
+unterschiedlichen Statuswerten. Nur für erfolgreiche Flüsse bleiben die
+Dateilisten als JSON erhalten. Nach dem Einlesen entfernt Rust die übrigen
+IDs. Erst wenn die Prüfsumme des Berichts, die Eingaben und die Laufzeitumgebung
+stimmen, öffnet Rust die Flussdateien. Es prüft und vereinheitlicht die
+Dateilisten für die Katalogübergabe jeweils für einen Fluss.
+
 Für die Katalogerstellung übergibt Rust die Dateiangaben erfolgreicher
 Flüsse in der temporären Datei `rows.json`. Vor dem regionalen Import liest
 Rust die Einträge einzeln. Für die Veröffentlichung oder die Verarbeitung
