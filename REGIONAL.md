@@ -92,6 +92,19 @@ Unter Unix zählt `hardlink_hits` die eingesparten Lesevorgänge für zusätzlic
 Hardlinks. Jeder Pfad fließt weiterhin in die Prüfsumme ein. Der Worker
 merkt sich die Dateiinhalte nur als Prüfsummen für die Dauer eines Durchlaufs.
 
+Die Ausgabekontrolle prüft große Verzeichnisse mit bis zu vier Workern.
+`--jobs auto` berücksichtigt den verfügbaren RAM und die CPU-Anzahl wie
+bei der Modellberechnung. Mit `--jobs 1` läuft die Prüfung seriell.
+Bei höheren expliziten Werten gilt die Obergrenze von vier nur für die
+Ausgabekontrolle. Kleine Verzeichnisse kann ein Worker allein bearbeiten.
+Die Prüfsumme berücksichtigt alle Pfade in sortierter Reihenfolge.
+
+Unter `--stats` zeigt `workers` die gewählte Obergrenze. `walk_sum` summiert
+die Zeiten für Verzeichniszugriffe, Metadaten und Pfadverarbeitung,
+`file_sum` die Zeiten für das Lesen und Hashen der Dateien einschließlich
+Hardlink-Abfragen. Die Worker arbeiten gleichzeitig, daher können die
+Summen über der verstrichenen Zeit `outputs` liegen.
+
 Geschützt bleiben fehlgeschlagene, zurückgestellte, zur Prüfung vorgemerkte und
 explizit ausgeschlossene Kennungen. Das Programm entfernt nur vollständige
 Cache-Verzeichnisse mit gültigen Prüfsummen und ohne zusätzliche Dateien.
