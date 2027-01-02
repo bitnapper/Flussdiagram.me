@@ -376,3 +376,73 @@ def test_regional_water_qa_includes_unassigned_polygons(worker, osmium, tmp_path
     report = json.loads((out / 'build-report.json').read_text())
     findings = decode_structural_qa(report['structural_qa'])
     assert any(f.code == 'missing_water_type' and f.osm_id == 800012 for f in findings)
+
+
+def test_automatic_selection_skips_only_identified_non_targets(worker, osmium, tmp_path):
+    import sys
+    from flussdiagramme.native_build_output import overview
+
+    config = tmp_path / 'runtime.json'
+    script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
+    subprocess.run([sys.executable, script, config], check=True)
+    elements = data().to_overpass_json()['elements']
+    elements.extend([
+        dict(type='node', id=800001, lon=11, lat=50),
+        dict(type='node', id=800002, lon=11.2, lat=50),
+        dict(type='node', id=800003, lon=11.2, lat=50.1),
+    ])
+
+    def way(ref, tags, nodes=None):
+        elements.append(dict(type='way', id=ref, nodes=nodes or [800001, 800002], tags=tags))
+
+    def relation(number, refs, **tags):
+        members = [dict(type='way', ref=ref, role='outer' if tags.get('type') == 'multipolygon'
+                        else 'main_stream') for ref in refs]
+        elements.append(dict(type='relation', id=810000 + number, members=members,
+                             tags={'type': 'waterway', 'wikidata': f'Q{number}', **tags}))
+
+    way(800011, {'man_made': 'pipeline', 'substance': 'water'})
+    way(800012, {'bridge': 'aqueduct'})
+    way(800013, {'waterway': 'dam'}, [800001, 800002, 800003, 800001])
+    way(800014, {'waterway': 'stream'}, [800001, 899999])
+    way(800015, {'waterway': 'stream'}, [800001, 800001])
+    way(800016, {'waterway': 'river'})
+    way(800017, {'waterway': 'unknown'})
+    way(800018, {'waterway': 'pressurised', 'man_made': 'pipeline', 'substance': 'water'})
+    way(800019, {})
+    relation(1, [899998], waterway='river')
+    relation(2, [800011, 800012])
+    relation(3, [800013], type='multipolygon', waterway='yes', natural='water', water='lake')
+    relation(4, [800014])
+    relation(5, [800015])
+    relation(6, [899997, 800016])
+    relation(7, [800017])
+    relation(8, [800018])
+    relation(9, [800019], waterway='stream')
+    relation(10, [899996])
+    source = pbf_fixtures.make_pbf({'elements': elements}, tmp_path / 'input.pbf', osmium)
+    out = tmp_path / 'out'
+    result = subprocess.run([worker, '--native-build', '--runtime-config', config,
+                             '--osmium-command', osmium, '--all-rivers', '--exclude-river-id', 'Q10',
+                             '--workers', '1', '--pbf-input', source, '--output', out,
+                             '--cli-report', 'summary'], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 2, result.stderr
+    report = json.loads((out / 'build-report.json').read_text())
+    selected = report['selection']
+    skipped = {r['river_id']: r['reason'] for r in selected['skipped']}
+    assert skipped == {'Q1': 'skipped_incomplete_extract', 'Q2': 'skipped_water_supply',
+                       'Q3': 'skipped_standing_water', 'Q4': 'skipped_incomplete_extract'}
+    assert selected['excluded_river_ids'] == ['Q10']
+    assert selected['available'] == len(selected['river_ids']) + 5
+    assert [r['river_id'] for r in report['rivers']] == selected['river_ids']
+    assert {'Q5', 'Q6', 'Q7', 'Q8', 'Q9'} <= set(selected['river_ids'])
+    assert {r['river_id'] for r in report['rivers'] if r['status'] == 'error'} == {'Q5', 'Q7'}
+    findings = decode_structural_qa(report['structural_qa'])
+    assert {(f.wikidata_id, f.code, f.osm_id) for f in findings if f.severity == 'info'} == {
+        (qid, code, 810000 + int(qid[1:])) for qid, code in skipped.items()
+    }
+    assert any(f.wikidata_id == 'Q1' and f.code == 'missing_main_relation_members' for f in findings)
+    cli = json.loads(result.stdout)
+    assert cli['summary']['failed'] == 2
+    assert cli['summary']['skipped_incomplete_extract'] == 2
+    assert any('Unvollständiger Datenausschnitt (2)' in line for line in overview(cli) if 'übersprungen' in line)

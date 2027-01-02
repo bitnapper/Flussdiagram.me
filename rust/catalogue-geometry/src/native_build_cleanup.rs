@@ -63,6 +63,12 @@ pub(in super::super) fn prune(
     {
         return Err("river selection and results disagree before cleanup".into());
     }
+    // A clipped extract must not discard a previously complete checkpoint.
+    if let Some(skipped) = report["selection"]["skipped"].as_array() {
+        for row in skipped {
+            keep.insert(row["river_id"].as_str().ok_or("invalid skipped river")?);
+        }
+    }
     for id in report["selection"]["requested_exclusions"]
         .as_array()
         .ok_or("missing exclusions")?
