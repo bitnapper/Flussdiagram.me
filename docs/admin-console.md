@@ -85,6 +85,18 @@ Einzelmarkierungen gilt weiterhin die jeweilige Gewässerkennung. Ändern sich
 Prüfquelle, Kategorie, Schweregrad, OSM-Objekt, Meldung oder Prüfdaten, erscheint
 der Befund wieder zur Prüfung. Der Build-Bericht bleibt unverändert.
 
+Die Konsole prüft beide Dateien beim Laden unabhängig voneinander. Kann sie eine
+Datei nicht lesen oder enthält sie ungültige Einträge, zeigt sie eine Warnung
+mit dem Dateinamen und lässt die Datei unverändert. Die betroffenen Befunde
+können deshalb wieder als offen erscheinen. Bei einem Fehler in `qa-done.json`
+ist „Erledigt“ gesperrt. Bei einem Fehler in `qa-hidden.json` sind Ausblenden,
+Wiedereinblenden und Notizen gesperrt. Die übrigen Funktionen bleiben verfügbar.
+
+Sichere die betroffene Datei, korrigiere sie oder stelle eine intakte Kopie
+wieder her und starte die Konsole neu. Erkennt die Konsole beim Speichern eine
+zwischenzeitliche Änderung der Datei, bricht sie den Vorgang ab. Lade die
+Befunde dann neu, bevor du die Aktion wiederholst.
+
 Bei gruppierten Befunden gilt eine Entscheidung für die gesamte Gruppe.
 Scheitert die Änderung im QA-Index oder das Speichern, bleibt die bisherige
 Entscheidung erhalten. Die Konsole lädt bei Bedarf den Index und die

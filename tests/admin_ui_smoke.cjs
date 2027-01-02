@@ -130,6 +130,7 @@ let jobs = [],
   posted = null,
   geometryCount = 0;
 ids.get("qa-view").append(new Option("Offen", "open"), new Option("Ausgeblendet", "hidden"));
+let qaErrors = {};
 let qaDone = false, qaHidden = false, qaNote = "";
 let deferral;
 let rejectPbfStart = false, confirmStop = true, rejectStop = false, shutdownPosts = 0;
@@ -225,7 +226,7 @@ async function fetch(url, options) {
     if (qaHidden) return result({revision:"build-1", codes:{missing_water_type:0}, total:0, rows:[]});
     const filtered = path.searchParams.get("code") === "missing_water_type";
     return result({
-      revision: "build-1",
+      revision: "build-1", state_errors: qaErrors,
       codes: {missing_water_type: qaDone ? 0 : 1, broken: 50},
       total: filtered ? (qaDone ? 0 : 1) : 51,
       rows: qaDone ? [] : [{id:42, code: "missing_water_type", source: "structure", severity: "warning",
@@ -503,7 +504,19 @@ async function until(predicate) {
   assert.match(ids.get("qa-count").textContent, /1–1 von 1/);
   assert.ok(ids.get("qa-next").disabled && ids.get("qa-back").disabled);
   const qaButton = text => flatten(ids.get("qa-list")).find(e => e.tag === "button" && e.textContent === text);
+  qaErrors = {hidden:"qa-hidden.json beschädigt"};
+  await ids.get("qa-code").onchange();
+  assert.equal(ids.get("qa-state-warning").hidden, false);
+  assert.match(ids.get("qa-state-warning").textContent, /qa-hidden.json/);
+  assert.equal(qaButton("Erledigt").disabled, false);
+  assert.equal(qaButton("Dauerhaft ausblenden").disabled, true);
+  qaErrors = {done:"qa-done.json beschädigt"};
+  await ids.get("qa-code").onchange();
+  assert.equal(qaButton("Erledigt").disabled, true);
+  assert.equal(qaButton("Dauerhaft ausblenden").disabled, false);
+  qaErrors = {};
   await qaButton("Dauerhaft ausblenden").onclick();
+  assert.equal(ids.get("qa-state-warning").hidden, true);
   assert.equal(ids.get("qa-list").children.length, 0);
   ids.get("qa-view").value = "hidden";
   await ids.get("qa-view").onchange();
