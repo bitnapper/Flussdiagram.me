@@ -17,6 +17,7 @@ const state = {
   pbf: { enabled: false, loaded: false, job: null, pending: null, pollError: false, logGeneration: 0, logKey: null, logJob: null },
 };
 const labels = {
+  ok: "Erfolgreich",
   error: "Fehler",
   info: "Hinweis",
   deferred: "Zurückgestellt",
@@ -83,6 +84,7 @@ async function request(url, body) {
 function query() {
   return new URLSearchParams({
     q: $("search").value,
+    key: state.mapKey || "",
     status: $("status").value,
     source: $("source").value,
   });
@@ -102,6 +104,17 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 }).addTo(map);
 const markers = L.layerGroup().addTo(map),
   geometry = L.layerGroup().addTo(map);
+const qaColours = {error: "#bc3029", warning: "#d67a00", info: "#236ab1"};
+function qaLevel(counts) {
+  return ["error", "warning", "info"].find(level => counts?.[level]);
+}
+function qaSummary(counts) {
+  return [
+    counts?.error && number(counts.error) + " Fehler",
+    counts?.warning && number(counts.warning) + (counts.warning === 1 ? " Warnung" : " Warnungen"),
+    counts?.info && number(counts.info) + (counts.info === 1 ? " Hinweis" : " Hinweise"),
+  ].filter(Boolean).join(" · ");
+}
 const colours = {
   error: "#bc5947",
   conflict: "#bc5947",
@@ -137,17 +150,17 @@ async function mapRecords() {
         [lon, lat] = feature.geometry.coordinates;
       const marker = L.circleMarker([lat, lon], {
         radius: Math.min(20, 6 + Math.log2(p.count) * 2),
-        color: "#fff",
-        weight: 2,
+        color: qaColours[qaLevel(p.qa_counts)] || "#fff",
+        weight: qaLevel(p.qa_counts) ? 3 : 2,
         fillColor: colours[p.status] || "#547784",
         fillOpacity: 0.9,
       }).addTo(markers);
       marker.bindTooltip(
         make(
           "span",
-          p.count > 1
+          (p.count > 1
             ? `${number(p.count)} Einträge · zum Vergrößern anklicken`
-            : p.name,
+            : p.name) + (qaLevel(p.qa_counts) ? " · QA: " + qaSummary(p.qa_counts) : ""),
         ),
       );
       marker.on("click", () =>
@@ -180,24 +193,11 @@ async function summary() {
   $("pbf-target").textContent = data.pbf_update_enabled
     ? `PBF-Verzeichnis: ${data.pbf_directory}. Vorhanden: ${(data.pbf_files || []).map(file => file.name).join(", ") || "keine PBF-Dateien"}.`
     : "Nicht verfügbar: Konsole im Projekt-Checkout starten oder --project-root angeben.";
-  const counts = data.counts,
-    problems = Object.entries(counts)
-      .filter(([k]) =>
-        [
-          "error",
-          "deferred",
-          "review_required",
-          "review",
-          "conflict",
-          "warning",
-          "unavailable",
-        ].includes(k),
-      )
-      .reduce((s, [, v]) => s + v, 0);
+  const counts = data.counts;
   $("stats").replaceChildren(
     ...[
       [data.total, "Bestands- und Prüfeinträge"],
-      [problems, "Mit Prüfbedarf"],
+      [data.problems, "Mit Prüfbedarf"],
       [counts.deferred || 0, "Zurückgestellt"],
       [data.unmapped, "Ohne bekannte Lage"],
     ].map(([n, t]) => {
@@ -210,12 +210,16 @@ async function summary() {
   $("status").replaceChildren(
     new Option("Prüfbedarf", "problems"),
     new Option("Alle Einträge", "all"),
+    new Option("Mit offenen QA-Befunden", "qa"),
+    new Option("Mit QA-Fehlern", "qa_error"),
+    new Option("Mit QA-Warnungen", "qa_warning"),
+    new Option("Mit QA-Hinweisen", "qa_info"),
     ...Object.keys(counts)
       .sort()
       .map((s) => new Option(labels[s] || s, s)),
   );
   $("status").value =
-    ["problems", "all"].includes(old) || Object.hasOwn(counts, old)
+    ["problems", "all", "qa", "qa_error", "qa_warning", "qa_info"].includes(old) || Object.hasOwn(counts, old)
       ? old
       : "problems";
   const source = $("source").value;
@@ -232,6 +236,10 @@ async function records() {
   q.set("offset", String(state.offset));
   const data = await request(`/api/records?${q}`);
   if (generation !== state.generation) return;
+  if (state.offset && !data.rows.length) {
+    state.offset = Math.floor(Math.max(0, data.total - 1) / 100) * 100;
+    return records();
+  }
   state.total = data.total;
   state.bbox = data.bbox || null;
   $("result-count").textContent =
@@ -262,6 +270,8 @@ async function records() {
         ),
         badge(row.status),
       );
+      if (qaLevel(row.qa_counts)) button.append(make("span", "QA: " + qaSummary(row.qa_counts),
+        "qa-summary " + qaLevel(row.qa_counts)));
       if (!row.bbox) button.append(make("span", "Ohne Lage", "badge"));
       if (row.reason) button.append(make("span", row.reason, "reason"));
       button.addEventListener("click", () => select(row.key));
@@ -290,6 +300,18 @@ async function select(key) {
       make("p", row.identity || "Keine eindeutige Kennung", "identifier"),
       badge(row.status),
     );
+    if (qaLevel(row.qa_counts)) {
+      const open = make("button", "QA-Befunde anzeigen · " + qaSummary(row.qa_counts), "secondary");
+      open.onclick = () => {
+        qaEntry = row.entry_id;
+        $("qa-scope").hidden = false;
+        $("qa-scope").textContent = `${row.name} · ${row.identity} ×`;
+        $("qa-view").value = "open";
+        clearQaFilters();
+        tab("qa");
+      };
+      detail.append(open);
+    }
     if (row.entity_kind)
       detail.append(
         make("p", row.entity_kind === "waterbody" ? "Stehendes Gewässer" : "Fließgewässer", "muted"),
@@ -477,7 +499,7 @@ async function select(key) {
   }
 }
 const qaLimit = 50;
-let qaGeneration = 0, qaOffset = 0;
+let qaGeneration = 0, qaOffset = 0, qaEntry = "", qaChanged = false;
 
 function qaObjects(row) {
   const objects = new Map();
@@ -542,7 +564,27 @@ function qaObjectLinks(object) {
 function qaRecord(row, revision) {
   const item = make("article");
   item.append(badge(row.severity), make("strong", [row.name, row.identity].filter(Boolean).join(" · ")));
+  item.append(make("small", row.build_status ? "Build: " + (labels[row.build_status] || row.build_status)
+    : "Kein zugeordneter Build-Eintrag", "muted build-status"));
   const actions = make("span", undefined, "qa-actions");
+  if (row.entry_id) {
+    const show = make("button", row.mapped ? "Auf Karte zeigen" : "In Prüfliste zeigen", "secondary");
+    show.onclick = async () => {
+      clearTimeout(searchTimer);
+      $("status").value = "all";
+      $("source").value = "";
+      $("search").value = "";
+      state.mapKey = "object:" + row.entry_id;
+      $("map-scope").hidden = false;
+      $("map-scope").textContent = (row.name || row.identity) + " · " + row.identity + " ×";
+      state.offset = 0;
+      state.selected = state.mapKey;
+      qaChanged = false;
+      tab("inspect");
+      await refreshInspection();
+    };
+    actions.append(show);
+  }
   function action(label, name, note) {
     const button = make("button", label, "secondary");
     button.onclick = async () => {
@@ -553,7 +595,12 @@ function qaRecord(row, revision) {
         if (note) body.note = note.value;
         await request("/api/qa/" + name, body);
         if (note) button.textContent = "Gespeichert";
-        else await qaPage(qaOffset, {keepList: true});
+        else {
+          qaChanged = true;
+          await qaPage(qaOffset, {keepList: true});
+          if ($("inspect").hidden) await summary();
+          else await refreshInspection();
+        }
       } catch (error) {
         $("qa-count").textContent = error.message;
       } finally {
@@ -611,7 +658,7 @@ async function qaPage(offset = 0, {keepList = false} = {}) {
   const generation = ++qaGeneration, code = $("qa-code"), list = $("qa-list");
   const hidden = $("qa-view").value === "hidden";
   const params = new URLSearchParams({
-    view: $("qa-view").value, q: $("qa-search").value, code: code.value, severity: $("qa-severity").value,
+    entry_id: qaEntry, view: $("qa-view").value, q: $("qa-search").value, code: code.value, severity: $("qa-severity").value,
     source: $("qa-source").value, offset, limit: qaLimit,
   });
   $("qa-back").disabled = $("qa-next").disabled = true;
@@ -623,7 +670,10 @@ async function qaPage(offset = 0, {keepList = false} = {}) {
     const selected = code.value;
     code.replaceChildren(new Option("Alle Kategorien", ""),
       ...Object.entries(data.codes).map(([key, n]) => new Option(key + " (" + n + ")", key)));
-    if (selected && !Object.hasOwn(data.codes, selected)) return qaPage();
+    if (selected && !Object.hasOwn(data.codes, selected)) {
+      code.value = "";
+      return qaPage();
+    }
     code.value = selected;
     if (offset && !data.rows.length) return qaPage(Math.floor(Math.max(0, data.total - 1) / qaLimit) * qaLimit);
     qaOffset = offset;
@@ -648,14 +698,33 @@ $("qa-filters").onsubmit = (event) => {
   event.preventDefault();
   return qaPage();
 };
-$("qa-view").onchange = () => {
+function clearQaFilters() {
   for (const id of ["qa-code", "qa-source", "qa-severity", "qa-search"]) $(id).value = "";
+}
+$("qa-scope").onclick = () => {
+  qaEntry = "";
+  $("qa-scope").hidden = true;
+  return qaPage();
+};
+$("qa-view").onchange = () => {
+  clearQaFilters();
   return qaPage();
 };
 for (const id of ["qa-code", "qa-source", "qa-severity"]) $(id).onchange = () => qaPage();
 $("qa-back").onclick = () => qaPage(Math.max(0, qaOffset - qaLimit));
 $("qa-next").onclick = () => qaPage(qaOffset + qaLimit);
 
+async function refreshInspection() {
+  qaChanged = false;
+  try {
+    await summary();
+    await records();
+    if (state.selected) await select(state.selected);
+  } catch (error) {
+    qaChanged = true;
+    notice(error.message);
+  }
+}
 function tab(name) {
   document
     .querySelectorAll("[data-tab]")
@@ -667,7 +736,10 @@ function tab(name) {
   $("config").hidden = name !== "config";
   if (name === "config") globalThis.FLUSSDIAGRAMME_ADMIN_CONFIG?.open();
   if (name === "jobs" && !state.retentionLoaded) loadRetention();
-  if (name === "inspect") map.invalidateSize();
+  if (name === "inspect") {
+    map.invalidateSize();
+    if (qaChanged) refreshInspection();
+  }
 }
 function showRetention(data) {
   $("job-retention-days").value = data.retention_days;
@@ -857,6 +929,7 @@ async function jobs() {
                 return;
               }
               source.value = job.review_source;
+              clearMapScope();
               $("search").value = "";
               $("status").value = "all";
               state.offset = 0;
@@ -1052,7 +1125,17 @@ async function showLog() {
   state.logJob = id;
 }
 let searchTimer;
+function clearMapScope() {
+  state.mapKey = "";
+  $("map-scope").hidden = true;
+}
+$("map-scope").onclick = () => {
+  clearMapScope();
+  state.offset = 0;
+  return records().catch(e => notice(e.message));
+};
 $("search").oninput = () => {
+  clearMapScope();
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     state.offset = 0;
@@ -1061,6 +1144,7 @@ $("search").oninput = () => {
 };
 for (const id of ["status", "source"])
   $(id).onchange = () => {
+    clearMapScope();
     state.offset = 0;
     records().catch((e) => notice(e.message));
   };
@@ -1085,8 +1169,7 @@ $("fit").onclick = () => {
 $("refresh").onclick = async () => {
   try {
     if (!$("qa").hidden) await qaPage();
-    await summary();
-    await records();
+    await refreshInspection();
     await jobs();
   } catch (error) {
     notice(error.message);

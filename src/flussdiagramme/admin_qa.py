@@ -72,11 +72,12 @@ class QaIndex:
         self.close = weakref.finalize(self, self.db.close)
         self.codes = {}
         self.hidden = {}
+        self.objects = {}
         self.db.execute('''CREATE TABLE findings (
             code TEXT, severity TEXT, source TEXT, search TEXT, data TEXT,
-            fingerprint TEXT, hidden_key TEXT, done INTEGER DEFAULT 0)''')
+            fingerprint TEXT, hidden_key TEXT, done INTEGER DEFAULT 0, entry_id TEXT)''')
 
-    def add(self, finding, source, river_id=None, name=None):
+    def add(self, finding, source, river_id=None, name=None, entry_id=None):
         if not isinstance(finding, dict) or not finding.get('message'):
             return
         code = str(finding.get('code') or 'unknown')
@@ -85,15 +86,40 @@ class QaIndex:
         row = dict(code=code, severity=severity, source=source, identity=ident, name=name,
                    message=str(finding['message']), object_type=finding.get('object_type'),
                    osm_id=finding.get('osm_id'), details=finding.get('details'))
-        self._insert(row)
+        self._insert(row, entry_id=entry_id)
         self.codes[code] = self.codes.get(code, 0) + 1
 
-    def _insert(self, row, ident=None, hidden_key=None):
+    def _insert(self, row, ident=None, hidden_key=None, entry_id=None):
         search = ' '.join(str(v) for v in row.values() if v is not None).casefold()
-        self.db.execute('INSERT INTO findings (rowid,code,severity,source,search,data,fingerprint,hidden_key) '
-                        'VALUES (?,?,?,?,?,?,?,?)',
+        self.db.execute('INSERT INTO findings (rowid,code,severity,source,search,data,fingerprint,hidden_key,entry_id) '
+                        'VALUES (?,?,?,?,?,?,?,?,?)',
                         (ident, row['code'], row['severity'], row['source'], search,
-                         json.dumps(row, ensure_ascii=False), _fingerprint(row), hidden_key))
+                         json.dumps(row, ensure_ascii=False), _fingerprint(row), hidden_key, entry_id))
+
+    def bind_objects(self, records):
+        # Only the canonical build record contributes to map totals, even
+        # when additional reports reference the same object.
+        self.db.execute('CREATE INDEX by_entry ON findings (entry_id, severity, done, hidden_key)')
+        for key, severity, count in self.db.execute(
+                'SELECT entry_id, severity, count(*) FROM findings WHERE entry_id IS NOT NULL '
+                'GROUP BY entry_id, severity'):
+            record = records.get('object:' + key)
+            if record:
+                self.objects[key] = record
+                record.setdefault('qa_counts', {})[severity] = count
+
+    def _adjust(self, ident, delta):
+        if not self.objects:
+            return
+        key, severity = self.db.execute('SELECT entry_id, severity FROM findings WHERE rowid = ?',
+                                        (ident,)).fetchone()
+        if key in self.objects:
+            record = self.objects[key]
+            counts = record['qa_counts'].copy()
+            counts[severity] = counts.get(severity, 0) + delta
+            if not counts[severity]:
+                del counts[severity]
+            record['qa_counts'] = counts
 
     def finish(self):
         for field in ('severity', 'source', 'fingerprint'):
@@ -110,6 +136,7 @@ class QaIndex:
             self.db.execute('UPDATE findings SET done = 1 WHERE rowid = ?', (ident,))
             self.codes[row[0]] -= 1
             self.done.add(ident)
+            self._adjust(ident, -1)
 
     def restore(self, path):
         hidden_path = path.with_name('qa-hidden.json')
@@ -134,6 +161,7 @@ class QaIndex:
     def _set_hidden(self, ident, code, key):
         self.db.execute('UPDATE findings SET hidden_key = ? WHERE rowid = ?', (key, ident))
         self.codes[code] -= 1
+        self._adjust(ident, -1)
 
     def change(self, path, action, ident, note=''):
         hidden_path = path.with_name('qa-hidden.json')
@@ -187,6 +215,7 @@ class QaIndex:
                 else:
                     self.db.execute('UPDATE findings SET hidden_key = NULL WHERE rowid = ?', (rowid,))
                     self.codes[code] += 1
+                    self._adjust(rowid, 1)
 
     def page(self, query):
         offset = min(2**63 - 1, max(0, int(query.get('offset', 0))))
@@ -194,7 +223,7 @@ class QaIndex:
         hidden = query.get('view') == 'hidden'
         clauses = ['hidden_key IS NOT NULL' if hidden else 'hidden_key IS NULL AND done = 0']
         args = []
-        for field in ('severity', 'source', 'code'):
+        for field in ('severity', 'source', 'code', 'entry_id'):
             if query.get(field):
                 clauses.append(field + ' = ?')
                 args.append(query[field])
@@ -205,15 +234,22 @@ class QaIndex:
         with closing(self.db.cursor()) as cursor:
             total = cursor.execute('SELECT count(*) FROM findings' + where, args).fetchone()[0]
             codes = self.codes.copy()
-            if hidden:
+            if query.get('entry_id'):
+                visibility = 'hidden_key IS NOT NULL' if hidden else 'hidden_key IS NULL AND done = 0'
+                codes = dict(cursor.execute('SELECT code, count(*) FROM findings WHERE entry_id = ? AND '
+                                            + visibility + ' GROUP BY code ORDER BY code', (query['entry_id'],)))
+            elif hidden:
                 codes = dict(cursor.execute('SELECT code, count(*) FROM findings WHERE hidden_key IS NOT NULL '
                                             'GROUP BY code ORDER BY code'))
             order = 'code, rowid' if hidden else 'rowid'
-            rows = cursor.execute('SELECT rowid, data, hidden_key FROM findings' + where +
+            rows = cursor.execute('SELECT rowid, data, hidden_key, entry_id FROM findings' + where +
                                   ' ORDER BY ' + order + ' LIMIT ? OFFSET ?', [*args, limit, offset])
             result = []
-            for ident, data, key in rows:
+            for ident, data, key, entry_id in rows:
                 row = dict(json.loads(data), id=ident)
+                if entry_id in self.objects:
+                    record = self.objects[entry_id]
+                    row.update(entry_id=entry_id, build_status=record['status'], mapped=bool(record['bbox']))
                 if hidden:
                     row.update(id=key, present=ident > 0, note=self.hidden[key]['note'])
                 result.append(row)

@@ -592,3 +592,10 @@ button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font
 #pbf-files-list .available { color: white; background: #187548; }
 #pbf-files-list .current { background: #e5e7eb; color: #4b5563; opacity: .8; }
 #pbf-files-list span { font-size: .88rem; }
+
+#qa-scope, #map-scope { margin-bottom: 12px; }
+.qa-summary { display: block; margin-top: 6px; font-size: .85rem; font-weight: 600; }
+.qa-summary.error { color: #a51e16; }
+.qa-summary.warning { color: #895300; }
+.qa-summary.info { color: #205e97; }
+#qa-list .build-status { margin-right: 8px; }

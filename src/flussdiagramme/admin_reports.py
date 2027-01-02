@@ -286,6 +286,11 @@ class ReportDetails:
             self.file.close()
 
 
+def needs_review(row):
+    counts = row.get('qa_counts')
+    return row['status'] in PROBLEMS or bool(counts and (counts.get('error') or counts.get('warning')))
+
+
 class AdminProject:
     def __init__(self, output, reports=(), *, allow_missing=False):
         self.root = Path(output).resolve(strict=True)
@@ -370,8 +375,11 @@ class AdminProject:
                         continue
                     if section == 'structure':
                         ident = identity(row.get('wikidata_id'))
-                        entry = entries.get(ident) or entries.get('waterbody:' + str(ident)) or {}
-                        qa.add(row, 'structure', ident, entry.get('name'))
+                        key = ident
+                        waterbody = 'waterbody:' + str(ident)
+                        if waterbody in entries and (ident not in entries or row.get('code') == 'missing_water_type'):
+                            key = waterbody
+                        qa.add(row, 'structure', ident, entries.get(key, {}).get('name'), key)
                         continue
                     ident = identity(row.get('river_id') or row.get('wikidata_id'))
                     key = entry_key(row)
@@ -390,7 +398,7 @@ class AdminProject:
                             relations = entries.get(key, {}).get('osm_relation_ids')
                             if isinstance(relations, list) and relations:
                                 finding = dict(finding, details={'relation_ids': relations})
-                        qa.add(finding, 'model', ident, row.get('name') or facts.get('name') or previous.get('name'))
+                        qa.add(finding, 'model', ident, row.get('name') or facts.get('name') or previous.get('name'), key)
                     error = row.get('error') or row.get('message') or row.get('reason') or ''
                     category = error.get('category') if isinstance(error, dict) else None
                     if isinstance(error, dict):
@@ -491,6 +499,7 @@ class AdminProject:
                         if ids and entry.get(field) == ids and all(type(v) is int for v in entry[field]):
                             row['osm'][field] = entry[field]
                 row['search'] = ' '.join(str(row.get(k) or '') for k in ('identity', 'name', 'reason', 'technical_reason', 'source', 'status', 'entity_kind')).casefold()
+            qa.bind_objects(rows)
             qa.finish()
             if self.qa_state:
                 qa.restore(self.qa_state)
@@ -560,8 +569,21 @@ class AdminProject:
         status, source = query.get('status', 'problems'), query.get('source', '')
         with self.lock:
             rows = self.rows
+        selected = query.get('key')
+
+        def matches(row):
+            if selected and row['key'] != selected:
+                return False
+            if status == 'problems':
+                return needs_review(row)
+            if status == 'qa':
+                return bool(row.get('qa_counts'))
+            if status in ('qa_error', 'qa_warning', 'qa_info'):
+                return bool(row.get('qa_counts', {}).get(status[3:]))
+            return status == 'all' or row['status'] == status
+
         return (r for r in rows if (not source or r['source'] == source)
-                and (status == 'all' or (r['status'] in PROBLEMS if status == 'problems' else r['status'] == status))
+                and matches(r)
                 and all(w in r['search'] for w in words))
 
     def artifact(self, ident, kind):

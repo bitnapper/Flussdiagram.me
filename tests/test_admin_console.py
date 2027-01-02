@@ -680,6 +680,69 @@ def test_qa_pages_stream_both_sources_and_refresh(http, monkeypatch):
     assert page('')['total'] == 0
 
 
+def test_qa_links_counts_and_map_follow_open_findings(http, tmp_path):
+    server, call = http
+    report = server.project.root / 'build-report.json'
+    write(report, {'structural_qa': {'findings': [
+        dict(wikidata_id='Q1', code='structure', message='Struktur prüfen', severity='warning'),
+        dict(wikidata_id='W2', code='missing_water_type', message='See prüfen'),
+        dict(wikidata_id='W99', code='unknown', message='Ohne Objekt')]},
+        'rivers': [dict(river_id='Q1', status='ok', qa={'findings': [
+            dict(code='direction', severity='error', message='Richtung prüfen')]}),
+            dict(river_id='Q10', status='error', qa={'findings': [
+                dict(code='other', severity='info', message='Hinweis')]})]})
+    extra = tmp_path / 'more.csv'
+    extra.write_text('qid,name,status,reason\nQ1,Testfluss,review,Prüfen\n')
+    server.project.add_report(extra)
+
+    def get(path):
+        status, _, body = call('/api/' + path)
+        assert status == 200
+        return json.loads(body)
+
+    def change(action, page, index=0):
+        payload = dict(revision=page['revision'], id=page['rows'][index]['id'])
+        assert call('/api/qa/' + action, payload, {
+            'Content-Type': 'application/json', 'X-CSRF-Token': server.token})[0] == 200
+
+    page = get('qa?entry_id=Q1')
+    assert page['codes'] == {'structure': 1, 'direction': 1}
+    assert get('records?status=all&key=object:Q1')['total'] == 1
+    assert get('map?status=all&key=object:Q1')['features'][0]['properties']['count'] == 1
+    assert all(r['mapped'] and r['build_status'] == 'ok' for r in page['rows'])
+    assert get('qa?entry_id=waterbody:W2')['rows'][0]['build_status'] == 'published'
+    assert not get('qa?entry_id=Q10')['rows'][0]['mapped']
+    assert 'entry_id' not in get('qa?code=unknown')['rows'][0]
+    assert get('records?status=qa')['total'] == 3
+    assert get('records?status=qa_info')['total'] == 1
+    assert get('records?status=qa_warning')['total'] == 2
+    assert get('summary')['problems'] == get('records?status=problems')['total'] == 4
+    expected = {'error': 1, 'warning': 1}
+    assert get('records?status=qa_error')['rows'][0]['qa_counts'] == expected
+    assert get('object?key=object:Q1')['qa_counts'] == expected
+    cluster = next(f['properties'] for f in get('map?status=all')['features'] if f['properties']['count'] == 2)
+    assert cluster['qa_counts'] == expected
+    change('done', page)
+    assert get('object?key=object:Q1')['qa_counts'] == {'error': 1}
+    change('hide', page, 1)
+    assert not get('map?status=qa_error')['features']
+    assert get('summary')['problems'] == 3
+    server.project.stamp = None
+    assert get('records?status=qa_error')['total'] == 0
+    change('unhide', get('qa?view=hidden&entry_id=Q1'))
+    assert get('map?status=qa_error')['features'][0]['properties']['qa_counts'] == {'error': 1}
+
+
+def test_qa_separates_waterbody_and_watercourse_with_shared_identity(project):
+    write(project.root / 'build-report.json', {'rivers': [
+        dict(river_id='W2', entity_kind=kind, status='ok', qa={'findings': [
+            dict(code=kind, message='Prüfen', severity=severity)]})
+        for kind, severity in [('river', 'error'), ('waterbody', 'info')]]})
+    assert project.detail('object:W2')['qa_counts'] == {'error': 1}
+    assert project.detail('object:waterbody:W2')['qa_counts'] == {'info': 1}
+    assert project.qa_page({'entry_id': 'waterbody:W2'})['codes'] == {'waterbody': 1}
+
+
 def test_qa_done_only_hides_one_finding_until_report_replacement(http):
     server, call = http
     report = server.project.root / 'build-report.json'

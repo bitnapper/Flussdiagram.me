@@ -19,7 +19,7 @@ import webbrowser
 
 from .detail_io import read_json
 from .admin_jobs import JobManager
-from .admin_reports import AdminProject, bounds, report_source, safe_file
+from .admin_reports import AdminProject, bounds, needs_review, report_source, safe_file
 from .admin_config import ConfigEditor, ConfigConflict, editor_state, effective, pbf_inventory
 from .admin_regions import GeofabrikRegions
 
@@ -175,6 +175,7 @@ class Handler(BaseHTTPRequestHandler):
                     sources = list(dict.fromkeys(source for source in [*reports, *sorted(used_sources)]
                                                  if source in used_sources))
                     self.send(200, dict(build=str(project.root), site=str(project.site),
+                        problems=sum(needs_review(r) for r in project.rows),
                         counts=dict(Counter(r['status'] for r in project.rows)),
                         sources=sources, warnings=project.warnings,
                         total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
@@ -225,6 +226,9 @@ class Handler(BaseHTTPRequestHandler):
                     item = groups.setdefault(key, dict(lon=0, lat=0, count=0, key=row['key'], name=row['name'], status=row['status']))
                     if SEVERITY.get(row['status'], 99) < SEVERITY.get(item['status'], 99):
                         item.update(key=row['key'], name=row['name'], status=row['status'])
+                    for severity, count in row.get('qa_counts', {}).items():
+                        counts = item.setdefault('qa_counts', {})
+                        counts[severity] = counts.get(severity, 0) + count
                     item['lon'] += lon
                     item['lat'] += lat
                     item['count'] += 1

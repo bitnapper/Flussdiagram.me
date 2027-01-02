@@ -160,6 +160,7 @@ async function fetch(url, options) {
   if (path.pathname === "/api/summary")
     return result({
       build: "/test/dist",
+      problems: 2,
       counts: { published: 2, error: 1, review: 1 },
       sources: ["Build", "review.csv"],
       warnings: [],
@@ -189,6 +190,11 @@ async function fetch(url, options) {
     return result({ok:true});
   }
   if (path.pathname === "/api/qa") {
+    if (path.searchParams.get("entry_id") === "waterbody:Q1") return result({
+      revision:"build-1", codes:{lake:1}, total:1,
+      rows:[{id:80, code:"lake", severity:"warning", message:"See prüfen", identity:"Q1",
+        entry_id:"waterbody:Q1", mapped:true, build_status:"published"}],
+    });
     if (path.searchParams.get("view") === "hidden") return result({
       revision:"build-1", codes:{missing_water_type:1}, total:qaHidden ? 1 : 0,
       rows:qaHidden ? [{id:"key", present:true, note:qaNote, code:"missing_water_type",
@@ -245,7 +251,7 @@ async function fetch(url, options) {
       artifacts: {},
     });
   if (path.pathname === "/api/object" && path.searchParams.get("key") === "object:waterbody:Q1")
-    return result({...allRows[3], entry: {entity_kind: "waterbody"}, artifacts: {
+    return result({...allRows[3], qa_counts:{warning:1}, entry: {entity_kind: "waterbody"}, artifacts: {
       river_json: "/artifact/waterbody:Q1/river_json", geojson: "/artifact/waterbody:Q1/geojson"
     }});
   if (path.pathname === "/api/object")
@@ -572,6 +578,16 @@ async function until(predicate) {
   ids.get("search").oninput();
   await until(() => ids.get("record-list").children.length === 4);
   await ids.get("record-list").children.find(e => e.textContent.includes("Testsee")).onclick();
+  const qaOpen = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent.startsWith("QA-Befunde anzeigen"));
+  assert.match(qaOpen.textContent, /1 Warnung/);
+  qaOpen.onclick();
+  await until(() => ids.get("qa-list").textContent.includes("See prüfen"));
+  assert.match(ids.get("qa-list").textContent, /Build: Veröffentlicht/);
+  assert.match(ids.get("qa-scope").textContent, /Testsee/);
+  await qaButton("Auf Karte zeigen").onclick();
+  assert.ok(ids.get("qa").hidden && !ids.get("inspect").hidden);
+  assert.match(ids.get("detail").textContent, /Testsee/);
+  assert.equal(ids.get("status").value, "all");
   const lakeSvg = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "SVG neu erzeugen (Vorschau)");
   assert.ok(lakeSvg);
   assert.ok(!flatten(ids.get("detail")).some(e => e.tag === "label" && e.textContent === "Layout"));

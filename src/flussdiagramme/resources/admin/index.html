@@ -50,6 +50,7 @@
       </nav>
       <main id="inspect" class="inspection">
         <section class="list-panel" aria-label="Prüfliste">
+          <button id="map-scope" type="button" class="secondary" hidden title="Gewässerfilter entfernen"></button>
           <label for="search">Gewässer oder Prüfgrund suchen</label
           ><input
             type="search"
@@ -87,7 +88,8 @@
             </div>
             <div id="map"></div>
             <p class="map-note">
-              Punkte zeigen die Mitte des bekannten Gewässergebiets. Beim
+              Punkte zeigen die Mitte des bekannten Gewässergebiets. Der Ring zeigt die höchste offene
+              QA-Stufe (rot für Fehler, orange für Warnungen, blau für Hinweise). Beim
               Auswählen wird die vorhandene Geometrie geladen. Hintergrundkarte:
               OpenStreetMap, Internetzugang erforderlich.
             </p>
@@ -103,6 +105,7 @@
         </div>
       </main>
       <section id="qa" class="list-panel" hidden aria-label="QA-Befunde">
+        <button id="qa-scope" title="Gewässerfilter entfernen" type="button" class="secondary" hidden></button>
         <form id="qa-filters">
           <div><label for="qa-view">Ansicht</label>
             <select id="qa-view"><option value="open">Offene Befunde</option>

@@ -84,6 +84,24 @@ Für neue Prüfregeln muss ein neuer Build-Bericht erzeugt werden.
 
 ## Karte, Liste und Objektansicht
 
+„Prüfbedarf“ enthält auch erfolgreich erzeugte Gewässer mit offenen
+QA-Fehlern oder Warnungen. Hinweise allein sind über „Mit offenen QA-Befunden“
+oder „Mit QA-Hinweisen“ zu finden. Weitere Filter grenzen die Liste auf
+QA-Fehler oder QA-Warnungen ein. Die Übersicht zählt jeden betroffenen
+Build-Eintrag einmal, unabhängig von der Anzahl seiner Befunde.
+Erledigte und dauerhaft ausgeblendete Befunde zählen dabei nicht mit.
+
+Die Füllfarbe eines Kartenpunkts zeigt den Status des Eintrags. Der Ring
+kennzeichnet die höchste offene QA-Stufe. Der Kartentipp fasst die Zahlen
+für alle Gewässer am Punkt zusammen. Zusätzliche Prüfberichte zum selben
+Gewässer erhöhen die QA-Zahlen nicht.
+
+„QA-Befunde anzeigen“ in der Objektansicht öffnet die Befunde genau dieses
+Gewässers. „Auf Karte zeigen“ führt zum zugehörigen Build-Eintrag und zoomt
+auf das Gewässer. Ohne Lage öffnet „In Prüfliste zeigen“ dessen Details.
+Das × am Gewässerfilter hebt die Einschränkung auf. Befunde ohne zuordenbaren
+Build-Eintrag bleiben in der QA-Liste verfügbar.
+
 Die Übersicht verbindet Manifest, `build-report.json` und zusätzliche Prüftabellen.
 Fließgewässer und stehende Gewässer werden getrennt geführt, auch wenn beide
 dieselbe OSM- oder Wikidata-Kennung haben. Ihre Modelle, Diagramme und Geometrien
