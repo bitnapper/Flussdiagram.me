@@ -1,6 +1,8 @@
 //! Direct PBF-to-river-files execution with native cache and checkpoint recovery.
 #[path = "native_build_cache.rs"]
 mod cache;
+#[path = "native_build_directory.rs"]
+mod directory;
 #[path = "native_build_fingerprints.rs"]
 mod fingerprints;
 #[path = "native_build_jobs.rs"]
@@ -1012,7 +1014,7 @@ pub(super) fn run_stage(
         let result = waterbodies::publish(
             &mut store,
             &r,
-            files.into_keys().collect(),
+            &files.into_keys().collect::<Vec<_>>(),
             water_signature,
             staging.path(),
             false,

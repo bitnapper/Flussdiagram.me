@@ -292,23 +292,14 @@ fn files(
     if depth > 4 {
         return Err("publication directory depth exceeded".into());
     }
-    let mut entries = fs::read_dir(directory)
-        .map_err(|e| e.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        if directory == root && entry.file_name() == STATE {
-            continue;
-        }
-        if directory == root && cache::external_catchment(&entry.file_name()) {
-            continue;
-        }
-        let kind = entry.file_type().map_err(|e| e.to_string())?;
+    let skip = |name: &std::ffi::OsStr| {
+        directory == root && (name == STATE || cache::external_catchment(name))
+    };
+    for (name, kind) in directory::entries(directory, skip)? {
+        let path = directory.join(name.as_os_str());
         if kind.is_dir() {
-            files(root, &entry.path(), depth + 1, limits, emit)?;
+            files(root, &path, depth + 1, limits, emit)?;
         } else if kind.is_file() {
-            let path = entry.path();
             let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
             let limit = if matches!(
                 relative.to_str(),
@@ -565,14 +556,13 @@ fn reused(root: &Path, signature: &str, limit: Limits) -> Option<Publication> {
 }
 
 struct Preparation {
-    selected: std::collections::BTreeSet<String>,
     web: Option<website::Prepared>,
     signature: String,
 }
 
 fn prepare(
     r: &Request,
-    selected: &BTreeMap<String, impl serde::Serialize>,
+    selected: &impl serde::Serialize,
     base: &str,
     water: &Publication,
 ) -> Result<Preparation, String> {
@@ -588,7 +578,7 @@ fn prepare(
         #[serde(skip_serializing_if = "Option::is_none")]
         publication_limit_bytes: Option<u64>,
         region_bbox: Value,
-        rivers: &'a BTreeMap<String, T>,
+        rivers: &'a T,
         schema_version: u32,
         waterbodies_enabled: bool,
         waterbody_files: Option<&'a FileList>,
@@ -612,11 +602,7 @@ fn prepare(
     )
     .map_err(|e| e.to_string())?;
     let signature = format!("{:x}", digest.finalize());
-    Ok(Preparation {
-        selected: selected.keys().cloned().collect(),
-        web,
-        signature,
-    })
+    Ok(Preparation { web, signature })
 }
 
 pub(super) fn cached(
@@ -693,20 +679,33 @@ pub(super) enum SiteMode {
     Deferred(Option<fs::File>),
 }
 
+// The inline publisher already owns a map. The isolated catalogue needs
+// only its sorted keys in memory and streams the values into the signature.
+pub(super) trait RiverSelection: serde::Serialize {
+    fn ids(&self) -> impl ExactSizeIterator<Item = &String>;
+    fn contains(&self, id: &str) -> bool;
+}
+
+impl RiverSelection for BTreeMap<String, &Value> {
+    fn ids(&self) -> impl ExactSizeIterator<Item = &String> {
+        self.keys()
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.contains_key(id)
+    }
+}
+
 pub(super) fn build(
     store: &mut Store,
     r: &Request,
-    rows: &BTreeMap<String, impl serde::Serialize>,
+    rows: &impl RiverSelection,
     base: &str,
     water: &Publication,
     staging: &Path,
     mode: SiteMode,
 ) -> Result<Publication, String> {
-    let Preparation {
-        selected,
-        web,
-        signature,
-    } = prepare(r, rows, base, water)?;
+    let Preparation { web, signature } = prepare(r, rows, base, water)?;
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.into()) {
             return Ok(result);
@@ -734,7 +733,7 @@ pub(super) fn build(
         ]),
         "rivers",
     )?;
-    for id in &selected {
+    for id in rows.ids() {
         let directory = target.join("rivers").join(id);
         if r.browser() {
             let from = r.output_path.join("rivers").join(id);
@@ -840,7 +839,7 @@ pub(super) fn build(
             .as_str()
             .or_else(|| props["wikidata_id"].as_str())
             .ok_or("missing publication identity")?;
-        props["diagram_available"] = json!(selected.contains(id));
+        props["diagram_available"] = json!(rows.contains(id));
         emit(f)
     };
     let defer = matches!(mode, SiteMode::Deferred(_));
@@ -895,48 +894,38 @@ pub(super) fn build(
     if defer {
         Ok(pending.into())
     } else {
-        drop(selected);
         drop(web);
-        finish_pending(r, staging, pending.into(), || prepare(r, rows, base, water))
+        resume(
+            r,
+            rows,
+            rows.ids().len(),
+            base,
+            water,
+            staging,
+            pending.into(),
+        )
     }
 }
 
-pub(super) fn resume<T: serde::Serialize>(
+pub(super) fn resume(
     r: &Request,
-    read_rows: impl FnOnce() -> Result<BTreeMap<String, T>, String>,
+    rows: &impl serde::Serialize,
+    river_count: usize,
     base: &str,
     water: &Publication,
     staging: &Path,
     pending: Publication,
 ) -> Result<Publication, String> {
-    // Cached and disabled publications never reopen the handoff. Keep the
-    // raw file lists only until the publication signature has been checked.
-    finish_pending(r, staging, pending, || {
-        prepare(r, &read_rows()?, base, water)
-    })
-}
-
-fn finish_pending(
-    r: &Request,
-    staging: &Path,
-    pending: Publication,
-    prepare_site: impl FnOnce() -> Result<Preparation, String>,
-) -> Result<Publication, String> {
+    // Only a pending site needs the verified rows streamed into its signature.
     if pending.fields["pending_site"] != true {
         return Ok(pending);
     }
     let pending = pending.fields;
     let started = Instant::now();
-    let Preparation {
-        selected,
-        web,
-        signature,
-    } = prepare_site()?;
+    let Preparation { web, signature } = prepare(r, rows, base, water)?;
     if pending["signature"] != signature {
         return Err("publication inputs changed during catalogue handoff".into());
     }
-    let river_count = selected.len();
-    drop(selected);
     let target = staging.join("site");
     let phase = memory::Phase::start("site_reload");
     let mut manifest = fs::File::open(target.join("manifest.json")).map_err(|e| e.to_string())?;
@@ -1210,10 +1199,20 @@ mod cache_tests {
             let mut expected = json!({"enabled":true, "files":[], "tiles":5});
             if populated {
                 fs::create_dir(site.join("nested")).unwrap();
-                for name in ["z.html", "nested/Ü.json", "a.txt"] {
+                for name in [
+                    "z.html",
+                    "nested/Ü.json",
+                    "b-long-publication-filename.json",
+                    "a.txt",
+                ] {
                     fs::write(site.join(name), name).unwrap();
                 }
-                for name in ["a.txt", "nested/Ü.json", "z.html"] {
+                for name in [
+                    "a.txt",
+                    "b-long-publication-filename.json",
+                    "nested/Ü.json",
+                    "z.html",
+                ] {
                     expected["files"]
                         .as_array_mut()
                         .unwrap()

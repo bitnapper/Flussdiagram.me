@@ -114,6 +114,16 @@ in der Übergabedatei muss zum Modellbericht passen, bevor Rust die Listen
 eintragsweise gelesen. Bereits als wiederverwendet markierte, erfolgreiche Flüsse mit
 zurückgesetzten Zeiten können unverändert übernommen werden.
 
+Für die Katalogerstellung übergibt Rust die Dateiangaben erfolgreicher
+Flüsse in der temporären Datei `rows.json`. Vor dem regionalen Import liest
+Rust die Einträge einzeln. Für die Veröffentlichung oder die Verarbeitung
+stehender Gewässer behält der Katalogprozess nur die sortierten Fluss-IDs.
+Beide Schritte verwenden dieselbe Liste. Ihre Reihenfolge bestimmt die
+Einträge im Manifest. Mit binärer Suche prüft Rust für jeden Fluss im
+Katalog, ob ein Diagramm verfügbar ist. Für die Signatur verarbeitet Rust
+jeweils nur die Dateiliste eines Flusses. Jeder Durchlauf prüft die
+SHA-256-Summe der gesamten Übergabedatei.
+
 Rust legt die Listen vorübergehend im Ausgabeverzeichnis ab. Dafür muss
 während des Schreibens zusätzlich zum bisherigen und zum neuen Bericht
 Platz für die ausgelagerten Listen vorhanden sein. Die temporären Dateien
@@ -122,17 +132,29 @@ Prüfung der Eingabedatei und vollständigem Schreiben ersetzt.
 
 Beim nativen Build schreibt Rust die Einträge der stehenden Gewässer einzeln
 in eine temporäre Indexdatei. Dadurch entfällt das vollständige Einlesen
-eines separaten Manifests. Nach der Prüfung der Gewässerdateien ergänzt
-Rust Geometrien, Befunde und Fluss-IDs und übernimmt den fertigen Index
-als `waterbodies/index.json`. Format und Prüfsummenverfahren bleiben gleich.
-Die Dateiliste und die Geometriebefunde benötigen weiterhin Speicher
-entsprechend der Größe der Region.
+eines separaten Manifests. Rust ergänzt Geometrien, Befunde und Fluss-IDs
+und legt den fertigen Index als `waterbodies/index.json` im temporären
+Verzeichnis ab.
+
+Beim Schreiben bildet Rust pro Gewässer aus den sortierten Dateipfaden,
+Größen und SHA-256-Werten eine fortlaufende Prüfsumme über alle Detaildateien.
+Beim Erstellen der Dateiliste liest Rust jede neue Detaildatei einmal und
+prüft die Gesamtsumme vor der Übernahme. Der separat erzeugte Index erhält
+wie bisher einen eigenen Eintrag in der Dateiliste. Bei inkrementellen Builds
+vergleicht Rust die komprimierten Daten direkt mit der bisherigen Datei,
+um bei identischem Inhalt den Zeitstempel zu erhalten.
+
+Die Speicherschätzung berücksichtigt den Puffer für die ausgelagerte Liste,
+die Dateiangaben eines Gewässers und die Sortierung der Verzeichnisnamen.
+Die Geometriebefunde und die Zahl der Namen wachsen weiterhin mit der Region.
 
 Wenn nur Teile eines Builds wiederverwendbar sind, prüft Rust die privaten
 Zustandsdateien von Website und stehenden Gewässern einzeln. Die Dateilisten
 werden beim Lesen in temporäre Dateien geschrieben und für die Prüfung der
 Ergebnisprüfsumme sowie den Vergleich mit dem Verzeichnis erneut gelesen.
-Je Verzeichnis hält Rust die sortierten Einträge im Speicher. Fehlende,
+Für die Website und stehende Gewässer sortiert Rust je Verzeichnis nur
+Namen und Dateitypen. Dabei nutzt es dieselbe kompakte Namensdarstellung
+wie die Ausgabekontrolle bei vollständiger Wiederverwendung. Fehlende,
 zusätzliche oder geänderte Dateien verhindern die Wiederverwendung des
 betroffenen Bestands. Die Zustandsdateien behalten ihr bisheriges Format.
 
@@ -140,8 +162,11 @@ Die Ausgabekontrolle prüft große Verzeichnisse mit bis zu vier Workern.
 `--jobs auto` lässt nach Möglichkeit einen CPU-Kern frei und rechnet nach
 1024 MiB Reserve mit 64 MiB pro Prüf-Worker. Ab 1280 MiB verfügbarem RAM
 und fünf logischen CPUs sind damit vier Prüf-Worker möglich. Alle Worker
-teilen sich den Hardlink-Cache. Die Obergrenze für Cache-Einträge begrenzt
-den Speicher für die Sortierung großer Verzeichnisse nicht.
+teilen sich den Hardlink-Cache. Für die Sortierung hält Rust je Verzeichnis
+eine Namensliste im Speicher. Unter Unix speichert es Namen bis 22 Byte
+direkt in der Liste. Längere Namen erhalten eigenen Speicher. Die Sortierung
+verwendet in beiden Fällen die ursprünglichen Bytes des Dateinamens.
+Der Speicherbedarf der Liste wächst weiterhin mit der Anzahl der Einträge.
 Mit `--jobs 1` läuft die Prüfung seriell.
 Bei höheren expliziten Werten gilt die Obergrenze von vier nur für die
 Ausgabekontrolle. Kleine Verzeichnisse kann ein Worker allein bearbeiten.

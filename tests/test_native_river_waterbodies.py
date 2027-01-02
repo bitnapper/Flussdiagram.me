@@ -110,9 +110,16 @@ def test_incremental_retry_after_catalogue_limit_reuses_river(worker, osmium, tm
     import subprocess
     import sys
     from pathlib import Path
+    from flussdiagramme.osm import OsmNode, OsmWay
     from flussdiagramme.resources import default_web_dir
 
     dataset, _ = data("grouped")
+    # Q3 is in the catalogue, but only Q1 has a successful river checkpoint.
+    dataset.nodes[101] = OsmNode(101, 10.05, 51)
+    dataset.nodes[102] = OsmNode(102, 10.06, 51)
+    dataset.ways[101] = OsmWay(101, [101, 102], {
+        "waterway": "stream", "name": "Bach 3", "wikidata": "Q3",
+    })
     source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path / "input.pbf", osmium)
     config = tmp_path / "runtime.json"
     script = Path(__file__).resolve().parents[1] / 'scripts/create-native-runtime-config.py'
@@ -136,3 +143,8 @@ def test_incremental_retry_after_catalogue_limit_reuses_river(worker, osmium, tm
     report = json.loads((root / 'build-report.json').read_text())
     assert report['completed'] and report['cache']['reused'] == 1
     assert report['cache']['rebuilt'] == 0
+    assert report['publication']['rivers'] == 1
+    catalogue = json.loads((root / 'site/catalogue.geojson').read_text())
+    rivers = [f['properties'] for f in catalogue['features']
+              if f['properties']['feature_type'] == 'waterway']
+    assert {r['wikidata_id']: r['diagram_available'] for r in rivers} == {'Q1': True, 'Q3': False}
