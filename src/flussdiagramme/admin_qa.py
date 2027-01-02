@@ -12,6 +12,8 @@ import weakref
 import ijson
 from ijson.common import ObjectBuilder
 
+from .detail_io import unique_fields
+
 
 def report_items(path, *, manifest=False):
     """Skip large unrelated arrays and materialize at most one record at a time."""
@@ -64,13 +66,6 @@ def _state_stamp(path):
     if not stat.S_ISREG(info.st_mode):
         raise ValueError('Keine reguläre Datei')
     return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size
-
-
-def _unique_fields(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError('Doppelter JSON-Schlüssel')
-    return result
 
 
 def _validate_done(state):
@@ -216,7 +211,7 @@ class QaIndex:
             self._state_stamps[path] = stamp
             if stamp is None:
                 return None
-            state = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_unique_fields)
+            state = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_fields)
             validate(state)
             return state
         except (OSError, ValueError, RecursionError) as exc:

@@ -16,11 +16,13 @@ import tempfile
 import threading
 import time
 
-from .detail_io import read_json
+from .detail_io import read_json, unique_fields
 from .build_locks import build_lock_paths
 from .admin_reports import identity, report_source, safe_file
 
 
+ACTIONS = {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'publish_svg', 'pbf_update', 'build', 'upload'}
+STATUSES = {'queued', 'running', 'completed', 'failed', 'cancelled', 'interrupted'}
 EXPORT_REVIEWS = {'tributaries': ('review.json',), 'gkz': ('review.csv', 'review.relations.csv')}
 
 
@@ -108,15 +110,10 @@ class JobManager:
         self.next_cleanup = 0
         state = self.directory / 'jobs.json'
         try:
-            if state.exists():
-                data = json.loads(state.read_text())
-                if (data.get('schema_version') != 1 or data.get('build') != str(project.root)
-                        or not isinstance(data.get('jobs'), list)):
-                    raise ValueError('Ungültiger Auftragsbestand')
-                self.retention_days = self.validate_retention(data.get('retention_days', 6))
+            data = self._read_history(state)
+            if data is not None:
+                self.retention_days = data.get('retention_days', 6)
                 for job in data['jobs']:
-                    if not isinstance(job, dict) or not self.valid_id(job.get('id')):
-                        raise ValueError('Ungültige Auftragskennung')
                     if job['status'] in {'queued', 'running'}:
                         job.update(status='interrupted', finished=now(), error='Konsole wurde vor Auftragsende beendet; nicht automatisch neu gestartet.')
                     self.jobs[job['id']] = job
@@ -149,6 +146,100 @@ class JobManager:
             raise
         self.thread = threading.Thread(target=self._worker, name='flussdiagramme-admin-jobs', daemon=True)
         self.thread.start()
+
+    def _read_history(self, path):
+        """Check the complete snapshot before registering reports or recovering jobs."""
+        try:
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                return None
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError('Keine reguläre Datei')
+            data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_fields)
+            if not isinstance(data, dict):
+                raise ValueError('JSON-Objekt erwartet')
+            if type(data.get('schema_version')) is not int or data['schema_version'] != 1:
+                raise ValueError('Fehlende oder unbekannte schema_version (erwartet 1)')
+            if data.get('build') != str(self.project.root):
+                raise ValueError(f"Gespeicherter Build {data.get('build')!r} passt nicht zum gewählten Build {self.project.root}")
+            if not isinstance(data.get('jobs'), list):
+                raise ValueError('Auftragsliste jobs fehlt oder ist ungültig')
+            self.validate_retention(data.get('retention_days', 6))
+            seen = {}
+            for number, job in enumerate(data['jobs'], 1):
+                try:
+                    self._validate_saved_job(job)
+                    if job['id'] in seen:
+                        raise ValueError(f"Doppelte Kennung {job['id']}")
+                    seen[job['id']] = job
+                except ValueError as exc:
+                    raise ValueError(f'Auftrag {number}: {exc}') from exc
+            for number, job in enumerate(data['jobs'], 1):
+                if job['action'] not in {'publish', 'publish_svg'}:
+                    continue
+                source = seen.get(job['options']['source_job'])
+                expected = 'svg' if job['action'] == 'publish_svg' else 'rebuild'
+                if source and (source['action'] != expected or source['status'] != 'completed'
+                               or source['identity'] != job['identity']):
+                    raise ValueError(f'Auftrag {number}: Vorschau (source_job) passt nicht zur Übernahme')
+            return data
+        except UnicodeDecodeError as exc:
+            raise ValueError(f'{path}: Ungültiges UTF-8 bei Byte {exc.start}') from exc
+        except json.JSONDecodeError as exc:
+            raise ValueError(f'{path}: Ungültiges JSON in Zeile {exc.lineno}, Spalte {exc.colno}') from exc
+        except (ValueError, RecursionError) as exc:
+            raise ValueError(f'{path}: Ungültiger Auftragsbestand: {exc}') from exc
+
+    @classmethod
+    def _validate_saved_job(cls, job):
+        # History can outlive its inputs, tools and source jobs. Never run the
+        # submission preflight or require files that retention may have removed.
+        if not isinstance(job, dict):
+            raise ValueError('JSON-Objekt erwartet')
+        if not cls.valid_id(job.get('id')):
+            raise ValueError('Ungültige Kennung')
+        if not isinstance(job.get('action'), str) or job['action'] not in ACTIONS:
+            raise ValueError('Fehlende oder unbekannte Aktion (action)')
+        if not isinstance(job.get('status'), str) or job['status'] not in STATUSES:
+            raise ValueError('Fehlender oder unbekannter Auftragsstatus (status)')
+        ident = job.get('identity')
+        if job['action'] in {'svg', 'rebuild', 'publish', 'publish_svg', 'tributaries'}:
+            if not isinstance(ident, str) or not identity(ident.removeprefix('waterbody:')):
+                raise ValueError('Ungültige Gewässerkennung (identity)')
+            if job['action'] == 'tributaries' and not ident.startswith('Q'):
+                raise ValueError('Wikidata-Export benötigt eine Q-Kennung (identity)')
+        elif ident is not None:
+            raise ValueError('Unerwartete Gewässerkennung (identity)')
+        options = job.get('options', {})
+        if not isinstance(options, dict):
+            raise ValueError('Ungültige Auftragsoptionen (options)')
+        if job['action'] == 'build' and options.get('mode') not in ('full', 'incremental'):
+            raise ValueError('Ungültiger Build-Modus (options.mode)')
+        if job['action'] == 'upload' and type(options.get('dry_run')) is not bool:
+            raise ValueError('Fehlende oder ungültige Testlaufangabe (options.dry_run)')
+        if job['action'] in {'publish', 'publish_svg'} or 'source_job' in options:
+            if not cls.valid_id(options.get('source_job')) or options['source_job'] == job['id']:
+                raise ValueError('Ungültiger Vorschauverweis (source_job)')
+        for field in ('created', 'started', 'finished', 'published', 'qs_added', 'water_name'):
+            if field in job and not isinstance(job[field], str):
+                raise ValueError(f'Ungültiges Feld {field}')
+        if job.get('returncode') is not None and type(job['returncode']) is not int:
+            raise ValueError('Ungültiger returncode')
+        if job.get('error') is not None and not isinstance(job['error'], str):
+            raise ValueError('Ungültiges Fehlerfeld (error)')
+        if 'cancel_requested' in job and type(job['cancel_requested']) is not bool:
+            raise ValueError('Ungültiges Feld cancel_requested')
+        if 'regions' in job and (not isinstance(job['regions'], list)
+                                 or not all(isinstance(region, str) for region in job['regions'])):
+            raise ValueError('Ungültige Regionsliste (regions)')
+        if 'build_settings' in job and not isinstance(job['build_settings'], dict):
+            raise ValueError('Ungültige Build-Einstellungen (build_settings)')
+        # Escaped lone surrogates and non-finite numbers break the UTF-8 JSON API.
+        try:
+            json.dumps(job, ensure_ascii=False, allow_nan=False).encode('utf-8')
+        except ValueError as exc:
+            raise ValueError('Ungültiger UTF-8- oder JSON-Wert') from exc
 
     def _add_job_names(self, jobs):
         # Resolve older jobs once, not on every poll. Failed builds may only
@@ -288,7 +379,7 @@ class JobManager:
 
     def validate(self, action, ident, options):
         self.project.reload()
-        if action not in {'svg', 'tributaries', 'gkz', 'rebuild', 'publish', 'publish_svg', 'pbf_update', 'build', 'upload'}:
+        if not isinstance(action, str) or action not in ACTIONS:
             raise ValueError('Unbekannte Aktion')
         if action == 'upload':
             if ident is not None or set(options) != {'dry_run'} or type(options['dry_run']) is not bool:

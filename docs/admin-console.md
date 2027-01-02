@@ -367,6 +367,18 @@ zum Beispiel `2026-11-22T19:45:12.123456Z`. Damit sind die Unterordner zeitlich
 sortierbar. Bestehende Hash-Kennungen bleiben gültig, damit gespeicherte
 Übernahmebezüge erhalten bleiben.
 
+Beim Öffnen eines Builds prüft die Konsole zuerst die gesamte `jobs.json`.
+Bei einem ungültigen Bestand bricht sie das Öffnen ab. Sie überschreibt die
+Datei nicht, registriert keine Auftragsberichte und löscht keine abgelaufenen
+Aufträge. Die Fehlermeldung nennt den Dateipfad und bei fehlerhaften Einträgen
+die Position in der Auftragsliste, beginnend mit 1.
+
+Sichere vor einer Korrektur den Auftragsordner einschließlich `jobs.json`.
+Bei abweichendem Build-Pfad prüfe zuerst, ob Ausgabe- und Auftragsordner
+zusammengehören. Bei doppelten Kennungen prüfe die zugehörigen Protokolle
+und Vorschauverweise oder stelle eine intakte Sicherung wieder her. Starte
+die Konsole nach der Korrektur neu.
+
 Unter **Aufträge → Aufbewahrung** lässt sich die Aufbewahrungszeit einstellen.
 Standard sind **6 Tage**, zulässig sind 1 bis 3650 ganze Tage. Die Einstellung
 wird im jeweiligen Admin-Auftragsordner in `jobs.json` gespeichert und bleibt
