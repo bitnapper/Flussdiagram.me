@@ -446,6 +446,16 @@ async function until(predicate) {
     });
   };
   assert.deepEqual(await josm(ids.get("qa-list")), ["?objects=w42"]);
+  const grouped = context.qaRecord({object_type:"way", osm_id:42, rivers:[
+    {entry_id:"Q1", identity:"Q1", name:"Bach", mapped:true},
+    {entry_id:"Q3", identity:"Q3", name:"Graben", mapped:false}
+  ]});
+  assert.match(grouped.textContent, /2 betroffene Gewässer/);
+  assert.match(grouped.textContent, /Bach · Q1.*Auf Karte zeigen/);
+  assert.match(grouped.textContent, /Graben · Q3.*In Prüfliste zeigen/);
+  assert.match(grouped.textContent, /Für alle erledigt/);
+  assert.match(grouped.textContent, /Für alle dauerhaft ausblenden/);
+  assert.deepEqual(await josm(grouped), ["?objects=w42"]);
   const ambiguous = context.qaRecord({code:"ambiguous_waterway_identity", identity:"W53045699",
     object_type:"way", osm_id:53045699, details:{natural:"water", waterway:"ditch"}});
   assert.equal(flatten(ambiguous).find(e => e.tag === "a").href, "https://www.openstreetmap.org/way/53045699");

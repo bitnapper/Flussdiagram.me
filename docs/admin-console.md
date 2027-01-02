@@ -46,24 +46,41 @@ Kategorie, Schweregrad und Prüfquelle lassen sich mit der Suche nach Namen,
 Kennungen und Meldungstext kombinieren. Die Zahlen im Kategoriemenü beziehen
 sich auf alle Einträge der gewählten Ansicht. Die Trefferliste zeigt 50 Einträge pro Seite.
 
-„Erledigt“ blendet nur den gewählten Befund aus. Die Konsole speichert die
-Markierungen lokal in `qa-done.json` im Auftragsverzeichnis. Sie bleiben beim
-Neustart erhalten. Sobald ein Build den Build-Bericht neu schreibt, zeigt die
-Konsole die so markierten Befunde wieder an.
+### Gemeinsame Befunde
+
+Melden mehrere Flussmodelle denselben Befund für dasselbe OSM-Objekt, zeigt
+die Liste ihn einmal. OSM-Typ und ID, Kategorie, Schweregrad, Meldung und
+Prüfdaten müssen übereinstimmen. Strukturelle Befunde, Meldungen ohne
+eindeutiges OSM-Objekt und Wiederholungen innerhalb eines einzelnen Modells
+bleiben getrennt.
+
+Unter „Betroffene Gewässer“ kannst du die zugehörigen Gewässer einzeln auf
+der Karte oder in der Prüfliste öffnen. Die Suche findet auch die Namen und
+Kennungen der weiteren Gewässer. Auf der Karte zählt der Befund bei jedem
+betroffenen Gewässer. Die Aktionen „Für alle erledigt“ und „Für alle dauerhaft
+ausblenden“ wirken auf die gesamte angezeigte Gruppe, auch wenn du die Liste
+auf ein einzelnes Gewässer gefiltert hast.
+
+### Erledigen und Ausblenden
+
+„Erledigt“ blendet einen Befund bis zum nächsten Build aus. Die Konsole
+speichert die Markierungen lokal in `qa-done.json` im Auftragsverzeichnis.
+Sie bleiben beim Neustart erhalten. Sobald ein Build den Build-Bericht neu
+schreibt, zeigt die Konsole die so markierten Befunde wieder an.
 
 „Dauerhaft ausblenden“ gilt auch für künftige Builds. Unter „Ansicht →
 Dauerhaft ausgeblendet“ sind die Einträge alphabetisch nach Kategorie gruppiert.
-Dort kannst du eine Notiz speichern oder die Ausblendung aufheben. Fehlt der
-Befund im aktuellen Build, bleibt der gespeicherte Eintrag bearbeitbar.
+Dort kannst du eine gemeinsame Notiz speichern oder die Ausblendung aufheben.
+Fehlt der Befund im aktuellen Build, bleibt der gespeicherte Eintrag bearbeitbar.
 „Ausblendung entfernen“ sorgt dann dafür, dass der Befund bei erneutem
 Auftreten sichtbar ist.
 
 Die Konsole speichert diese Liste lokal in `qa-hidden.json` im Auftragsverzeichnis.
-Sie vergleicht Prüfquelle, Kategorie, Schweregrad, Gewässerkennung, OSM-Objekt,
-Meldung und Prüfdaten. Ändert sich einer dieser Werte, erscheint der Befund
-wieder zur Prüfung. Der Anzeigename und die Position im Bericht spielen dabei
-keine Rolle. Bei identischen Einträgen gilt die Ausblendung für ein einzelnes
-Vorkommen. Der Build-Bericht bleibt unverändert.
+Bei gemeinsam ausgeblendeten Modellbefunden folgt die Ausblendung dem OSM-Objekt, auch
+wenn sich die zugehörigen Flüsse ändern. Bei anderen Befunden und älteren
+Einzelmarkierungen gilt weiterhin die jeweilige Gewässerkennung. Ändern sich
+Prüfquelle, Kategorie, Schweregrad, OSM-Objekt, Meldung oder Prüfdaten, erscheint
+der Befund wieder zur Prüfung. Der Build-Bericht bleibt unverändert.
 
 Die OSM-Links führen zu den einzelnen Objekten des Befunds. „In JOSM laden“
 öffnet den Knoten, Weg oder die Relation über die lokale JOSM-Fernsteuerung.
