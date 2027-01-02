@@ -23,11 +23,14 @@ pub(super) fn successful_files(rows: &[Value]) -> BTreeMap<String, &Value> {
 }
 
 pub(super) fn digest(path: &Path) -> Result<String, String> {
+    digest_buffered(path, &mut [0; 64 * 1024])
+}
+
+pub(super) fn digest_buffered(path: &Path, buffer: &mut [u8]) -> Result<String, String> {
     let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
-    let mut buffer = [0; 64 * 1024];
     loop {
-        let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        let n = file.read(buffer).map_err(|e| e.to_string())?;
         if n == 0 {
             break;
         }
@@ -417,6 +420,18 @@ fn report_with_digest(root: &Path, value: &Value) -> Result<String, String> {
     digest(&root.join("build-report.json"))
 }
 
+pub(super) struct DigestWriter<W>(pub W, pub Sha256);
+impl<W: Write> Write for DigestWriter<W> {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let n = self.0.write(data)?;
+        self.1.update(&data[..n]);
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.flush()
+    }
+}
+
 pub(super) struct RiverRows(std::io::BufWriter<fs::File>, bool);
 impl RiverRows {
     pub(super) fn new(dir: &Path) -> Result<Self, String> {
@@ -433,11 +448,15 @@ impl RiverRows {
         Ok(())
     }
 
-    pub(super) fn checkpoint(self, root: &Path, report: &Value) -> Result<(), String> {
-        persist_report(root, |file| self.write_to(file, report))
+    pub(super) fn checkpoint(self, root: &Path, report: &Value) -> Result<String, String> {
+        persist_report(root, |file| {
+            let mut writer = DigestWriter(file, Sha256::new());
+            self.write_to(&mut writer, report)?;
+            Ok(format!("{:x}", writer.1.finalize()))
+        })
     }
 
-    pub(super) fn write_to(self, file: &mut fs::File, report: &Value) -> Result<(), String> {
+    pub(super) fn write_to(self, file: &mut impl Write, report: &Value) -> Result<(), String> {
         use std::io::Seek;
         let mut rows = self.0.into_inner().map_err(|e| e.to_string())?;
         rows.rewind().map_err(|e| e.to_string())?;
@@ -464,19 +483,19 @@ impl RiverRows {
     }
 }
 
-fn persist_report(
+fn persist_report<T>(
     root: &Path,
-    write: impl FnOnce(&mut fs::File) -> Result<(), String>,
-) -> Result<(), String> {
+    write: impl FnOnce(&mut fs::File) -> Result<T, String>,
+) -> Result<T, String> {
     let mut temporary = tempfile::Builder::new()
         .prefix(".native-build-report-")
         .tempfile_in(root)
         .map_err(|e| e.to_string())?;
-    write(temporary.as_file_mut())?;
+    let result = write(temporary.as_file_mut())?;
     temporary
         .persist(root.join("build-report.json"))
         .map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -498,7 +517,11 @@ mod tests {
                 file.push(row).unwrap();
             }
             let mut report = json!({"a":1,"rivers":[],"z":true});
-            file.checkpoint(root.path(), &report).unwrap();
+            let written = file.checkpoint(root.path(), &report).unwrap();
+            assert_eq!(
+                written,
+                digest(&root.path().join("build-report.json")).unwrap()
+            );
             report["rivers"] = Value::Array(rows);
             assert_eq!(
                 fs::read(root.path().join("build-report.json")).unwrap(),

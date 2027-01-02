@@ -178,12 +178,25 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
     let reuse_input = if r.incremental && r.output_path.is_dir() && !profile_cache {
         let _output_lock = cache::initialize(&r.output_path, true)?;
         let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
+        let checking = Instant::now();
         let input = noop::input(&r, &plan).ok();
+        if cli == Some(true) {
+            eprintln!(
+                "Rust: verification inputs={:.3}s",
+                checking.elapsed().as_secs_f64()
+            );
+        }
         if let Some((report, receipt)) =
             input.as_ref().and_then(|input| noop::reuse(&r, input, cli))
         {
-            let output = report.persist(&r.output_path)?;
-            let report_digest = cache::digest(&r.output_path.join("build-report.json"))?;
+            let writing = Instant::now();
+            let (output, report_digest) = report.persist(&r.output_path)?;
+            if cli == Some(true) {
+                eprintln!(
+                    "Rust: verification report_write={:.3}s",
+                    writing.elapsed().as_secs_f64()
+                );
+            }
             noop::update_report(&r, receipt, &report_digest)?;
             return Ok(output);
         }
@@ -265,11 +278,10 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
         report["cleanup"] = cleanup;
     }
     let review_digest = report["review_state_sha256"].clone();
-    let output = streamed.persist(&r.output_path)?;
+    let (output, report_digest) = streamed.persist(&r.output_path)?;
     // A failed receipt write must not turn a completed build into a failure.
     if let Some(before) = reuse_input {
         let saved = (|| {
-            let report_digest = cache::digest(&report_path)?;
             let _review_lock = r.review.as_ref().map(review::State::open).transpose()?;
             noop::save(&r, &plan, &review_digest, &before, &report_digest)
         })();
@@ -516,21 +528,10 @@ fn write_catalogue_rows(
     path: &Path,
     rows: &BTreeMap<String, impl serde::Serialize>,
 ) -> Result<String, String> {
-    struct Writer(fs::File, Sha256);
-    impl Write for Writer {
-        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-            let n = self.0.write(data)?;
-            self.1.update(&data[..n]);
-            Ok(n)
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            self.0.flush()
-        }
-    }
     let file = fs::File::create_new(path).map_err(|e| e.to_string())?;
-    let mut writer = std::io::BufWriter::new(Writer(file, Sha256::new()));
+    let mut writer = std::io::BufWriter::new(cache::DigestWriter(file, Sha256::new()));
     serde_json::to_writer(&mut writer, rows).map_err(|e| e.to_string())?;
-    let Writer(_, digest) = writer.into_inner().map_err(|e| e.to_string())?;
+    let cache::DigestWriter(_, digest) = writer.into_inner().map_err(|e| e.to_string())?;
     Ok(format!("{:x}", digest.finalize()))
 }
 

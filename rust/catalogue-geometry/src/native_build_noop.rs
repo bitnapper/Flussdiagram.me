@@ -56,50 +56,108 @@ fn changed(previous: &Value, current: &Value) -> String {
     }
 }
 
-fn tree(root: &Path, path: &Path, hash: &mut Sha256) -> Result<(), String> {
-    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
-    // The separate official-catchment helper owns these additions. They do not
-    // change native models or the generated website snapshot.
-    if relative.parent() == Some(Path::new("site"))
-        && cache::external_catchment(relative.file_name().unwrap())
-    {
-        return Ok(());
-    }
-    let name = relative.to_string_lossy();
-    hash.update((name.len() as u64).to_le_bytes());
-    hash.update(name.as_bytes());
-    if metadata.is_dir() {
-        hash.update(b"directory");
-        let mut entries = fs::read_dir(path)
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-        entries.sort_by_key(|e| e.file_name());
-        for entry in entries {
-            tree(root, &entry.path(), hash)?;
-        }
-    } else if metadata.file_type().is_file() {
-        hash.update(b"file");
-        hash.update(cache::digest(path)?.as_bytes());
-    } else {
-        return Err("non-ordinary file in native snapshot".into());
-    }
-    Ok(())
+// Keep only multiply linked files, and only for one verification pass.
+// A new inode or a metadata change forces a fresh read, even at the same path.
+struct Snapshot {
+    buffer: Vec<u8>,
+    hash: Sha256,
+    #[cfg(unix)]
+    links: std::collections::HashMap<(u64, u64), (FileStamp, String)>,
+    hits: usize,
 }
 
-fn outputs(r: &Request) -> Result<String, String> {
-    let mut hash = Sha256::new();
+#[cfg(unix)]
+type FileStamp = (u64, i64, i64, i64, i64);
+
+impl Snapshot {
+    fn new() -> Self {
+        Self {
+            buffer: vec![0; 64 * 1024],
+            hash: Sha256::new(),
+            #[cfg(unix)]
+            links: Default::default(),
+            hits: 0,
+        }
+    }
+
+    fn file(&mut self, path: &Path, _metadata: &fs::Metadata) -> Result<(), String> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let m = _metadata;
+            if m.nlink() > 1 {
+                let key = (m.dev(), m.ino());
+                let stamp = (
+                    m.size(),
+                    m.mtime(),
+                    m.mtime_nsec(),
+                    m.ctime(),
+                    m.ctime_nsec(),
+                );
+                if let Some((old, digest)) = self.links.get(&key) {
+                    if stamp == *old {
+                        self.hits += 1;
+                        self.hash.update(digest.as_bytes());
+                        return Ok(());
+                    }
+                }
+                let digest = cache::digest_buffered(path, &mut self.buffer)?;
+                self.hash.update(digest.as_bytes());
+                self.links.insert(key, (stamp, digest));
+                return Ok(());
+            }
+        }
+        self.hash
+            .update(cache::digest_buffered(path, &mut self.buffer)?.as_bytes());
+        Ok(())
+    }
+
+    fn tree(&mut self, root: &Path, path: &Path) -> Result<(), String> {
+        let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+        let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
+        // The separate official-catchment helper owns these additions. They do not
+        // change native models or the generated website snapshot.
+        if relative.parent() == Some(Path::new("site"))
+            && cache::external_catchment(relative.file_name().unwrap())
+        {
+            return Ok(());
+        }
+        let name = relative.to_string_lossy();
+        self.hash.update((name.len() as u64).to_le_bytes());
+        self.hash.update(name.as_bytes());
+        if metadata.is_dir() {
+            self.hash.update(b"directory");
+            let mut entries = fs::read_dir(path)
+                .map_err(|e| e.to_string())?
+                .map(|entry| entry.map(|e| e.file_name()))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            entries.sort_unstable();
+            for entry in entries {
+                self.tree(root, &path.join(entry))?;
+            }
+        } else if metadata.file_type().is_file() {
+            self.hash.update(b"file");
+            self.file(path, &metadata)?;
+        } else {
+            return Err("non-ordinary file in native snapshot".into());
+        }
+        Ok(())
+    }
+}
+
+fn outputs(r: &Request) -> Result<(String, usize), String> {
+    let mut snapshot = Snapshot::new();
     for (name, _) in publication::styles(r) {
-        tree(&r.output_path, &r.output_path.join(name), &mut hash)?;
+        snapshot.tree(&r.output_path, &r.output_path.join(name))?;
     }
     for name in [".native-build.json", "rivers", "waterbodies", "site"] {
         let path = r.output_path.join(name);
         if path.try_exists().map_err(|e| e.to_string())? {
-            tree(&r.output_path, &path, &mut hash)?;
+            snapshot.tree(&r.output_path, &path)?;
         }
     }
-    Ok(format!("{:x}", hash.finalize()))
+    Ok((format!("{:x}", snapshot.hash.finalize()), snapshot.hits))
 }
 
 pub(super) fn review_digest(r: &Request) -> Result<Value, String> {
@@ -141,7 +199,7 @@ pub(super) fn save(
     if &review != model_review {
         return Err("review state changed since model processing".into());
     }
-    let value = json!({"schema":4,"input":after,"review":review,"outputs":outputs(r)?,
+    let value = json!({"schema":4,"input":after,"review":review,"outputs":outputs(r)?.0,
         "report":report_digest});
     write_receipt(r, &value)
 }
@@ -205,10 +263,16 @@ pub(super) fn reuse(
         return None;
     }
     eprintln!("Rust: unchanged inputs; verifying native output files before PBF import");
-    if !outputs(r).is_ok_and(|digest| receipt["outputs"] == digest) {
+    let check = Instant::now();
+    let Some((_, hits)) = outputs(r)
+        .ok()
+        .filter(|(digest, _)| receipt["outputs"] == *digest)
+    else {
         eprintln!("Rust: whole-build reuse unavailable: output files changed or unreadable");
         return None;
-    }
+    };
+    let output_time = check.elapsed();
+    let reading = Instant::now();
     let report_path = r.output_path.join("build-report.json");
     let mut streamed = report::Report::read(
         &report_path,
@@ -218,6 +282,13 @@ pub(super) fn reuse(
     )
     .map_err(|e| eprintln!("Rust: whole-build reuse unavailable: build report: {e}"))
     .ok()?;
+    if cli == Some(true) {
+        eprintln!(
+            "Rust: verification outputs={:.3}s hardlink_hits={hits} report_read={:.3}s",
+            output_time.as_secs_f64(),
+            reading.elapsed().as_secs_f64()
+        );
+    }
     let report = &mut streamed.fields;
     if !reusable_report(report) {
         eprintln!("Rust: whole-build reuse unavailable: incompatible or incomplete report");
@@ -304,9 +375,9 @@ mod tests {
         assert!(!reusable_report(&report));
     }
     fn fingerprint(root: &Path) -> String {
-        let mut hash = Sha256::new();
-        tree(root, &root.join("site"), &mut hash).unwrap();
-        format!("{:x}", hash.finalize())
+        let mut snapshot = Snapshot::new();
+        snapshot.tree(root, &root.join("site")).unwrap();
+        format!("{:x}", snapshot.hash.finalize())
     }
     #[test]
     fn detects_same_size_edits_additions_and_deletions() {
@@ -325,6 +396,32 @@ mod tests {
         assert_eq!(original, fingerprint(root));
         fs::remove_file(root.join("site/a")).unwrap();
         assert_ne!(original, fingerprint(root));
+    }
+    #[test]
+    #[cfg(unix)]
+    fn hardlinks_keep_all_names_and_are_read_once_per_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let site = root.join("site");
+        fs::create_dir(&site).unwrap();
+        let a = site.join("a");
+        let b = site.join("b");
+        fs::write(&a, "one").unwrap();
+        fs::write(&b, "one").unwrap();
+        let expected = fingerprint(root);
+        fs::remove_file(&b).unwrap();
+        fs::hard_link(&a, &b).unwrap();
+        let mut snapshot = Snapshot::new();
+        snapshot.tree(root, &site).unwrap();
+        assert_eq!(snapshot.hits, 1);
+        assert_eq!(format!("{:x}", snapshot.hash.finalize()), expected);
+        fs::write(&a, "two").unwrap();
+        assert_ne!(fingerprint(root), expected);
+        let mut snapshot = Snapshot::new();
+        snapshot.tree(root, &a).unwrap();
+        fs::write(&b, "longer").unwrap();
+        snapshot.tree(root, &b).unwrap();
+        assert_eq!(snapshot.hits, 0);
     }
     #[test]
     fn catchment_helper_does_not_invalidate_native_snapshot() {
