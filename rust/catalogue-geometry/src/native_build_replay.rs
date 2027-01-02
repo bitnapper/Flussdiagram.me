@@ -172,10 +172,11 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
         .tempdir_in(&output_path)
         .map_err(|e| e.to_string())?;
     plan["output_path"] = json!(output_path);
+    let files = cache::successful_files(&rows);
     let (water, publication, _) = processes::isolated_catalogue(
         &r,
         plan,
-        cache::successful_files(&rows),
+        (files.len(), files),
         &signature,
         &report.dataset_counts,
         staging.path(),
