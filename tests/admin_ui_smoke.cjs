@@ -703,6 +703,14 @@ async function until(predicate) {
   await pollJobs();
   assert.match(ids.get("pbf-status").textContent, /läuft/);
   assert.match(ids.get("pbf-log").textContent, /21% geladen/);
+  queued.returncode = 0;
+  await pollJobs();
+  assert.match(ids.get("job-list").textContent, /Nachverarbeitung läuft/);
+  assert.match(ids.get("active-tasks").textContent, /Nachverarbeitung/);
+  assert.ok(ids.get("pbf-update").disabled);
+  assert.doesNotMatch(ids.get("job-list").textContent, /Abbrechen/);
+  delete queued.returncode;
+  await pollJobs();
   pbfText = "Sequenz 43";
   await pollJobs(); // unchanged job JSON still refreshes the live log
   assert.match(ids.get("pbf-log").textContent, /Sequenz 43/);

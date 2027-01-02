@@ -6,6 +6,7 @@ from pathlib import Path
 import shlex
 import shutil
 import sys
+import threading
 
 import pytest
 
@@ -78,6 +79,41 @@ def test_console_reloads_new_manifest_after_full_build(builds):
     job = builds.submit('build', options={'mode': 'full', 'replace': True})
     wait_for(lambda: builds.jobs[job['id']]['status'] == 'completed')
     assert not builds.project.entries
+
+
+@pytest.mark.parametrize('manifest', ['valid', 'missing', 'invalid'])
+def test_build_status_waits_for_manifest_reload(builds, monkeypatch, manifest):
+    entered, release = threading.Event(), threading.Event()
+    reload_project = builds.project.reload
+
+    def delayed_reload():
+        if threading.current_thread() is builds.thread and builds.jobs[builds.current]['returncode'] is not None:
+            entered.set()
+            assert release.wait(5)
+        reload_project()
+
+    monkeypatch.setattr(builds.project, 'reload', delayed_reload)
+    path = shlex.quote(str(builds.project.site / 'manifest.json'))
+    script = {'valid': """echo '{"rivers":[]}' > """, 'missing': 'rm ', 'invalid': 'echo invalid > '}
+    (builds.project_root / 'scripts/build.sh').write_text(script[manifest] + path + '\n')
+    job = builds.submit('build', options={'mode': 'full', 'replace': True})
+    try:
+        assert entered.wait(5)
+        pending, = builds.listing()
+        assert pending['returncode'] == 0 and pending['status'] == 'running'
+        assert 'finished' not in pending and not pending['files']
+        builds.cancel(job['id'])
+        assert not builds.listing()[0].get('cancel_requested')
+    finally:
+        release.set()
+    wait_for(lambda: builds.listing()[0].get('finished'))
+    result, = builds.listing()
+    if manifest == 'valid':
+        assert result['status'] == 'completed' and not builds.project.entries
+    else:
+        assert result['status'] == 'failed' and 'Manifest' in result['error']
+    saved, = json.loads((builds.directory / 'jobs.json').read_text())['jobs']
+    assert saved['status'] == result['status'] and saved['finished'] == result['finished']
 
 
 def test_build_child_can_acquire_its_native_lock(builds):
