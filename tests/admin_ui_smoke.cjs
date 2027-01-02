@@ -123,7 +123,7 @@ const allRows = [
 ];
 allRows.push({key: "object:waterbody:Q1", identity: "Q1", entry_id: "waterbody:Q1", name: "Testsee", entity_kind: "waterbody", status: "published", source: "Build", reason: "", bbox: [10,50,11,51]});
 let holdJobsOnce = false, releaseJobs = null, holdLogFor = null, releaseLog = null;
-let persistenceError = null, historyWarning = null;
+let persistenceError = null, historyWarning = null, recoveryWarning = null;
 let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, releaseCancel = null,
   holdStart = false, holdCancel = false, loseStartResponse = false, pbfPosts = 0, cancelIds = [], pbfText = "Sequenz 1";
 let jobs = [],
@@ -166,7 +166,7 @@ async function fetch(url, options) {
     return result({count:1,text:"Q1|P403|Q2\n"});
   }
   if (path.pathname === "/api/settings") {
-    const settings = {retention_days:6,directory:"/test/dist-admin",cleanup_error:null};
+    const settings = {retention_days:6,directory:"/test/dist-admin",cleanup_error:null,recovery_warning:recoveryWarning};
     if (options?.method === "POST") {
       assert.equal(options.headers["X-CSRF-Token"],"csrf");
       assert.deepEqual(JSON.parse(options.body),{retention_days:12});
@@ -542,7 +542,12 @@ async function until(predicate) {
   ids.get("job-retention-days").value = "12";
   await ids.get("job-retention-form").onsubmit({preventDefault(){}});
   assert.equal(ids.get("job-retention-days").value,"12");
-  assert.match(ids.get("job-retention-notice").textContent,/gespeichert/);
+  assert.match(ids.get("job-retention-notice").textContent,/gespeichert.*bereinigt/);
+  recoveryWarning = "Bereinigung pausiert. Neueste Notfallsicherung: jobs-recovery-test.json";
+  await ids.get("job-retention-form").onsubmit({preventDefault(){}});
+  assert.match(ids.get("job-retention-notice").textContent,/gespeichert.*pausiert.*jobs-recovery/);
+  assert.doesNotMatch(ids.get("job-retention-notice").textContent,/wurden bereinigt/);
+  recoveryWarning = null;
   assert.match(ids.get("result-count").textContent, /2 Treffer/);
   const failed = ids.get("record-list").children.find(e => e.textContent.includes("Fehlerfall"));
   await failed.onclick();

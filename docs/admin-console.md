@@ -374,10 +374,17 @@ Prozessabbruch ohne reguläres Beenden ist keine Notfallsicherung gewährleistet
 Beim Start weisen Terminal und Oberfläche auf die neueste Notfallsicherung hin.
 Die Konsole liest weiterhin ausschließlich `jobs.json` als Auftragsbestand.
 Sie übernimmt keine Sicherung automatisch und startet daraus keine Aufträge.
-Vergleiche bei beendeter Konsole die Sicherung mit `jobs.json` und bewahre
-vor Änderungen beide Fassungen auf. Die automatische Bereinigung entfernt
-keine Notfallsicherungen. Verschiebe geprüfte Sicherungen aus dem Auftragsordner,
-damit der Hinweis beim nächsten Start entfällt.
+Solange mindestens eine Notfallsicherung im Auftragsordner liegt, pausiert
+die Bereinigung für alle Aufträge. Protokolle, Vorschauen und Exporte bleiben
+auch dann erhalten, wenn du eine kürzere Aufbewahrungszeit speicherst. Neue
+Aufträge können weiterhin laufen. Kann die Konsole den Ordner nicht auf
+Notfallsicherungen prüfen, pausiert sie die Bereinigung ebenfalls.
+
+Vergleiche die Sicherungen mit `jobs.json` und bewahre vor Änderungen beide
+Fassungen auf. Verschiebe alle geprüften Notfallsicherungen aus dem
+Auftragsordner. Beim nächsten regulären Bereinigungslauf gilt wieder die
+eingestellte Frist. Für eine sofortige Bereinigung kannst du die Frist unter
+**Aufträge → Aufbewahrung** erneut speichern. Ein Neustart ist dafür nicht nötig.
 
 Nach dem Ende des Prozesses bleibt der Auftrag während der Nachverarbeitung
 aktiv. Das Protokoll ist weiterhin verfügbar. Abbrechen ist jetzt nicht mehr
@@ -430,6 +437,8 @@ Aufträge sowie ihre transitiv benötigten Quellaufträge sind geschützt.
 Die Bereinigung erfolgt beim Start, beim Speichern der Aufbewahrungszeit sowie
 im Leerlauf stündlich und vor weiteren Aufträgen, höchstens einmal pro Stunde.
 Eine verkürzte Frist gilt beim Speichern sofort, auch für bisherige Hash-Ordner.
+Solange die Bereinigung wegen einer Notfallsicherung pausiert, wird die neue
+Frist erst beim nächsten freigegebenen Bereinigungslauf angewendet.
 Manuell gelöschte Auftragsordner werden beim nächsten Bereinigen auch aus der
 Historie entfernt. Unbekannte Ordner und Symlink-Ordner werden nicht verfolgt
 oder gelöscht; Löschfehler werden in den Aufbewahrungseinstellungen angezeigt.

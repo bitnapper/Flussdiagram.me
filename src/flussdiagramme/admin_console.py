@@ -178,8 +178,8 @@ class Handler(BaseHTTPRequestHandler):
                     sources = list(dict.fromkeys(source for source in [*reports, *sorted(used_sources)]
                                                  if source in used_sources))
                     warnings = [*project.warnings, *project.qa.state_errors.values()]
-                    if self.server.jobs.recovery_warning:
-                        warnings.append(self.server.jobs.recovery_warning)
+                    if recovery_warning := self.server.jobs.recovery_warning:
+                        warnings.append(recovery_warning)
                     self.send(200, dict(build=str(project.root), site=str(project.site),
                         problems=sum(needs_review(r) for r in project.rows),
                         counts=dict(Counter(r['status'] for r in project.rows)),

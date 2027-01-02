@@ -846,14 +846,16 @@ function tab(name, selected) {
     if (qaChanged) refreshInspection();
   }
 }
-function showRetention(data) {
+function showRetention(data, saved = false) {
   $("job-retention-days").value = data.retention_days;
   $("job-directory").textContent = `Auftragsordner: ${data.directory} · Neue Unterordner verwenden UTC-Zeitstempel (ISO 8601).`;
   $("job-retention-days").disabled = false;
   $("job-retention-save").disabled = false;
   state.retentionLoaded = true;
-  $("job-retention-notice").textContent = data.cleanup_error
-    ? `Aufbewahrung gespeichert. Bereinigung unvollständig: ${data.cleanup_error}` : "";
+  const message = data.recovery_warning || (data.cleanup_error
+    ? `Bereinigung unvollständig: ${data.cleanup_error}`
+    : saved ? "Abgelaufene Aufträge wurden bereinigt." : "");
+  $("job-retention-notice").textContent = (saved ? "Aufbewahrung gespeichert. " : "") + message;
 }
 async function loadRetention() {
   try {
@@ -869,8 +871,7 @@ $("job-retention-form").onsubmit = async (event) => {
     const data = await request("/api/settings", {
       retention_days: Number($("job-retention-days").value),
     });
-    showRetention(data);
-    if (!data.cleanup_error) $("job-retention-notice").textContent = "Aufbewahrung gespeichert. Abgelaufene Aufträge wurden bereinigt.";
+    showRetention(data, true);
     await jobs();
     await records();
   } catch (error) {
