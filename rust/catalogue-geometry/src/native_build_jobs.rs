@@ -1,4 +1,4 @@
-//! Bounded native model threads; memory estimates are not an RSS limit.
+//! Bounded native model and verification threads; memory estimates are not an RSS limit.
 use super::*;
 
 pub(super) fn validate(jobs: &Value) -> bool {
@@ -86,7 +86,19 @@ fn memory() -> Option<f64> {
         .filter(|v| v.is_finite() && *v >= 0.0)
         .reduce(f64::min)
 }
-fn resolve(jobs: &Value, count: usize, cpus: usize, memory: Option<f64>) -> (usize, Value) {
+const MODEL_MIB: usize = 512;
+// Verification shares the hardlink cache. Each walker has a 64 KiB read
+// buffer and spools groups above 256 KiB to disk. Allow room for directory
+// entries and allocator overhead even on trees larger than D-A-CH.
+const VERIFY_MIB: usize = 64;
+
+fn resolve(
+    jobs: &Value,
+    count: usize,
+    cpus: usize,
+    memory: Option<f64>,
+    worker_mib: usize,
+) -> (usize, Value) {
     if let Some(n) = jobs.as_u64() {
         return (
             (n as usize).min(count.max(1)),
@@ -94,21 +106,30 @@ fn resolve(jobs: &Value, count: usize, cpus: usize, memory: Option<f64>) -> (usi
         );
     }
     let cpu = cpus.saturating_sub(1).max(1);
-    let ram = memory.map(|m| (((m - 1024.0).max(0.0) / 512.0) as usize).max(1));
+    let ram = memory.map(|m| (((m - 1024.0).max(0.0) / worker_mib as f64) as usize).max(1));
     let workers = 4.min(cpu).min(count.max(1)).min(ram.unwrap_or(usize::MAX));
     (
         workers,
         json!({"mode":"auto","cpu_count":cpus,"cpu_limit":cpu,
         "task_limit":count.max(1),"hard_limit":4,"available_memory_mib":memory,
-        "memory_reserve_mib":1024,"worker_memory_mib":512,"memory_limit":ram}),
+        "memory_reserve_mib":1024,"worker_memory_mib":worker_mib,"memory_limit":ram}),
     )
 }
 pub(super) fn host(jobs: &Value, count: usize) -> (usize, Value) {
+    host_limits(jobs, count, MODEL_MIB)
+}
+
+pub(super) fn verification(jobs: &Value) -> usize {
+    host_limits(jobs, 4, VERIFY_MIB).0
+}
+
+fn host_limits(jobs: &Value, count: usize, worker_mib: usize) -> (usize, Value) {
     resolve(
         jobs,
         count,
         std::thread::available_parallelism().map_or(1, usize::from),
         if jobs == "auto" { memory() } else { None },
+        worker_mib,
     )
 }
 #[cfg(test)]
@@ -120,8 +141,8 @@ mod tests {
             let pages = (1024 * 1024 / size) as u32;
             let available = macos_mib(1024 * pages, 512 * pages, 1536 * pages, size);
             assert_eq!(available, Some(2048.0));
-            assert_eq!(resolve(&json!("auto"), 8, 8, available).0, 2);
-            assert_eq!(resolve(&json!(4), 8, 8, available).0, 4);
+            assert_eq!(resolve(&json!("auto"), 8, 8, available, MODEL_MIB).0, 2);
+            assert_eq!(resolve(&json!(4), 8, 8, available, MODEL_MIB).0, 4);
         }
         assert_eq!(macos_mib(0, 1, 0, 4096), Some(0.0));
         assert_eq!(macos_mib(100, 0, 100, 0), None);
@@ -136,11 +157,25 @@ mod tests {
     }
 
     #[test]
+    fn verification_limits_are_independent_of_model_memory() {
+        let auto = |cpus, memory| resolve(&json!("auto"), 4, cpus, memory, VERIFY_MIB).0;
+        assert_eq!(auto(8, Some(0.0)), 1);
+        assert_eq!(auto(8, Some(1151.0)), 1);
+        assert_eq!(auto(8, Some(1152.0)), 2);
+        assert_eq!(auto(8, Some(1279.0)), 3);
+        assert_eq!(auto(8, Some(1280.0)), 4);
+        assert_eq!(auto(3, Some(2048.0)), 2);
+        assert_eq!(auto(8, None), 4);
+        assert_eq!(verification(&json!(1)), 1);
+        assert_eq!(verification(&json!(32)), 4);
+    }
+
+    #[test]
     fn scheduling_limits_and_unknown_ram() {
         for cpus in 0..8 {
             for tasks in 0..8 {
                 for memory in [None, Some(0.0), Some(1536.0), Some(2048.0), Some(16384.0)] {
-                    let (n, r) = resolve(&json!("auto"), tasks, cpus, memory);
+                    let (n, r) = resolve(&json!("auto"), tasks, cpus, memory, MODEL_MIB);
                     assert!((1..=4).contains(&n));
                     assert!(n <= tasks.max(1) && n <= cpus.saturating_sub(1).max(1));
                     if let Some(m) = r["memory_limit"].as_u64() {
@@ -149,8 +184,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(resolve(&json!(14), 2, 1, Some(0.0)).0, 2);
-        assert_eq!(resolve(&json!("auto"), 8, 8, Some(2048.0)).0, 2);
-        assert_eq!(resolve(&json!("auto"), 8, 8, None).0, 4);
+        assert_eq!(resolve(&json!(14), 2, 1, Some(0.0), MODEL_MIB).0, 2);
+        assert_eq!(resolve(&json!("auto"), 8, 8, Some(2048.0), MODEL_MIB).0, 2);
+        assert_eq!(resolve(&json!("auto"), 8, 8, None, MODEL_MIB).0, 4);
     }
 }

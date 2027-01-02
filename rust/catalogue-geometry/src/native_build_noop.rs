@@ -227,7 +227,7 @@ fn outputs(r: &Request) -> Result<(String, Stats, usize), String> {
     let workers = r
         .jobs
         .as_ref()
-        .map_or_else(|| r.workers.clamp(1, 4), |mode| jobs::host(mode, 4).0);
+        .map_or_else(|| r.workers.clamp(1, 4), jobs::verification);
     let links = Links::default();
     let mut walker = Walker::new(&links);
     let mut hash = Sha256::new();
