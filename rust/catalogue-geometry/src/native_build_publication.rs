@@ -6,6 +6,7 @@ use std::io::{BufReader, BufWriter, Seek, Write};
 const STATE: &str = ".native-publication-state.json";
 const BACKUP: &str = ".native-site-backup";
 
+#[cfg(test)]
 fn hash(value: &impl serde::Serialize) -> String {
     let mut digest = Sha256::new();
     serde_json::to_writer(&mut digest, value).expect("serializable publication signature");
@@ -286,7 +287,7 @@ fn files(
     directory: &Path,
     depth: usize,
     limits: Limits,
-    emit: &mut impl FnMut(Value) -> Result<(), String>,
+    emit: &mut dyn FnMut(Value) -> Result<(), String>,
 ) -> Result<(), String> {
     if depth > 4 {
         return Err("publication directory depth exceeded".into());
@@ -336,19 +337,70 @@ struct FileList {
     count: usize,
 }
 
+struct ListWriter {
+    writer: BufWriter<fs::File>,
+    count: usize,
+}
+
+impl ListWriter {
+    fn new() -> std::io::Result<Self> {
+        Ok(Self {
+            writer: BufWriter::with_capacity(256 * 1024, tempfile::tempfile()?),
+            count: 0,
+        })
+    }
+    fn push(&mut self, entry: &Value) -> std::io::Result<()> {
+        serde_json::to_writer(&mut self.writer, entry)?;
+        self.writer.write_all(b"\n")?;
+        self.count += 1;
+        Ok(())
+    }
+    fn finish(self) -> std::io::Result<FileList> {
+        Ok(FileList {
+            file: self.writer.into_inner().map_err(|e| e.into_error())?,
+            count: self.count,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for FileList {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, SeqAccess, Visitor};
+        struct Entries;
+        impl<'de> Visitor<'de> for Entries {
+            type Value = FileList;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a snapshot file list")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<FileList, A::Error> {
+                let mut writer = ListWriter::new().map_err(A::Error::custom)?;
+                while let Some(entry) = seq.next_element::<Value>()? {
+                    writer.push(&entry).map_err(A::Error::custom)?;
+                }
+                writer.finish().map_err(A::Error::custom)
+            }
+        }
+        d.deserialize_seq(Entries)
+    }
+}
+
 impl FileList {
     fn capture(root: &Path, limit: Limits) -> Result<Self, String> {
-        let file = tempfile::tempfile().map_err(|e| e.to_string())?;
-        let mut writer = BufWriter::with_capacity(256 * 1024, file);
-        let mut count = 0;
-        files(root, root, 0, limit, &mut |entry| {
-            serde_json::to_writer(&mut writer, &entry).map_err(|e| e.to_string())?;
-            writer.write_all(b"\n").map_err(|e| e.to_string())?;
-            count += 1;
-            Ok(())
-        })?;
-        let file = writer.into_inner().map_err(|e| e.to_string())?;
-        Ok(Self { file, count })
+        Self::collect(|emit| files(root, root, 0, limit, emit))
+    }
+
+    fn collect(
+        visit: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let mut writer = ListWriter::new().map_err(|e| e.to_string())?;
+        visit(&mut |entry| writer.push(&entry).map_err(|e| e.to_string()))?;
+        writer.finish().map_err(|e| e.to_string())
+    }
+
+    fn reader(&self) -> Result<BufReader<&fs::File>, String> {
+        let mut file = &self.file;
+        file.rewind().map_err(|e| e.to_string())?;
+        Ok(BufReader::with_capacity(256 * 1024, file))
     }
 }
 
@@ -356,9 +408,7 @@ impl serde::Serialize for FileList {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::{Error, SerializeSeq};
         use std::io::BufRead;
-        let mut file = &self.file;
-        file.rewind().map_err(S::Error::custom)?;
-        let mut reader = BufReader::with_capacity(256 * 1024, file);
+        let mut reader = self.reader().map_err(S::Error::custom)?;
         let mut line = String::new();
         let mut seq = serializer.serialize_seq(Some(self.count))?;
         for _ in 0..self.count {
@@ -395,38 +445,123 @@ impl serde::Serialize for Publication {
     }
 }
 
-fn reused(root: &Path, signature: &str, limit: Limits) -> Option<Value> {
+impl<'de> Deserialize<'de> for Publication {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Fields {
+            files: Option<FileList>,
+            #[serde(flatten)]
+            rest: serde_json::Map<String, Value>,
+        }
+        let Fields { files, mut rest } = Fields::deserialize(d)?;
+        if files.is_some() {
+            rest.insert("files".into(), Value::Null);
+        }
+        Ok(Self {
+            fields: Value::Object(rest),
+            files,
+        })
+    }
+}
+
+impl Publication {
+    pub(super) fn capture(
+        mut fields: Value,
+        visit: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
+    ) -> Result<Self, String> {
+        fields["files"] = Value::Null;
+        Ok(Self {
+            fields,
+            files: Some(FileList::collect(visit)?),
+        })
+    }
+
+    // Only the inline and diagnostic APIs require an owned JSON tree.
+    pub(super) fn into_value(mut self) -> Result<Value, String> {
+        if let Some(files) = self.files {
+            self.fields["files"] = serde_json::to_value(files).map_err(|e| e.to_string())?;
+        }
+        Ok(self.fields)
+    }
+
+    pub(super) fn save(&self, path: &Path, signature: &str) -> Result<(), String> {
+        let mut digest = Sha256::new();
+        serde_json::to_writer(&mut digest, self).map_err(|e| e.to_string())?;
+        let state = json!({"schema_version":1,"signature":signature,
+            "result_sha256":format!("{:x}",digest.finalize()),"result":null});
+        let mut writer = BufWriter::new(fs::File::create(path).map_err(|e| e.to_string())?);
+        serde_json::to_writer(&mut writer, &cache::ReplaceField(&state, "result", self))
+            .map_err(|e| e.to_string())?;
+        writer.flush().map_err(|e| e.to_string())
+    }
+
+    pub(super) fn verified(
+        state: &Path,
+        signature: &str,
+        limit: u64,
+        visit: impl FnOnce(&mut dyn FnMut(Value) -> Result<(), String>) -> Result<(), String>,
+        estimate: &str,
+    ) -> Option<Self> {
+        use std::io::BufRead;
+        #[derive(Deserialize)]
+        struct State {
+            schema_version: u64,
+            signature: String,
+            result_sha256: String,
+            result: Publication,
+        }
+        let meta = fs::symlink_metadata(state).ok()?;
+        if !meta.is_file() || meta.len() > limit {
+            return None;
+        }
+        let mut input = fs::File::open(state).ok()?.take(limit.saturating_add(1));
+        let state: State =
+            serde_json::from_reader(BufReader::with_capacity(64 * 1024, &mut input)).ok()?;
+        if input.limit() == 0 || state.schema_version != 1 || state.signature != signature {
+            return None;
+        }
+        let mut result = state.result;
+        let mut digest = Sha256::new();
+        serde_json::to_writer(&mut digest, &result).ok()?;
+        if format!("{:x}", digest.finalize()) != state.result_sha256 {
+            return None;
+        }
+        let list = result.files.as_ref()?;
+        let mut reader = list.reader().ok()?;
+        let mut line = String::new();
+        let mut remaining = list.count;
+        visit(&mut |actual| {
+            line.clear();
+            if remaining == 0
+                || reader.read_line(&mut line).map_err(|e| e.to_string())? == 0
+                || serde_json::from_str::<Value>(&line).map_err(|e| e.to_string())? != actual
+            {
+                return Err("snapshot file mismatch".into());
+            }
+            remaining -= 1;
+            Ok(())
+        })
+        .ok()?;
+        if remaining != 0 {
+            return None;
+        }
+        result.fields["cache_status"] = json!("reused");
+        result.fields["phase_seconds"] = json!({});
+        result.fields[estimate] = json!(0);
+        Some(result)
+    }
+}
+
+fn reused(root: &Path, signature: &str, limit: Limits) -> Option<Publication> {
     let root = root.join("site");
     cache::directory(&root).ok()?;
-    let state = root.join(STATE);
-    if !fs::symlink_metadata(&state).ok()?.file_type().is_file() {
-        return None;
-    }
-    let text = read(&state, limit.file).ok()?;
-    let mut state: Value = serde_json::from_str(&text).ok()?;
-    drop(text);
-    let mut result = state["result"].take();
-    if state["schema_version"] != 1
-        || state["signature"] != signature
-        || state["result_sha256"] != hash(&result)
-    {
-        return None;
-    }
-    let mut expected = result["files"].as_array()?.iter();
-    files(&root, &root, 0, limit, &mut |actual| {
-        if expected.next() != Some(&actual) {
-            return Err("publication file mismatch".into());
-        }
-        Ok(())
-    })
-    .ok()?;
-    if expected.next().is_some() {
-        return None;
-    }
-    result["cache_status"] = json!("reused");
-    result["phase_seconds"] = json!({});
-    result["estimated_plan_bytes"] = json!(0);
-    Some(result)
+    Publication::verified(
+        &root.join(STATE),
+        signature,
+        limit.file,
+        |emit| files(&root, &root, 0, limit, emit),
+        "estimated_plan_bytes",
+    )
 }
 
 struct Preparation {
@@ -439,7 +574,7 @@ fn prepare(
     r: &Request,
     selected: &BTreeMap<String, impl serde::Serialize>,
     base: &str,
-    water: &Value,
+    water: &Publication,
 ) -> Result<Preparation, String> {
     let web = r
         .website
@@ -456,21 +591,27 @@ fn prepare(
         rivers: &'a BTreeMap<String, T>,
         schema_version: u32,
         waterbodies_enabled: bool,
-        waterbody_files: Option<&'a Value>,
+        waterbody_files: Option<&'a FileList>,
         website: Option<&'a Value>,
     }
-    let signature = hash(&Signature {
-        base,
-        publication_limit_bytes: r.publication_limit_bytes,
-        region_bbox: json!(r
-            .publication_bbox
-            .or(r.selection.as_ref().and_then(|s| s.region_bbox))),
-        rivers: selected,
-        schema_version: 2,
-        waterbodies_enabled: r.waterbodies,
-        waterbody_files: water.get("files"),
-        website: web.as_ref().map(|w| &w.signature),
-    });
+    let mut digest = Sha256::new();
+    serde_json::to_writer(
+        &mut digest,
+        &Signature {
+            base,
+            publication_limit_bytes: r.publication_limit_bytes,
+            region_bbox: json!(r
+                .publication_bbox
+                .or(r.selection.as_ref().and_then(|s| s.region_bbox))),
+            rivers: selected,
+            schema_version: 2,
+            waterbodies_enabled: r.waterbodies,
+            waterbody_files: water.files.as_ref(),
+            website: web.as_ref().map(|w| &w.signature),
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    let signature = format!("{:x}", digest.finalize());
     Ok(Preparation {
         selected: selected.keys().cloned().collect(),
         web,
@@ -482,8 +623,8 @@ pub(super) fn cached(
     r: &Request,
     rows: &BTreeMap<String, impl serde::Serialize>,
     base: &str,
-    water: &Value,
-) -> Result<Option<Value>, String> {
+    water: &Publication,
+) -> Result<Option<Publication>, String> {
     if !r.incremental {
         return Ok(None);
     }
@@ -532,7 +673,7 @@ pub(super) fn publish(
     r: &Request,
     rows: &[Value],
     base: &str,
-    water: &Value,
+    water: &Publication,
     staging: &Path,
 ) -> Result<Value, String> {
     build(
@@ -543,7 +684,8 @@ pub(super) fn publish(
         water,
         staging,
         SiteMode::Inline,
-    )
+    )?
+    .into_value()
 }
 
 pub(super) enum SiteMode {
@@ -556,10 +698,10 @@ pub(super) fn build(
     r: &Request,
     rows: &BTreeMap<String, impl serde::Serialize>,
     base: &str,
-    water: &Value,
+    water: &Publication,
     staging: &Path,
     mode: SiteMode,
-) -> Result<Value, String> {
+) -> Result<Publication, String> {
     let Preparation {
         selected,
         web,
@@ -624,7 +766,11 @@ pub(super) fn build(
     }
     let publication_limit = Limits::from(r).publication;
     let mut water_index = if r.waterbodies {
-        for ack in water["files"].as_array().ok_or("missing waterbody files")? {
+        use std::io::BufRead;
+        let list = water.files.as_ref().ok_or("missing waterbody files")?;
+        for line in list.reader()?.lines() {
+            let ack: Value = serde_json::from_str(&line.map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
             let path = ack["path"].as_str().ok_or("invalid waterbody path")?;
             if path != "waterbodies/index.json" {
                 link(
@@ -747,14 +893,11 @@ pub(super) fn build(
     let pending = json!({"pending_site":true,"bbox":bbox,"signature":signature,"estimate":estimate,
         "water_count":water_count,"elapsed":started.elapsed().as_secs_f64()});
     if defer {
-        Ok(pending)
+        Ok(pending.into())
     } else {
         drop(selected);
         drop(web);
-        serde_json::to_value(finish_pending(r, staging, pending, || {
-            prepare(r, rows, base, water)
-        })?)
-        .map_err(|e| e.to_string())
+        finish_pending(r, staging, pending.into(), || prepare(r, rows, base, water))
     }
 }
 
@@ -762,9 +905,9 @@ pub(super) fn resume<T: serde::Serialize>(
     r: &Request,
     read_rows: impl FnOnce() -> Result<BTreeMap<String, T>, String>,
     base: &str,
-    water: &Value,
+    water: &Publication,
     staging: &Path,
-    pending: Value,
+    pending: Publication,
 ) -> Result<Publication, String> {
     // Cached and disabled publications never reopen the handoff. Keep the
     // raw file lists only until the publication signature has been checked.
@@ -776,12 +919,13 @@ pub(super) fn resume<T: serde::Serialize>(
 fn finish_pending(
     r: &Request,
     staging: &Path,
-    pending: Value,
+    pending: Publication,
     prepare_site: impl FnOnce() -> Result<Preparation, String>,
 ) -> Result<Publication, String> {
-    if pending["pending_site"] != true {
-        return Ok(pending.into());
+    if pending.fields["pending_site"] != true {
+        return Ok(pending);
     }
+    let pending = pending.fields;
     let started = Instant::now();
     let Preparation {
         selected,
@@ -845,16 +989,7 @@ fn finish_pending(
         fields: result,
         files: Some(files),
     };
-    let mut digest = Sha256::new();
-    serde_json::to_writer(&mut digest, &result).map_err(|e| e.to_string())?;
-    let state = json!({"schema_version":1,"signature":signature,
-        "result_sha256":format!("{:x}", digest.finalize()),"result":null});
-    let mut writer =
-        BufWriter::new(fs::File::create(target.join(STATE)).map_err(|e| e.to_string())?);
-    serde_json::to_writer(&mut writer, &cache::ReplaceField(&state, "result", &result))
-        .map_err(|e| e.to_string())?;
-    writer.flush().map_err(|e| e.to_string())?;
-    drop(writer);
+    result.save(&target.join(STATE), &signature)?;
     waterbodies::install_named(&r.output_path, &target, "site", BACKUP)?;
     phase.complete();
     Ok(result)
@@ -1089,6 +1224,10 @@ mod cache_tests {
                 fields: json!({"enabled":true,"files":null,"tiles":5}),
                 files: Some(FileList::capture(site, limits(4096)).unwrap()),
             };
+            let restored: Publication =
+                serde_json::from_slice(&serde_json::to_vec(&result).unwrap()).unwrap();
+            assert_eq!(hash(&restored), hash(&expected));
+            assert_eq!(serde_json::to_value(&restored).unwrap(), expected);
             assert_eq!(hash(&result), hash(&expected));
             assert_eq!(
                 serde_json::to_vec(&result).unwrap(),
@@ -1114,6 +1253,28 @@ mod cache_tests {
     }
 
     #[test]
+    fn streamed_state_rejects_invalid_limits_hashes_and_lists() {
+        let root = tempfile::tempdir().unwrap();
+        snapshot(root.path());
+        let path = root.path().join("site").join(STATE);
+        let bytes = fs::read(&path).unwrap();
+        let limit = bytes.len() as u64;
+        assert!(reused(root.path(), "fixture", limits(limit)).is_some());
+        assert!(reused(root.path(), "fixture", limits(limit - 1)).is_none());
+        assert!(reused(root.path(), "other", limits(4096)).is_none());
+        let mut state: Value = serde_json::from_slice(&bytes).unwrap();
+        state["result_sha256"] = json!("bad");
+        fs::write(&path, state.to_string()).unwrap();
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
+        state["result"]["files"].as_array_mut().unwrap().reverse();
+        state["result_sha256"] = json!(hash(&state["result"]));
+        fs::write(&path, state.to_string()).unwrap();
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
+        fs::write(&path, &bytes[..bytes.len() - 1]).unwrap();
+        assert!(reused(root.path(), "fixture", limits(4096)).is_none());
+    }
+
+    #[test]
     fn official_catchment_additions_do_not_invalidate_native_publication() {
         let root = tempfile::tempdir().unwrap();
         let original = snapshot(root.path());
@@ -1132,6 +1293,7 @@ mod cache_tests {
         }
         let result = reused(root.path(), "fixture", limits(4096))
             .expect("GKZ helper must preserve the native cache");
+        let result = serde_json::to_value(result).unwrap();
         assert_eq!(result["files"], original["files"]);
         assert_eq!(result["cache_status"], "reused");
         assert_eq!(result["phase_seconds"], json!({}));

@@ -478,7 +478,7 @@ pub(super) fn isolated_catalogue(
     counts: &Value,
     staging: &Path,
     snapshot: Value,
-) -> Result<(Value, publication::Publication, f64), String> {
+) -> Result<(publication::Publication, publication::Publication, f64), String> {
     let mut input = json!({"snapshot":snapshot,"staging":staging,"base":base,"counts":counts,"bbox":r.publication_bbox});
     input["plan"] = plan;
     let path = staging.join("rows.json");
@@ -498,7 +498,7 @@ pub(super) fn isolated_catalogue(
     #[cfg(not(test))]
     child("catalogue", &input)?;
     let file = fs::File::open(staging.join("handoff.json")).map_err(|e| e.to_string())?;
-    let (water, pending, seconds): (Value, Value, f64) =
+    let (water, pending, seconds): (publication::Publication, publication::Publication, f64) =
         serde_json::from_reader(BufReader::new(file)).map_err(|e| e.to_string())?;
     let publication = publication::resume(
         r,
@@ -669,7 +669,7 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
         phase.complete();
         result
     } else {
-        json!({"enabled":false})
+        json!({"enabled":false}).into()
     };
     let publication = if r.publication {
         let phase = memory::Phase::start("publication");
@@ -686,7 +686,7 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
         phase.complete();
         result
     } else {
-        json!({"enabled":false})
+        json!({"enabled":false}).into()
     };
     let phase = memory::Phase::start("finalization_release_dataset");
     store.discard_batch_key("region");
@@ -704,14 +704,26 @@ fn write_result(
     report_hash: &str,
     started: Instant,
     import_seconds: f64,
-    water: Value,
-    publication: impl serde::Serialize,
+    water: publication::Publication,
+    publication: publication::Publication,
 ) -> Result<(), String> {
-    let mut result = json!({"report_sha256":report_hash,"process_id":std::process::id(),
-        "seconds":started.elapsed().as_secs_f64(),"import_seconds":import_seconds,
-        "waterbodies":null,"publication":null});
-    result["waterbodies"] = water;
-    let result = cache::ReplaceField(&result, "publication", publication);
+    #[derive(serde::Serialize)]
+    struct ResultFields<'a> {
+        import_seconds: f64,
+        process_id: u32,
+        publication: publication::Publication,
+        report_sha256: &'a str,
+        seconds: f64,
+        waterbodies: publication::Publication,
+    }
+    let result = ResultFields {
+        import_seconds,
+        process_id: std::process::id(),
+        publication,
+        report_sha256: report_hash,
+        seconds: started.elapsed().as_secs_f64(),
+        waterbodies: water,
+    };
     // Reuse the recoverable report-temporary prefix for a kill during writing.
     let mut temp = tempfile::Builder::new()
         .prefix(".native-build-report-")
