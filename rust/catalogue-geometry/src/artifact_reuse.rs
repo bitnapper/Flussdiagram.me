@@ -36,6 +36,15 @@ pub(crate) fn link(previous: &Path, target: &Path, len: u64, expected: impl Read
     matching(previous, len, expected).is_some() && fs::hard_link(previous, target).is_ok()
 }
 
+// The publisher still has the exact compressed bytes and an open output file.
+pub(crate) fn preserve_stamp_from_bytes(previous: &Path, staged: &File, bytes: &[u8]) {
+    if let Some(time) =
+        matching(previous, bytes.len() as u64, bytes).and_then(|m| m.modified().ok())
+    {
+        let _ = staged.set_modified(time);
+    }
+}
+
 // Recomputed details are already written in a private staging directory.
 // Preserve their timestamps before the cache and site share the new inode.
 pub(crate) fn preserve_stamp(previous: &Path, staged: &Path) {

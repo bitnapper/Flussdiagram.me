@@ -240,6 +240,7 @@ struct Outputs<'a> {
     root: &'a Path,
     limit: u64,
     files: Vec<Value>,
+    previous: Option<&'a Path>,
 }
 impl Outputs<'_> {
     fn write(&mut self, path: &str, content: &str) -> Result<(), String> {
@@ -263,6 +264,12 @@ impl Outputs<'_> {
             content.as_bytes()
         };
         file.write_all(bytes).map_err(|e| e.to_string())?;
+        if let Some(previous) = self
+            .previous
+            .filter(|_| path.ends_with("/waterbody.json.gz"))
+        {
+            crate::artifact_reuse::preserve_stamp_from_bytes(&previous.join(path), &file, bytes);
+        }
         self.files.push(
             json!({"path":path,"bytes":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes))}),
         );
@@ -277,10 +284,41 @@ pub fn run() -> Result<Value, String> {
     build(r, None)
 }
 
+// Records are sorted by ID. Within one ID the writer can emit SVG before
+// GeoJSON, so order that small group like the snapshot directory walk.
+#[derive(Default)]
+pub(crate) struct FileDigest(Sha256);
+
+impl FileDigest {
+    pub(crate) fn push(&mut self, ack: &Value) -> Result<(), String> {
+        serde_json::to_writer(&mut self.0, ack).map_err(|e| e.to_string())?;
+        self.0.update(b"\n");
+        Ok(())
+    }
+
+    fn drain_group(&mut self, files: &mut Vec<Value>) -> Result<(), String> {
+        files.sort_unstable_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+        for ack in files.drain(..) {
+            self.push(&ack)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(self) -> [u8; 32] {
+        self.0.finalize().into()
+    }
+}
+
+pub(crate) struct NativeOptions {
+    pub shared_styles: bool,
+    pub browser: bool,
+    pub incremental: bool,
+}
+
 /// Reuse the same publisher inside the direct build without a worker roundtrip.
 struct NativePlan<'a> {
-    browser: bool,
-    shared_styles: bool,
+    options: NativeOptions,
+    digest: &'a mut FileDigest,
     count: usize,
     fallback: &'a crate::connected_waterbodies::CompactGeometry,
     next: &'a mut dyn FnMut() -> Result<String, String>,
@@ -291,22 +329,23 @@ pub(crate) fn publish(
     value: Value,
     count: usize,
     fallback: &crate::connected_waterbodies::CompactGeometry,
-    shared_styles: bool,
-    browser: bool,
+    options: NativeOptions,
     mut next: impl FnMut() -> Result<String, String>,
     mut emit_entry: impl FnMut(&str) -> Result<(), String>,
-) -> Result<Value, String> {
+) -> Result<[u8; 32], String> {
+    let mut digest = FileDigest::default();
     build(
         serde_json::from_value(value).map_err(|e| e.to_string())?,
         Some(NativePlan {
-            browser,
-            shared_styles,
+            options,
+            digest: &mut digest,
             count,
             fallback,
             next: &mut next,
             emit_entry: &mut emit_entry,
         }),
-    )
+    )?;
+    Ok(digest.finish())
 }
 
 fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String> {
@@ -375,6 +414,10 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
         root: temp.path(),
         limit: r.output_limit_bytes,
         files: Vec::new(),
+        previous: native
+            .as_ref()
+            .filter(|p| p.options.incremental)
+            .map(|_| source.as_path()),
     };
     let mut diagrams = Vec::new();
     let mut remove = Vec::new();
@@ -433,7 +476,7 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
                     .map(text)
                     .unwrap_or(Ok(default))
             };
-            let river_path = if native.as_ref().is_some_and(|p| p.browser) {
+            let river_path = if native.as_ref().is_some_and(|p| p.options.browser) {
                 format!("rivers/{river_id}/river.json.gz")
             } else {
                 path("river_json", format!("rivers/{river_id}/river.json"))?
@@ -441,7 +484,9 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
             let river = read(&source, &river_path, r.input_limit_bytes)?;
             let pair = match river {
                 ReadArtifact::Missing => None,
-                ReadArtifact::Value(mut m) if native.as_ref().is_some_and(|p| p.browser) => {
+                ReadArtifact::Value(mut m)
+                    if native.as_ref().is_some_and(|p| p.options.browser) =>
+                {
                     let geometry = m
                         .as_object_mut()
                         .and_then(|o| o.remove("geojson"))
@@ -514,7 +559,7 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
             "unavailable_river_artifacts".into(),
             scalar(json!(unavailable))?,
         )?;
-        let browser = native.as_ref().is_some_and(|p| p.browser);
+        let browser = native.as_ref().is_some_and(|p| p.options.browser);
         if browser {
             diagram.set("center".into(), scalar(data["center"].clone())?)?;
         }
@@ -528,7 +573,7 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
                     data,
                     &result["primary"],
                     true,
-                    native.as_ref().is_some_and(|p| p.shared_styles),
+                    native.as_ref().is_some_and(|p| p.options.shared_styles),
                 )?,
             )?;
         }
@@ -585,6 +630,7 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
         if let Some(plan) = native.as_mut() {
             // The native index consumes each completed entry immediately.
             (plan.emit_entry)(&entry.encode())?;
+            plan.digest.drain_group(&mut out.files)?;
         } else {
             push(
                 manifest

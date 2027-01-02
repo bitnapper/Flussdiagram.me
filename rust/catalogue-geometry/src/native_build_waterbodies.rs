@@ -13,8 +13,13 @@ fn plan_bytes(
     count: usize,
     geometry: Option<usize>,
 ) -> Option<usize> {
-    // Conservative allowance for file acknowledgements and their paths.
-    let metadata = count.checked_mul(8192)?;
+    // Two slots per root entry cover Vec growth. The publication list is
+    // spooled with a 256 KiB buffer and only one group of acknowledgements.
+    let slot = std::mem::size_of::<(directory::Name, fs::FileType)>();
+    let metadata = count
+        .checked_add(1)?
+        .checked_mul(2 * slot)?
+        .checked_add(256 * 1024 + 8192)?;
     findings
         .checked_add(largest)?
         .checked_mul(16)?
@@ -24,7 +29,11 @@ fn plan_bytes(
 
 #[test]
 fn streamed_plan_accounts_for_retained_metadata_and_rejects_overflow() {
-    assert_eq!(plan_bytes(5, 10, 2, Some(13)), Some(15 * 16 + 16384 + 13));
+    let fixed = plan_bytes(0, 0, 0, Some(0)).unwrap();
+    assert!(fixed >= 256 * 1024);
+    assert_eq!(plan_bytes(5, 10, 0, Some(13)), Some(fixed + 15 * 16 + 13));
+    let large = plan_bytes(0, 0, 230_000, Some(0)).unwrap();
+    assert!(large > fixed && large < 32 * 1024 * 1024);
     assert_eq!(plan_bytes(0, usize::MAX, 1, Some(0)), None);
     assert_eq!(plan_bytes(0, 0, usize::MAX, Some(0)), None);
     assert_eq!(plan_bytes(1, 0, 0, None), None);
@@ -325,7 +334,7 @@ pub(super) fn publish(
     };
     phase.complete();
     // Only one waterbody and its connections are live at once. Findings
-    // and file acknowledgements still grow with the region.
+    // and the sorted directory names still grow with the region.
     let mut bytes = SerializedBytes::default();
     serde_json::to_writer(&mut bytes, &prepared).map_err(|e| e.to_string())?;
     let estimate = plan_bytes(bytes.0, largest_record, count, fallback.working_bytes())
@@ -362,12 +371,15 @@ pub(super) fn publish(
         "geos_library":features["geos_library"],"geos_version":features["geos_version"]});
     let index_path = staging.join("waterbody-index.json");
     let mut index = WaterIndex::new(&index_path, r.file_limit_bytes)?;
-    let ack = crate::waterbody_publication::publish(
+    let expected = crate::waterbody_publication::publish(
         request,
         count,
         &fallback,
-        r.website.is_some(),
-        r.browser(),
+        crate::waterbody_publication::NativeOptions {
+            shared_styles: r.website.is_some(),
+            browser: r.browser(),
+            incremental: r.incremental,
+        },
         || {
             records
                 .next()
@@ -381,36 +393,46 @@ pub(super) fn publish(
     publish_phase.complete();
     phase.complete();
     let phase = memory::Phase::start("waterbody_install");
-    let published = publication.join("result");
-    for ack in ack["files"]
-        .as_array()
-        .ok_or("missing waterbody file acknowledgements")?
-    {
-        let path = ack["path"].as_str().ok_or("missing waterbody path")?;
-        if file(&published.join(path), path, r.file_limit_bytes)? != *ack {
-            return Err("standing-water publication hash mismatch".into());
-        }
-        if r.incremental && path.ends_with("/waterbody.json.gz") {
-            crate::artifact_reuse::preserve_stamp(&r.output_path.join(path), &published.join(path));
-        }
-    }
-    let snapshot = published.join("waterbodies");
+    let snapshot = publication.join("result/waterbodies");
     if !snapshot.exists() {
         fs::create_dir(&snapshot).map_err(|e| e.to_string())?;
     }
-    let published_count = ack["count"].clone();
-    drop(ack);
     index.finish(&mut water_features, &findings, &ids)?;
     drop(water_features);
     fs::rename(index_path, snapshot.join("index.json")).map_err(|e| e.to_string())?;
-    let mut result = json!({"enabled":true,"cache_status":"published","count":published_count,
+    let mut result = json!({"enabled":true,"cache_status":"published","count":count,
         "plan_estimated_bytes":estimate,"phase_seconds":{"total":started.elapsed().as_secs_f64()}});
     result["geometry_findings"] = findings;
-    let result = Publication::capture(result, |emit| visit_files(&snapshot, r.into(), emit))?;
+    let result = capture_verified(result, &snapshot, r.into(), expected)?;
     result.save(&snapshot.join(STATE), &signature)?;
     install(&r.output_path, &snapshot)?;
     phase.complete();
     Ok(result)
+}
+
+fn capture_verified(
+    result: Value,
+    snapshot: &Path,
+    limits: Limits,
+    expected: [u8; 32],
+) -> Result<Publication, String> {
+    let mut actual = crate::waterbody_publication::FileDigest::default();
+    let mut has_index = false;
+    let publication = Publication::capture(result, |emit| {
+        visit_files(snapshot, limits, &mut |ack| {
+            // The aggregate index is created separately after the detail writer exits.
+            if ack["path"] == "waterbodies/index.json" {
+                has_index = true;
+            } else {
+                actual.push(&ack)?;
+            }
+            emit(ack)
+        })
+    })?;
+    if !has_index || actual.finish() != expected {
+        return Err("standing-water publication hash mismatch".into());
+    }
+    Ok(publication)
 }
 
 // Keep the index private until the publisher and all artifact checks succeed.
@@ -613,4 +635,46 @@ fn waterbody_snapshot_rejects_symlinks_at_both_levels() {
             .contains("invalid standing-water snapshot"));
         fs::remove_file(path).unwrap();
     }
+}
+
+#[test]
+fn verification_requires_matching_files_and_index_before_install() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let limits = Limits {
+        file: 128,
+        publication: 1024,
+    };
+    let index = root.join("index.json");
+    fs::write(&index, "index").unwrap();
+    let mut digest = crate::waterbody_publication::FileDigest::default();
+    let verify = |hash| capture_verified(json!({"enabled":true}), root, limits, hash);
+    assert!(verify(crate::waterbody_publication::FileDigest::default().finish()).is_ok());
+    for id in ["Q1", "Q10", "W-1"] {
+        fs::create_dir(root.join(id)).unwrap();
+        let name = format!("{id}/waterbody.json.gz");
+        let path = root.join(&name);
+        fs::write(&path, id).unwrap();
+        digest
+            .push(&file(&path, &format!("waterbodies/{name}"), 128).unwrap())
+            .unwrap();
+    }
+    let expected = digest.finish();
+    let result = verify(expected).unwrap().into_value().unwrap();
+    assert_eq!(
+        result["files"],
+        json!(snapshot_files(root, limits).unwrap())
+    );
+    fs::remove_file(&index).unwrap();
+    assert!(verify(expected).is_err());
+    fs::write(&index, "index").unwrap();
+    let detail = root.join("Q1/waterbody.json.gz");
+    fs::write(&detail, "Q2").unwrap();
+    assert!(verify(expected).is_err());
+    fs::write(&detail, "Q1").unwrap();
+    fs::write(root.join("Q1/extra"), "unexpected").unwrap();
+    assert!(verify(expected).is_err());
+    fs::remove_file(root.join("Q1/extra")).unwrap();
+    fs::remove_file(detail).unwrap();
+    assert!(verify(expected).is_err());
 }
