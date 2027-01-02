@@ -186,7 +186,8 @@ async function fetch(url, options) {
       problems: 2,
       counts: { published: 2, error: 1, review: 1 },
       sources: ["Build", "review.csv"],
-      warnings: [],
+      warnings: recoveryWarning ? [recoveryWarning] : [],
+      recovery_warning: recoveryWarning,
       total: 4,
       unmapped: 1,
       rebuild_enabled: true,
@@ -333,7 +334,7 @@ async function fetch(url, options) {
       await new Promise(resolve => { releaseJobs = resolve; });
       return result({jobs:snapshot, persistence_error:null});
     }
-    return result({jobs, persistence_error:persistenceError, history_warning:historyWarning});
+    return result({jobs, persistence_error:persistenceError, history_warning:historyWarning, recovery_warning:recoveryWarning, cleanup_error:null});
   }
   if (path.pathname.endsWith("output.log") && controlledPbf) {
     const body = pbfText;
@@ -547,7 +548,22 @@ async function until(predicate) {
   await ids.get("job-retention-form").onsubmit({preventDefault(){}});
   assert.match(ids.get("job-retention-notice").textContent,/gespeichert.*pausiert.*jobs-recovery/);
   assert.doesNotMatch(ids.get("job-retention-notice").textContent,/wurden bereinigt/);
+  await context.summary();
+  assert.equal(ids.get("notice").textContent, recoveryWarning);
+  ids.get("job-retention-days").value = "17";
+  context.notice("Anderer Hinweis");
   recoveryWarning = null;
+  await pollJobs();
+  assert.doesNotMatch(ids.get("job-retention-notice").textContent,/pausiert|wurden bereinigt/);
+  assert.equal(ids.get("notice").textContent, "Anderer Hinweis");
+  recoveryWarning = "Bereinigung pausiert. Neueste Notfallsicherung: neu.json";
+  await pollJobs();
+  assert.match(ids.get("job-retention-notice").textContent,/neu.json/);
+  assert.match(ids.get("notice").textContent,/Anderer Hinweis.*neu.json/);
+  recoveryWarning = null;
+  await pollJobs();
+  assert.equal(ids.get("notice").textContent, "Anderer Hinweis");
+  assert.equal(ids.get("job-retention-days").value, "17");
   assert.match(ids.get("result-count").textContent, /2 Treffer/);
   const failed = ids.get("record-list").children.find(e => e.textContent.includes("Fehlerfall"));
   await failed.onclick();

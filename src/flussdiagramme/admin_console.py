@@ -183,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send(200, dict(build=str(project.root), site=str(project.site),
                         problems=sum(needs_review(r) for r in project.rows),
                         counts=dict(Counter(r['status'] for r in project.rows)),
-                        sources=sources, warnings=warnings,
+                        sources=sources, warnings=warnings, recovery_warning=recovery_warning,
                         total=len(project.rows), unmapped=sum(not r['bbox'] for r in project.rows),
                         rebuild_enabled=self.server.jobs.rebuild_enabled,
                         build_enabled=self.server.jobs.build_enabled,

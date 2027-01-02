@@ -62,7 +62,8 @@ const badge = (status) =>
     `badge ${/^[a-z_]+$/.test(status) ? status : ""}`,
   );
 function notice(message) {
-  $("notice").textContent = message || "";
+  state.notice = message;
+  $("notice").textContent = [message, state.recoveryWarning].filter(Boolean).join(" · ");
 }
 async function request(url, body) {
   const options =
@@ -229,7 +230,8 @@ async function summary() {
     ...data.sources.map((s) => new Option(s, s)),
   );
   $("source").value = data.sources.includes(source) ? source : "";
-  notice(data.warnings.join(" · "));
+  if (state.recoveryWarning === undefined) state.recoveryWarning = data.recovery_warning || null;
+  notice(data.warnings.filter(warning => warning !== data.recovery_warning).join(" · "));
 }
 async function records() {
   const generation = ++state.generation,
@@ -852,8 +854,19 @@ function showRetention(data, saved = false) {
   $("job-retention-days").disabled = false;
   $("job-retention-save").disabled = false;
   state.retentionLoaded = true;
-  const message = data.recovery_warning || (data.cleanup_error
-    ? `Bereinigung unvollständig: ${data.cleanup_error}`
+  updateRetentionStatus(data, {saved, force: true});
+}
+function updateRetentionStatus(data, {saved = false, force = false} = {}) {
+  const warning = data.recovery_warning || null;
+  const cleanupError = data.cleanup_error || null;
+  if (!force && warning === state.recoveryWarning && cleanupError === state.cleanupError) return;
+  if (warning !== state.recoveryWarning) {
+    state.recoveryWarning = warning;
+    notice(state.notice);
+  }
+  state.cleanupError = cleanupError;
+  const message = warning || (cleanupError
+    ? `Bereinigung unvollständig: ${cleanupError}`
     : saved ? "Abgelaufene Aufträge wurden bereinigt." : "");
   $("job-retention-notice").textContent = (saved ? "Aufbewahrung gespeichert. " : "") + message;
 }
@@ -986,6 +999,7 @@ async function jobs() {
   const data = snapshot.jobs;
   state.persistenceError = snapshot.persistence_error;
   state.historyWarning = snapshot.history_warning;
+  updateRetentionStatus(snapshot);
   const signature = JSON.stringify(data);
   state.pbf.loaded = true;
   state.pbf.pollError = false;

@@ -172,3 +172,23 @@ def test_unreadable_snapshot_directory_blocks_cleanup(manager, monkeypatch):
             manager.cleanup(force=True)
             assert 'fixture denied' in manager.settings()['recovery_warning']
         assert old.is_dir() and old.name in manager.jobs
+
+
+def test_job_poll_refreshes_recovery_status_without_running_cleanup(http):
+    server, call = http
+    directory = server.jobs.directory
+    snapshot = directory / 'jobs-recovery-2026-12-22T15:30:20.417880Z.json'
+
+    def poll():
+        status, _, body = call('/api/jobs?state=1')
+        assert status == 200
+        return json.loads(body)
+
+    before = poll()
+    assert not before['recovery_warning']
+    snapshot.write_bytes(b'not read')
+    assert str(snapshot) in poll()['recovery_warning']
+    assert snapshot.read_bytes() == b'not read'
+    snapshot.unlink()
+    assert poll() == before
+    assert json.loads(call('/api/jobs')[2]) == before['jobs']
