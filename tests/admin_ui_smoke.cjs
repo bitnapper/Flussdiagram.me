@@ -446,6 +446,10 @@ async function until(predicate) {
     });
   };
   assert.deepEqual(await josm(ids.get("qa-list")), ["?objects=w42"]);
+  const ambiguous = context.qaRecord({code:"ambiguous_waterway_identity", identity:"W53045699",
+    object_type:"way", osm_id:53045699, details:{natural:"water", waterway:"ditch"}});
+  assert.equal(flatten(ambiguous).find(e => e.tag === "a").href, "https://www.openstreetmap.org/way/53045699");
+  assert.deepEqual(await josm(ambiguous), ["?objects=w53045699"]);
   assert.deepEqual(await josm(context.qaRecord({code:"disconnected_main_relation", identity:"Q1",
     details:{relation_ids:[9,17]}})), [
     "?objects=r9&relation_members=false", "?objects=r9&relation_members=true",

@@ -295,6 +295,14 @@ sämtliche Wege des Flusseintrags zum Umriss gehören und keiner eine
 Fließstrecke ist. Die OSM-Weg-IDs bleiben beim See im Kartenkatalog erhalten.
 Eine gemeinsame Wikidata-ID genügt für diese Zusammenführung nicht.
 
+Ist ein geschlossener Weg oder ein Multipolygon zugleich als stehendes Gewässer
+und als Fließstrecke getaggt, meldet die strukturelle QA
+`ambiguous_waterway_identity` mit einem Verweis auf das OSM-Objekt.
+Fehlt zusätzlich `water=*` bei `natural=water`, bleibt der Hinweis
+`missing_water_type` erhalten. Bei identischer Veröffentlichungs-ID hat das
+erfolgreich erzeugte Flussdiagramm Vorrang. Getrennte Wasserflächen mit
+derselben Wikidata-ID können weiterhin unter ihrer eigenen OSM-ID erscheinen.
+
 Der öffentliche Bestand liegt unter `dist-dach/site/`. Nur diesen Ordner
 veröffentlichen. Berichte, Cache- und Review-Zustand liegen außerhalb des
 öffentlichen Bestands. Fehler einzelner Gewässer werden im Build-Report

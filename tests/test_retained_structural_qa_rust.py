@@ -61,3 +61,21 @@ def test_missing_water_type_for_ways_and_relations_respects_selection(worker):
             assert session.dataset_structural_qa('water', selection) == findings
             assert {f.wikidata_id for f in findings} == expected
             assert all(f.code == 'missing_water_type' and f.severity == 'warning' for f in findings)
+
+
+def test_ambiguous_waterway_requires_standing_polygon_and_flow(worker):
+    from flussdiagramme.osm import OsmRelation, OsmWay
+    from flussdiagramme.structural_qa_rust import collect
+
+    dataset = data("base")
+    tags = {"natural": "water", "water": "pond", "waterway": "ditch"}
+    dataset.ways[30] = OsmWay(30, [1, 2, 3], tags)
+    dataset.ways[31] = OsmWay(31, [1, 2, 3, 1], dict(tags, water="river"))
+    dataset.ways[32] = OsmWay(32, [1, 2, 3, 1], dict(tags, waterway="yes"))
+    dataset.relations[33] = OsmRelation(33, dict(tags, type="multipolygon"), [])
+    with RustWorkerSession(worker) as session:
+        session.import_dataset("source", dataset)
+        for selection, expected in [(None, [("relation", 33)]), ({"R33"}, [("relation", 33)]), (set(), [])]:
+            rows = collect(dataset, selection, rust_command=worker)
+            assert session.dataset_structural_qa("source", selection) == rows
+            assert [(r.object_type, r.osm_id) for r in rows if r.code == "ambiguous_waterway_identity"] == expected

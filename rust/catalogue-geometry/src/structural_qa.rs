@@ -264,8 +264,23 @@ fn check<'a>(
     let mut out = Vec::new();
     // A water polygon need not have a river identity. Check it during the
     // existing scan, without retaining its geometry or requesting more data.
-    let mut check_water = |kind: &str, id: i64, tags: &Tags| {
-        if raw::tag(tags, "natural") != "water" || !raw::tag(tags, "water").trim().is_empty() {
+    let mut check_water = |kind: &str, id: i64, tags: &Tags, nodes: Option<&WayNodes>| {
+        let natural = raw::tag(tags, "natural");
+        let landuse = raw::tag(tags, "landuse");
+        if natural != "water" && landuse != "reservoir" {
+            return;
+        }
+        let water = raw::tag(tags, "water");
+        let waterway = raw::tag(tags, "waterway");
+        let ambiguous = raw::flowing(waterway)
+            && match nodes {
+                Some(ids) => ids.len() >= 4 && ids.first() == ids.last(),
+                None => raw::tag(tags, "type") == "multipolygon",
+            }
+            && crate::connected_waterbodies::standing_kind(natural, landuse, water, waterway)
+                .is_some();
+        let missing = natural == "water" && water.trim().is_empty();
+        if !ambiguous && !missing {
             return;
         }
         let prefix = if kind == "way" { "W" } else { "R" };
@@ -278,14 +293,23 @@ fn check<'a>(
             return;
         }
         let label = if kind == "way" { "Way" } else { "Relation" };
-        out.push(finding("missing_water_type",
-            format!("OSM-{label} {id} trägt natural=water ohne Angabe des Gewässertyps. Bitte water=* prüfen."),
-            "warning", identity, Some(kind), Some(id), json!({"natural":"water"})));
+        if ambiguous {
+            out.push(finding("ambiguous_waterway_identity",
+                format!("OSM-{label} {id} ist zugleich als Wasserfläche und als Fließstrecke (waterway={waterway}) erfasst. Bitte Flächen- und Linienzuordnung prüfen."),
+                "warning", identity, Some(kind), Some(id),
+                json!({"natural":natural,"landuse":landuse,"water":water,"waterway":waterway})));
+        }
+        if missing {
+            out.push(finding("missing_water_type",
+                format!("OSM-{label} {id} trägt natural=water ohne Angabe des Gewässertyps. Bitte water=* prüfen."),
+                "warning", identity, Some(kind), Some(id), json!({"natural":"water"})));
+        }
     };
     for rel in input {
-        check_water("relation", rel.id, &rel.tags);
+        check_water("relation", rel.id, &rel.tags, None);
     }
-    let ordered_ways = ordered_ways.inspect(|way| check_water("way", way.key, way.tags));
+    let ordered_ways =
+        ordered_ways.inspect(|way| check_water("way", way.key, way.tags, Some(way.nodes)));
     let waterway_relations: Vec<_> = input
         .iter()
         .filter(|rel| {

@@ -443,22 +443,37 @@ fn truth(v: &Value) -> bool {
         Value::Number(v) => v.as_f64() != Some(0.),
     }
 }
-fn kind(tags: &Value) -> Option<&'static str> {
-    if tags["waterway"] == "riverbank"
-        || tags["natural"] != "water" && tags["landuse"] != "reservoir"
-    {
+pub(super) fn standing_kind(
+    natural: &str,
+    landuse: &str,
+    water: &str,
+    waterway: &str,
+) -> Option<&'static str> {
+    if waterway == "riverbank" || natural != "water" && landuse != "reservoir" {
         return None;
     }
-    let k = if truth(&tags["water"]) {
-        tags["water"].as_str()?
-    } else if tags["landuse"] == "reservoir" {
-        "reservoir"
-    } else {
-        "water"
-    };
-    ["lake", "pond", "reservoir", "basin", "water"]
-        .into_iter()
-        .find(|candidate| *candidate == k)
+    match water {
+        "" if landuse == "reservoir" => Some("reservoir"),
+        "" | "water" => Some("water"),
+        "lake" => Some("lake"),
+        "pond" => Some("pond"),
+        "reservoir" => Some("reservoir"),
+        "basin" => Some("basin"),
+        _ => None,
+    }
+}
+
+fn kind(tags: &Value) -> Option<&'static str> {
+    standing_kind(
+        tags["natural"].as_str().unwrap_or_default(),
+        tags["landuse"].as_str().unwrap_or_default(),
+        if truth(&tags["water"]) {
+            tags["water"].as_str()?
+        } else {
+            ""
+        },
+        tags["waterway"].as_str().unwrap_or_default(),
+    )
 }
 fn identity(props: &Value) -> Result<&str, String> {
     (if truth(&props["river_id"]) {
@@ -872,6 +887,11 @@ fn prepare(
             .filter(|q| !selected.contains(q))
             .map(str::to_owned)
             .unwrap_or_else(|| format!("{}{id}", if relation { "R" } else { "W" }));
+        // The OSM fallback may itself be the ID of a rendered waterway.
+        // Keep its diagram and never publish a second page under the same ID.
+        if selected.contains(identity.as_str()) {
+            continue;
+        }
         let group = groups.entry(identity).or_insert_with(|| Group {
             qid: q,
             kind: k.to_owned(),
