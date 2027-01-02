@@ -300,6 +300,12 @@ wählen. Jedes Auftragsverzeichnis gehört genau einem Build und wird gegen eine
 zweite Konsole gesperrt. Bis zu 20 Aufträge können gleichzeitig warten oder laufen.
 Die Konsole führt sie nacheinander aus.
 
+Nach dem Ende des Prozesses bleibt der Auftrag während der Nachverarbeitung
+aktiv. Das Protokoll ist weiterhin verfügbar. Abbrechen ist jetzt nicht mehr
+möglich. Einen Build meldet die Konsole erst als abgeschlossen, wenn sie das
+neue Manifest und die zugehörigen Berichte eingelesen hat. Fehlt das Manifest
+oder ist es ungültig, schlägt der Auftrag auch bei Prozess-Exitcode 0 fehl.
+
 Ein vorhandener Ordner wie `dist-dach-admin/` bleibt erhalten. Um den bisherigen
 Auftragsverlauf am neuen Ort weiterzuverwenden, beende die Konsole und verschiebe
 den gesamten Ordner vor dem ersten Start mit dem neuen Standardpfad:

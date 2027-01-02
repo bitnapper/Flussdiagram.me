@@ -251,6 +251,24 @@ def test_http_authorized_job_and_log(http, monkeypatch):
     assert call(f'/job/{job["id"]}/model.json')[0] == 400
 
 
+def test_export_stays_active_until_report_registration_succeeds(manager, monkeypatch):
+    observed = []
+
+    def fail_registration(job):
+        observed.append(manager.listing()[0])
+        raise ValueError('Prüfbericht konnte nicht registriert werden')
+
+    monkeypatch.setattr(manager, 'command', lambda job: [sys.executable, '-c', 'pass'])
+    monkeypatch.setattr(manager, '_reports', fail_registration)
+    job = manager.submit('tributaries', 'Q1')
+    wait_for(lambda: manager.jobs[job['id']].get('finished'))
+    pending, = observed
+    assert pending['status'] == 'running' and pending['returncode'] == 0
+    assert 'finished' not in pending and 'review_source' not in pending
+    result, = manager.listing()
+    assert result['status'] == 'failed' and 'Prüfbericht' in result['error']
+
+
 def test_export_job_registers_machine_readable_review(manager, monkeypatch):
     from flussdiagramme.admin_console import public
 

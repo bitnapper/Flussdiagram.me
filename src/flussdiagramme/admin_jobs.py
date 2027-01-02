@@ -137,8 +137,8 @@ class JobManager:
                     elif source and job['status'] == 'completed':
                         source['published'] = source.get('published') or job.get('finished') or now()
             for job in self.jobs.values():
-                if job['action'] == 'publish_svg':
-                    self._svg_receipt(job)
+                if job['action'] == 'publish_svg' and self._svg_receipt(job):
+                    job.update(status='completed', error=None)
             self._add_job_names(self.jobs.values())
             project.set_qa_state(self.directory / 'qa-done.json')
             self._save()
@@ -557,16 +557,17 @@ class JobManager:
                        '--review', str(directory / 'review.csv'), '--quickstatements', str(directory / 'statements.qs'), '--maxlag', '5']
         return command
 
-    def _latest_export_jobs(self):
+    def _latest_export_jobs(self, finishing=None):
         latest = {}
         for job in sorted(self.jobs.values(), key=lambda job: job.get('created', ''), reverse=True):
-            if job['status'] == 'completed' and job['action'] in EXPORT_REVIEWS:
+            if (job['status'] == 'completed' or job is finishing) and job['action'] in EXPORT_REVIEWS:
                 latest.setdefault((job['action'], job.get('identity')), job)
         return latest
 
-    def _refresh_export_reports(self):
+    def _refresh_export_reports(self, finishing=None):
         with self.condition:
-            latest = self._latest_export_jobs()
+            # Include the successful export before exposing its final status.
+            latest = self._latest_export_jobs(finishing)
             managed = {(self.directory / job['id'] / name).resolve()
                        for job in self.jobs.values()
                        for name in EXPORT_REVIEWS.get(job['action'], ())}
@@ -585,7 +586,7 @@ class JobManager:
 
     def _reports(self, job):
         if job['action'] in EXPORT_REVIEWS:
-            self._refresh_export_reports()
+            self._refresh_export_reports(job)
             return
         directory = self.directory / job['id']
         for name in ('review.csv', 'review.json', 'review.relations.csv'):
@@ -608,6 +609,7 @@ class JobManager:
                 job.update(status='running', started=now())
                 self.current = job['id']
                 self._save()
+            status, error = 'failed', None
             try:
                 from .admin_rebuild import build_lock
                 with (build_lock(self.project.root) if job['action'] == 'upload' else
@@ -632,15 +634,20 @@ class JobManager:
                             self.process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True, **extra)
                         code = self.process.wait()
+                    # Keep the public status running until the results are ready.
                     with self.condition:
+                        self.process = None
                         job['returncode'] = code
-                    if code == 0 and job['action'] == 'svg' and not job.get('cancel_requested'):
-                        from .admin_svg_publish import finish
-                        finish(self.project, job['identity'], self.directory / job['id'])
-                    with self.condition:
-                        job.update(returncode=code, status='cancelled' if job.get('cancel_requested') else 'completed' if code == 0 else 'failed')
-                        if code and not job.get('cancel_requested'):
-                            job['error'] = f'Programm beendet mit Status {code}; siehe Protokoll.'
+                        cancelled = job.get('cancel_requested')
+                    if cancelled:
+                        status = 'cancelled'
+                    elif code:
+                        error = f'Programm beendet mit Status {code}; siehe Protokoll.'
+                    else:
+                        status = 'completed'
+                        if job['action'] == 'svg':
+                            from .admin_svg_publish import finish
+                            finish(self.project, job['identity'], self.directory / job['id'])
                     if job['action'] == 'publish':
                         from .admin_rebuild import build_lock, recover
                         with build_lock(self.project.root, exclusive=True):
@@ -650,11 +657,11 @@ class JobManager:
                             applied = self.project.publications.get(job['options']['source_job'])
                         if applied:
                             with self.condition:
-                                job.update(status='completed', error=None)
                                 self.jobs[job['options']['source_job']]['published'] = applied
-                    if job['action'] == 'publish_svg':
-                        self._svg_receipt(job)
-                    if job['status'] == 'completed':
+                            status, error = 'completed', None
+                    if job['action'] == 'publish_svg' and self._svg_receipt(job):
+                        status, error = 'completed', None
+                    if status == 'completed':
                         if job['action'] == 'build':
                             self.project.stamp = None
                             self.project.reload()
@@ -662,12 +669,12 @@ class JobManager:
                                 raise ValueError('Build ohne Manifest beendet; siehe Auftragsprotokoll')
                         self._reports(job)
             except Exception as exc:
-                with self.condition:
-                    job.update(status='cancelled' if job.get('cancel_requested') else 'failed', error=str(exc))
+                status = 'cancelled' if job.get('cancel_requested') else 'failed'
+                error = str(exc)
             finally:
                 with self.condition:
                     self.process, self.current = None, None
-                    job['finished'] = now()
+                    job.update(finished=now(), error=error, status=status)
                     self._save()
                     self.condition.notify_all()
 
@@ -676,12 +683,14 @@ class JobManager:
             job = self.jobs.get(job_id)
             if job is None:
                 raise ValueError('Auftrag nicht gefunden')
-            if job['status'] not in {'queued', 'running'}:
+            if job['status'] not in {'queued', 'running'} or job.get('returncode') is not None:
+                return
+            process = self.process if self.current == job_id else None
+            if process is not None and process.poll() is not None:
                 return
             job['cancel_requested'] = True
             if job['status'] == 'queued':
                 job.update(status='cancelled', finished=now())
-            process = self.process if self.current == job_id else None
             self._save()
         if process is not None:
             try:
@@ -705,8 +714,8 @@ class JobManager:
                             self.directory / job['id'], job['identity'])
         if timestamp:
             with self.condition:
-                job.update(status='completed', error=None)
                 source['published'] = timestamp
+        return bool(timestamp)
 
     @staticmethod
     def _qs_count(path):

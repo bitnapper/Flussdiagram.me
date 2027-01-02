@@ -899,6 +899,9 @@ function focusExport(job) {
 function activeJob(job) {
   return ["queued", "running"].includes(job.status);
 }
+function finishingJob(job) {
+  return job?.status === "running" && job.returncode != null;
+}
 function jobWaterLabel(job) {
   const id = (job.identity || "").replace(/^waterbody:/, "");
   return job.water_name && id ? `${job.water_name} (${id})` : id;
@@ -913,7 +916,7 @@ function taskMonitor() {
   if (state.stopped) return;
   const active = state.jobs.filter(activeJob);
   const signature = JSON.stringify([state.jobsError, state.pbf.loaded, state.stopPending,
-    active.map(job => [job.id, job.status, job.cancel_requested, jobTitle(job)])]);
+    active.map(job => [job.id, job.status, job.returncode, job.cancel_requested, jobTitle(job)])]);
   if (signature === state.monitorSignature) return;
   state.monitorSignature = signature;
   globalThis.FLUSSDIAGRAMME_ADMIN_CONFIG?.setBusy(!!state.jobsError || !state.pbf.loaded || active.length > 0);
@@ -923,7 +926,7 @@ function taskMonitor() {
     : state.pbf.loaded ? "Keine laufenden Aufträge" : "Auftragsstatus wird geladen …";
   $("task-monitor").className = `task-monitor${state.jobsError ? " unknown" : active.length ? " busy" : ""}`;
   $("active-tasks").replaceChildren(...active.map(job => {
-    const button = make("button", `${jobTitle(job)} · ${job.cancel_requested ? "Abbruch angefordert" : labels[job.status]}`, "task-link");
+    const button = make("button", `${jobTitle(job)} · ${job.cancel_requested ? "Abbruch angefordert" : finishingJob(job) ? "Nachverarbeitung" : labels[job.status]}`, "task-link");
     button.type = "button";
     button.onclick = () => {
       if (!isExport(job)) return selectLog(job, true);
@@ -1032,7 +1035,9 @@ async function jobs() {
           box.append(make("p", "Ersetzt das Diagramm dieses Gewässers durch die geprüfte Vorschau. Die Modelldaten bleiben erhalten.", "muted"));
         }
         if (job.published) box.append(make("p", "In den Build übernommen.", "muted"));
-        if (["queued", "running"].includes(job.status)) {
+        if (finishingJob(job)) {
+          box.append(make("p", "Nachverarbeitung läuft …", "muted"));
+        } else if (activeJob(job)) {
           const cancel = make("button", "Abbrechen", "text-button");
           cancel.onclick = async () => {
             try {
@@ -1391,8 +1396,8 @@ function pbfControls() {
   const pbf = state.pbf, job = pbf.job, active = pbfActive(), button = $("pbf-update");
   button.textContent = pbf.pending === "start" ? "Update wird gestartet …"
     : pbf.pending === "cancel" || (active && job.cancel_requested) ? "Abbruch läuft …"
-    : active ? "Abbrechen" : "PBF aktualisieren";
-  button.disabled = Boolean(pbf.pending || (active && job.cancel_requested)
+    : finishingJob(job) ? "Nachverarbeitung …" : active ? "Abbrechen" : "PBF aktualisieren";
+  button.disabled = Boolean(pbf.pending || finishingJob(job) || (active && job.cancel_requested)
     || (!active && (!pbf.enabled || !pbf.loaded || pbf.pollError)));
   $("pbf-progress").hidden = !active;
   $("pbf-status").textContent = pbf.pollError
@@ -1438,7 +1443,7 @@ async function pbfLog() {
 }
 $("pbf-update").onclick = async () => {
   const pbf = state.pbf;
-  if (pbf.pending || (pbfActive() && pbf.job.cancel_requested)) return;
+  if (pbf.pending || finishingJob(pbf.job) || (pbfActive() && pbf.job.cancel_requested)) return;
   if (!pbfActive() && (!pbf.enabled || !pbf.loaded || pbf.pollError)) return;
   pbf.pending = pbfActive() ? "cancel" : "start";
   pbf.error = null;
