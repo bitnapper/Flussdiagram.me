@@ -117,9 +117,8 @@ class JobManager:
         self._history_stamp = None
         state = self.directory / 'jobs.json'
         try:
-            self.recovery_warning = self._recovery_notice()
-            if self.recovery_warning:
-                print(self.recovery_warning, file=sys.stderr)
+            if warning := self.recovery_warning:
+                print(warning, file=sys.stderr)
             data = self._read_history(state)
             if data is not None:
                 self.retention_days = data.get('retention_days', 6)
@@ -299,7 +298,8 @@ class JobManager:
 
     def settings(self):
         with self.condition:
-            return dict(retention_days=self.retention_days, directory=str(self.directory), cleanup_error=self.cleanup_error)
+            return dict(retention_days=self.retention_days, directory=str(self.directory),
+                        cleanup_error=self.cleanup_error, recovery_warning=self.recovery_warning)
 
     def save_settings(self, days):
         days = self.validate_retention(days)
@@ -322,6 +322,10 @@ class JobManager:
             if self._history_warning(verify=True):
                 return
             self.next_cleanup = time.monotonic() + 3600
+            # A recovery snapshot can describe a different retention policy.
+            # Protect all results until every snapshot has been reviewed and moved.
+            if self.recovery_warning:
+                return
             protected = {ident for ident, job in self.jobs.items() if job['status'] in {'queued', 'running'}}
             protected.update(ident for ident, job in self.jobs.items() if job.get('qs_added'))
             if self.current:
@@ -409,14 +413,22 @@ class JobManager:
         return json.dumps({'schema_version': 1, 'build': str(self.project.root), 'retention_days': self.retention_days,
                            'jobs': list(self.jobs.values())}, ensure_ascii=False).encode('utf-8')
 
-    def _recovery_notice(self):
+    @property
+    def recovery_warning(self):
+        # Check again on each cleanup, including forced runs after settings changes.
         # Recovery files are for manual comparison only. Never read or replay them.
         prefix = 'jobs-recovery-'
-        latest = max((path for path in self.directory.glob(prefix + '*.json')
-                      if self.valid_id(path.stem[len(prefix):]) and not path.is_symlink() and path.is_file()),
-                     default=None)
+        try:
+            with os.scandir(self.directory) as entries:
+                latest = max((entry.name for entry in entries
+                              if entry.name.startswith(prefix) and entry.name.endswith('.json')
+                              and self.valid_id(entry.name[len(prefix):-5])
+                              and entry.is_file(follow_symlinks=False)), default=None)
+        except OSError as exc:
+            return f'Bereinigung pausiert. Notfallsicherungen konnten nicht geprüft werden: {exc}'
         if latest:
-            return f'Letzte Notfallsicherung der Aufträge: {latest}. Bitte manuell prüfen. Es wurde nichts übernommen.'
+            return (f'Bereinigung pausiert. Neueste Notfallsicherung: {self.directory / latest}. '
+                    'Alle Notfallsicherungen prüfen und aus dem Auftragsordner verschieben.')
         return None
 
     def _save_recovery(self):

@@ -106,3 +106,69 @@ def test_recovery_notice_does_not_load_snapshot(existing_snapshot, http):
     assert any(str(existing_snapshot) in w for w in json.loads(body)['warnings'])
     assert json.loads(call('/api/jobs')[2]) == []
     assert existing_snapshot.read_bytes() == b'not even JSON'
+
+
+def test_recovery_protects_results_after_external_retention_change(manager, tmp_path):
+    from test_admin_retention import stored_job
+
+    with manager.condition:
+        old = stored_job(manager, manager.new_id(), age=2)
+        manager._save()
+        path = manager.directory / 'jobs.json'
+        external = json.loads(path.read_bytes())
+        external['retention_days'] = 1
+        path.write_text(json.dumps(external))
+        manager.persistence_error = 'pending'
+    manager.close()
+    snapshot, = manager.directory.glob('jobs-recovery-*.json')
+    restored = JobManager(manager.project, manager.directory)
+    try:
+        assert restored.retention_days == 1
+        assert old.name in restored.jobs and (old / 'output.log').is_file()
+        assert old.name in {j['id'] for j in json.loads(path.read_bytes())['jobs']}
+        assert 'pausiert' in restored.settings()['recovery_warning']
+        snapshot.rename(tmp_path / snapshot.name)
+        assert not restored.settings()['recovery_warning']
+        restored.cleanup(force=True)
+        assert not old.exists() and old.name not in restored.jobs
+    finally:
+        restored.close()
+
+
+def test_cleanup_stays_paused_until_last_snapshot_is_moved(manager, tmp_path):
+    from test_admin_retention import stored_job
+
+    with manager.condition:
+        old = stored_job(manager, manager.new_id(), age=12)
+        manager._save()
+        snapshots = [manager.directory / f'jobs-recovery-2026-12-2{i}T15:30:20.417880Z.json' for i in (1, 2)]
+        for path in snapshots:
+            path.write_bytes(b'not read')
+        for path in reversed(snapshots):
+            manager.next_cleanup = 0
+            manager.cleanup()
+            result = manager.save_settings(3)
+            assert result['retention_days'] == 3
+            assert str(path) in result['recovery_warning']
+            assert old.is_dir() and old.name in manager.jobs
+            assert path.read_bytes() == b'not read'
+            path.rename(tmp_path / path.name)
+        result = manager.save_settings(3)
+        assert not result['recovery_warning']
+        assert not old.exists() and old.name not in manager.jobs
+
+
+def test_unreadable_snapshot_directory_blocks_cleanup(manager, monkeypatch):
+    from test_admin_retention import stored_job
+
+    def denied(path):
+        raise PermissionError('fixture denied')
+
+    with manager.condition:
+        old = stored_job(manager, manager.new_id(), age=12)
+        manager._save()
+        with monkeypatch.context() as patch:
+            patch.setattr(os, 'scandir', denied)
+            manager.cleanup(force=True)
+            assert 'fixture denied' in manager.settings()['recovery_warning']
+        assert old.is_dir() and old.name in manager.jobs
