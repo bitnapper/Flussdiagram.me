@@ -148,3 +148,51 @@ def test_incremental_retry_after_catalogue_limit_reuses_river(worker, osmium, tm
     rivers = [f['properties'] for f in catalogue['features']
               if f['properties']['feature_type'] == 'waterway']
     assert {r['wikidata_id']: r['diagram_available'] for r in rivers} == {'Q1': True, 'Q3': False}
+
+
+@pytest.mark.parametrize("case", ["outline", "flow", "no_lake"])
+def test_catalogue_only_merges_published_lake_outlines(worker, osmium, tmp_path, case):
+    import subprocess
+    import sys
+    from pathlib import Path
+    from flussdiagramme.osm import OsmWay
+    from flussdiagramme.resources import default_web_dir
+
+    dataset, _ = data("relation")
+    dataset.ways[20].tags = {}
+    dataset.relations[30].tags.update(waterway="yes", wikidata="Q2")
+    if case == "flow":
+        dataset.ways[40] = OsmWay(40, [1, 3], {"waterway": "stream", "wikidata": "Q2"})
+    source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path / "input.pbf", osmium)
+    root = tmp_path / "build"
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / "scripts/create-native-runtime-config.py"
+    subprocess.run([sys.executable, script, config], check=True)
+    args = [worker, "--native-build", "--runtime-config", config, "--osmium-command", osmium,
+            "--pbf-input", source, "--output", root, "--website", "--web-assets", default_web_dir()]
+    args.extend(["--river-id", "Q1"] if case == "flow" else ["--all-rivers"])
+    if case != "no_lake":
+        args.append("--waterbodies")
+    run = subprocess.run(args, capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr
+    site = root / "site"
+    features = json.loads((site / "catalogue.geojson").read_text())["features"]
+    matches = [f["properties"] for f in features if 30 in f["properties"]["osm_relation_ids"]]
+    expected = {"outline": ["waterbody"], "flow": ["waterbody", "waterway"], "no_lake": ["waterway"]}
+    assert sorted(p["feature_type"] for p in matches) == expected[case]
+    if case == "outline":
+        assert matches[0]["osm_way_ids"] == [20]
+        assert matches[0]["diagram_available"]
+        report = json.loads((root / "build-report.json").read_text())
+        assert any(f["code"] == "skipped_standing_water" and f["object_type"] == "relation"
+                   and f["osm_id"] == 30 for f in report["structural_qa"]["findings"])
+        manifest = json.loads((site / "manifest.json").read_text())
+        assert [r["entity_kind"] for r in manifest["rivers"] if r["wikidata_id"] == "Q2"] == ["waterbody"]
+        index = json.loads((site / "web-index.json").read_text())
+        assert [(r[2], r[6]) for r in index["rivers"] if r[0] == "Q2"] == [([30], "waterbody")]
+        tiles = [json.loads((site / "catalogue-tiles" / name).read_text())
+                 for _, _, name in index["tiles"]]
+        lake = [f["properties"] for tile in tiles for f in tile["features"]
+                if f["properties"]["wikidata_id"] == "Q2"]
+        assert lake and all(p["entity_kind"] == "waterbody" and p["osm_relation_ids"] == [30]
+                            for p in lake)

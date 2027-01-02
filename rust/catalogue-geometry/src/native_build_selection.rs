@@ -35,6 +35,16 @@ pub(super) fn intersects(segments: &[Vec<[f64; 2]>], b: [f64; 4]) -> bool {
     })
 }
 
+pub(super) fn standing_relation(rel: &crate::raw::Relation) -> bool {
+    use crate::raw::{flowing, tag};
+    let kind = tag(&rel.tags, "waterway");
+    tag(&rel.tags, "type") == "multipolygon"
+        && (tag(&rel.tags, "natural") == "water" || tag(&rel.tags, "landuse") == "reservoir")
+        && !crate::raw::flowing_area(tag(&rel.tags, "water"), kind)
+        && !crate::raw::marine(tag(&rel.tags, "natural"), tag(&rel.tags, "water"))
+        && !flowing(kind)
+}
+
 // Only suppress targets with a known explanation. Ambiguous tags and
 // degenerate geometries still go through the normal model diagnostics.
 fn skip_reason(group: &crate::Group, data: &crate::pbf::Imported) -> Option<Value> {
@@ -87,11 +97,7 @@ fn skip_reason(group: &crate::Group, data: &crate::pbf::Imported) -> Option<Valu
     for rid in relations {
         let rel = data.relations.get(&rid.as_i64()?)?;
         let kind = tag(&rel.tags, "waterway");
-        standing &= tag(&rel.tags, "type") == "multipolygon"
-            && (tag(&rel.tags, "natural") == "water" || tag(&rel.tags, "landuse") == "reservoir")
-            && !crate::raw::flowing_area(tag(&rel.tags, "water"), kind)
-            && !crate::raw::marine(tag(&rel.tags, "natural"), tag(&rel.tags, "water"))
-            && !flowing(kind);
+        standing &= standing_relation(rel);
         for member in &rel.members {
             let role = member.role.as_deref().unwrap_or("");
             if member.kind == "way"

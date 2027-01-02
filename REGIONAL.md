@@ -289,6 +289,12 @@ verwenden die bisherige Diagnose inklusive Fehlerstatus.
 
 ## Ausgabe und Veröffentlichung
 
+Enthält der Katalog dieselbe OSM-Multipolygonrelation als stehendes Gewässer
+und als Fluss ohne Diagramm, veröffentlicht die Website nur den See, sofern
+sämtliche Wege des Flusseintrags zum Umriss gehören und keiner eine
+Fließstrecke ist. Die OSM-Weg-IDs bleiben beim See im Kartenkatalog erhalten.
+Eine gemeinsame Wikidata-ID genügt für diese Zusammenführung nicht.
+
 Der öffentliche Bestand liegt unter `dist-dach/site/`. Nur diesen Ordner
 veröffentlichen. Berichte, Cache- und Review-Zustand liegen außerhalb des
 öffentlichen Bestands. Fehler einzelner Gewässer werden im Build-Report
