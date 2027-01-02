@@ -107,6 +107,49 @@ struct Stats {
     files: Duration,
 }
 
+// On 64-bit Unix the length, tag and 22 bytes fit in the space of one
+// OsString. Keep short names in the sortable array without a heap allocation
+// per retained name. Compare native strings, never enum tags or lossy text.
+enum Name {
+    #[cfg(unix)]
+    Inline {
+        len: u8,
+        bytes: [u8; 22],
+    },
+    Owned(Box<std::ffi::OsStr>),
+}
+
+impl From<std::ffi::OsString> for Name {
+    fn from(name: std::ffi::OsString) -> Self {
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let mut bytes = [0; 22];
+            if name.len() <= bytes.len() {
+                bytes[..name.len()].copy_from_slice(name.as_bytes());
+                return Self::Inline {
+                    len: name.len() as u8,
+                    bytes,
+                };
+            }
+        }
+        Self::Owned(name.into_boxed_os_str())
+    }
+}
+
+impl Name {
+    fn as_os_str(&self) -> &std::ffi::OsStr {
+        match self {
+            #[cfg(unix)]
+            Self::Inline { len, bytes } => {
+                use std::os::unix::ffi::OsStrExt;
+                std::ffi::OsStr::from_bytes(&bytes[..usize::from(*len)])
+            }
+            Self::Owned(name) => name,
+        }
+    }
+}
+
 struct Walker<'a> {
     links: &'a Links,
     buffer: Vec<u8>,
@@ -175,16 +218,16 @@ impl<'a> Walker<'a> {
             out.write_all(b"directory").map_err(|e| e.to_string())?;
             let mut entries = fs::read_dir(path)
                 .map_err(|e| e.to_string())?
-                .map(|entry| entry.map(|e| e.file_name()))
+                .map(|entry| entry.map(|e| Name::from(e.file_name())))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| e.to_string())?;
-            entries.sort_unstable();
+            entries.sort_unstable_by(|a, b| a.as_os_str().cmp(b.as_os_str()));
             self.stats.walk += start.elapsed();
             if workers > 1 && entries.len() >= 256 {
                 self.parallel(root, path, &entries, workers, out)?;
             } else {
                 for entry in entries {
-                    self.tree(root, &path.join(entry), workers, out)?;
+                    self.tree(root, &path.join(entry.as_os_str()), workers, out)?;
                 }
             }
         } else if metadata.file_type().is_file() {
@@ -447,6 +490,44 @@ mod tests {
             .unwrap();
         format!("{:x}", hash.finalize())
     }
+    #[test]
+    #[cfg(unix)]
+    fn mixed_name_storage_preserves_native_order_and_snapshot_bytes() {
+        use std::os::unix::ffi::OsStringExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let site = root.join("site");
+        fs::create_dir(&site).unwrap();
+        let mut names: Vec<_> = (0..270)
+            .map(|i| std::ffi::OsString::from(format!("W{i}.html")))
+            .collect();
+        for len in [21, 22, 23, 100] {
+            names.push(std::ffi::OsString::from("A".repeat(len)));
+            // Some Unix filesystems reject invalid UTF-8 before read_dir.
+            let raw = std::ffi::OsString::from_vec(vec![0xff; len]);
+            assert_eq!(Name::from(raw.clone()).as_os_str(), raw);
+        }
+        names.push("Mühle".into());
+        names.sort_unstable();
+        let links = Links::default();
+        let mut reference = Walker::new(&links);
+        let mut expected = Vec::new();
+        expected.extend_from_slice(&4u64.to_le_bytes());
+        expected.extend_from_slice(b"sitedirectory");
+        for (i, name) in names.iter().enumerate() {
+            let path = site.join(name);
+            fs::write(&path, i.to_string()).unwrap();
+            reference.tree(root, &path, 1, &mut expected).unwrap();
+        }
+        for workers in [1, 2, 4] {
+            let mut actual = Vec::new();
+            Walker::new(&links)
+                .tree(root, &site, workers, &mut actual)
+                .unwrap();
+            assert_eq!(actual, expected);
+        }
+    }
+
     #[test]
     #[cfg(unix)]
     fn parallel_groups_match_serial_order_and_reject_symlinks() {
