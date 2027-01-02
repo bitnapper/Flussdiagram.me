@@ -58,6 +58,8 @@ pub(crate) fn passages(
     relation_ids: &[i64],
     way_ids: &[i64],
     member_ids: &HashSet<i64>,
+    route_ways: &[Value],
+    route_relation: impl Fn(&raw::Relation) -> bool,
 ) -> Result<crate::passage_nodes::Request, String> {
     use crate::passage_nodes::{Position, Relation, Request, Way};
     let path = path
@@ -69,6 +71,10 @@ pub(crate) fn passages(
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
+    // A route may share a Wikidata ID with an independent lake. Only
+    // exclude actual flow features, never the lake based on its name or ID.
+    let on_route = |id: i64| route_ways.iter().any(|wid| wid.as_i64() == Some(id));
+    let mut member_way_ids: Vec<_> = member_ids.iter().copied().collect();
     let mut selected_ways = HashSet::new();
     let mut relations = Vec::new();
     let mut selected_relations = Vec::new();
@@ -92,6 +98,15 @@ pub(crate) fn passages(
             .filter(|m| m.kind == "way" && m.role.as_deref() == Some("inner"))
             .filter_map(|m| m.r#ref)
             .collect();
+        if raw::flowing(raw::tag(&r.tags, "waterway"))
+            && route_relation(r)
+            && outer.iter().copied().any(on_route)
+        {
+            // Its rings must not reappear as standalone water areas.
+            member_way_ids.extend(outer);
+            member_way_ids.extend(inner);
+            continue;
+        }
         selected_ways.extend(outer.iter().chain(&inner).copied());
         relations.push(Relation {
             id: *id,
@@ -104,8 +119,12 @@ pub(crate) fn passages(
     let mut candidates = Vec::new();
     for id in way_ids {
         let w = data.ways.get(id).ok_or("unknown retained passage way")?;
-        if raw::tag(&w.tags, "waterway") == "rapids"
-            || (w.nodes.len() >= 4 && w.nodes.first() == w.nodes.last() && water(&w.tags))
+        let kind = raw::tag(&w.tags, "waterway");
+        if kind == "rapids"
+            || (w.nodes.len() >= 4
+                && w.nodes.first() == w.nodes.last()
+                && water(&w.tags)
+                && !(raw::flowing(kind) && on_route(*id)))
         {
             selected_ways.insert(*id);
             candidates.push(*id);
@@ -133,7 +152,7 @@ pub(crate) fn passages(
         path,
         relation_ids: selected_relations,
         way_ids: candidates,
-        member_way_ids: member_ids.iter().copied().collect(),
+        member_way_ids,
     })
 }
 
@@ -284,6 +303,8 @@ mod tests {
                     if relation { &[200] } else { &[] },
                     &[100],
                     &HashSet::new(),
+                    &[json!(100)],
+                    |_| true,
                 )
                 .unwrap();
                 assert_eq!(packet.ways.len(), kept, "{kind} relation={relation}");

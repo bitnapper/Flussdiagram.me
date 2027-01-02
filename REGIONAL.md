@@ -303,6 +303,12 @@ Fehlt zusätzlich `water=*` bei `natural=water`, bleibt der Hinweis
 erfolgreich erzeugte Flussdiagramm Vorrang. Getrennte Wasserflächen mit
 derselben Wikidata-ID können weiterhin unter ihrer eigenen OSM-ID erscheinen.
 
+Bei der Berechnung von Haupt- und Nebenläufen zählt ein als Fließstrecke
+genutzter OSM-Weg nicht als eigene Wasserpassage. Das gilt auch für eine
+zugehörige Fließgewässerrelation mit einem Außenweg des Laufs. Eine separate
+See- oder Teichfläche bleibt als Passage möglich, auch wenn sie dieselbe
+Wikidata-ID trägt. Die strukturelle QA bleibt davon unabhängig.
+
 Der öffentliche Bestand liegt unter `dist-dach/site/`. Nur diesen Ordner
 veröffentlichen. Berichte, Cache- und Review-Zustand liegen außerhalb des
 öffentlichen Bestands. Fehler einzelner Gewässer werden im Build-Report

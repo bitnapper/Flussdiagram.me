@@ -96,7 +96,12 @@ impl<'a> Geometry<'a> {
             .collect::<Result<_, String>>()?;
         nodes.map(|node|Ok(json!({"id":node,"distance_m":distances.get(&node).ok_or("missing side geometry position")?}))).collect()
     }
-    fn passages(&self, nodes: &[i64], distances: &[Value]) -> Result<Vec<Value>, String> {
+    fn passages(
+        &self,
+        nodes: &[i64],
+        distances: &[Value],
+        parent: &Value,
+    ) -> Result<Vec<Value>, String> {
         let path = self.path(nodes.iter().rev().copied(), distances)?;
         let bbox = bounds(self.data, nodes.iter().copied());
         let relation_ids: Vec<_> = self
@@ -117,6 +122,8 @@ impl<'a> Geometry<'a> {
             &relation_ids,
             &way_ids,
             &self.member_ids.iter().copied().collect(),
+            array(&parent["way_ids"])?,
+            |rel| parent["relation_id"].as_i64() == Some(rel.id),
         )?;
         let plans = crate::passage_nodes::retained(input, &self.data.nodes)?;
         let polygon_route = crate::passage_polygons::RetainedRoute::new(
@@ -320,7 +327,7 @@ pub(crate) fn attach(
                 .iter()
                 .map(id)
                 .collect::<Result<Vec<_>, _>>()?;
-            waters.push(geometry.passages(&nodes, array(&route["from_mouth"])?)?);
+            waters.push(geometry.passages(&nodes, array(&route["from_mouth"])?, parent)?);
             projected.extend(geometry.projected(
                 &nodes,
                 array(&f["distances"])?,
