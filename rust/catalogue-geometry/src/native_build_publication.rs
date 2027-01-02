@@ -679,10 +679,27 @@ pub(super) enum SiteMode {
     Deferred(Option<fs::File>),
 }
 
+// The inline publisher already owns a map. The isolated catalogue needs
+// only its sorted keys in memory and streams the values into the signature.
+pub(super) trait RiverSelection: serde::Serialize {
+    fn ids(&self) -> impl ExactSizeIterator<Item = &String>;
+    fn contains(&self, id: &str) -> bool;
+}
+
+impl RiverSelection for BTreeMap<String, &Value> {
+    fn ids(&self) -> impl ExactSizeIterator<Item = &String> {
+        self.keys()
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.contains_key(id)
+    }
+}
+
 pub(super) fn build(
     store: &mut Store,
     r: &Request,
-    rows: &BTreeMap<String, impl serde::Serialize>,
+    rows: &impl RiverSelection,
     base: &str,
     water: &Publication,
     staging: &Path,
@@ -716,7 +733,7 @@ pub(super) fn build(
         ]),
         "rivers",
     )?;
-    for id in rows.keys() {
+    for id in rows.ids() {
         let directory = target.join("rivers").join(id);
         if r.browser() {
             let from = r.output_path.join("rivers").join(id);
@@ -822,7 +839,7 @@ pub(super) fn build(
             .as_str()
             .or_else(|| props["wikidata_id"].as_str())
             .ok_or("missing publication identity")?;
-        props["diagram_available"] = json!(rows.contains_key(id));
+        props["diagram_available"] = json!(rows.contains(id));
         emit(f)
     };
     let defer = matches!(mode, SiteMode::Deferred(_));
@@ -878,7 +895,15 @@ pub(super) fn build(
         Ok(pending.into())
     } else {
         drop(web);
-        resume(r, rows, rows.len(), base, water, staging, pending.into())
+        resume(
+            r,
+            rows,
+            rows.ids().len(),
+            base,
+            water,
+            staging,
+            pending.into(),
+        )
     }
 }
 
