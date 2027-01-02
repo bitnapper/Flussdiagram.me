@@ -122,11 +122,21 @@ Prüfung der Eingabedatei und vollständigem Schreiben ersetzt.
 
 Beim nativen Build schreibt Rust die Einträge der stehenden Gewässer einzeln
 in eine temporäre Indexdatei. Dadurch entfällt das vollständige Einlesen
-eines separaten Manifests. Nach der Prüfung der Gewässerdateien ergänzt
-Rust Geometrien, Befunde und Fluss-IDs und übernimmt den fertigen Index
-als `waterbodies/index.json`. Format und Prüfsummenverfahren bleiben gleich.
-Die Dateiliste und die Geometriebefunde benötigen weiterhin Speicher
-entsprechend der Größe der Region.
+eines separaten Manifests. Rust ergänzt Geometrien, Befunde und Fluss-IDs
+und legt den fertigen Index als `waterbodies/index.json` im temporären
+Verzeichnis ab.
+
+Beim Schreiben bildet Rust pro Gewässer aus den sortierten Dateipfaden,
+Größen und SHA-256-Werten eine fortlaufende Prüfsumme über alle Detaildateien.
+Beim Erstellen der Dateiliste liest Rust jede neue Detaildatei einmal und
+prüft die Gesamtsumme vor der Übernahme. Der separat erzeugte Index erhält
+wie bisher einen eigenen Eintrag in der Dateiliste. Bei inkrementellen Builds
+vergleicht Rust die komprimierten Daten direkt mit der bisherigen Datei,
+um bei identischem Inhalt den Zeitstempel zu erhalten.
+
+Die Speicherschätzung berücksichtigt den Puffer für die ausgelagerte Liste,
+die Dateiangaben eines Gewässers und die Sortierung der Verzeichnisnamen.
+Die Geometriebefunde und die Zahl der Namen wachsen weiterhin mit der Region.
 
 Wenn nur Teile eines Builds wiederverwendbar sind, prüft Rust die privaten
 Zustandsdateien von Website und stehenden Gewässern einzeln. Die Dateilisten
