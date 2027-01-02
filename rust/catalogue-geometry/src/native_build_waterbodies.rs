@@ -13,7 +13,7 @@ fn plan_bytes(
     count: usize,
     geometry: Option<usize>,
 ) -> Option<usize> {
-    // Reserve 8 KiB per waterbody for the manifest row and file metadata.
+    // Conservative allowance for file acknowledgements and their paths.
     let metadata = count.checked_mul(8192)?;
     findings
         .checked_add(largest)?
@@ -335,8 +335,8 @@ pub(super) fn publish(
         )?
     };
     phase.complete();
-    // Only one waterbody and its connections are live at once. Findings,
-    // the manifest and file acknowledgements still grow with the region.
+    // Only one waterbody and its connections are live at once. Findings
+    // and file acknowledgements still grow with the region.
     let mut bytes = SerializedBytes::default();
     serde_json::to_writer(&mut bytes, &prepared).map_err(|e| e.to_string())?;
     let estimate = plan_bytes(bytes.0, largest_record, count, fallback.working_bytes())
@@ -371,6 +371,8 @@ pub(super) fn publish(
         "source_root":r.output_path,"staging_root":publication,"input_limit_bytes":r.file_limit_bytes,
         "output_limit_bytes":r.file_limit_bytes,"standalone_svg":false,
         "geos_library":features["geos_library"],"geos_version":features["geos_version"]});
+    let index_path = staging.join("waterbody-index.json");
+    let mut index = WaterIndex::new(&index_path, r.file_limit_bytes)?;
     let ack = crate::waterbody_publication::publish(
         request,
         count,
@@ -383,6 +385,7 @@ pub(super) fn publish(
                 .ok_or("missing waterbody record")?
                 .map_err(|e| e.to_string())
         },
+        |entry| index.push(entry),
     )?;
     drop(records);
     drop(fallback);
@@ -406,24 +409,12 @@ pub(super) fn publish(
     if !snapshot.exists() {
         fs::create_dir(&snapshot).map_err(|e| e.to_string())?;
     }
-    let mut manifest: Value = serde_json::from_slice(
-        &fs::read(published.join("manifest.json")).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    let entries = manifest["rivers"]
-        .as_array_mut()
-        .ok_or("invalid waterbody manifest")?;
-    entries.retain(|e| e["entity_kind"] == "waterbody");
-    write_index(
-        &snapshot.join("index.json"),
-        entries,
-        &mut water_features,
-        &findings,
-        &ids,
-    )?;
+    let published_count = ack["count"].clone();
+    drop(ack);
+    index.finish(&mut water_features, &findings, &ids)?;
     drop(water_features);
-    drop(manifest);
-    let mut result = json!({"enabled":true,"cache_status":"published","count":ack["count"],
+    fs::rename(index_path, snapshot.join("index.json")).map_err(|e| e.to_string())?;
+    let mut result = json!({"enabled":true,"cache_status":"published","count":published_count,
         "plan_estimated_bytes":estimate,"phase_seconds":{"total":started.elapsed().as_secs_f64()}});
     result["geometry_findings"] = findings;
     let result = Publication::capture(result, |emit| visit_files(&snapshot, r.into(), emit))?;
@@ -433,30 +424,123 @@ pub(super) fn publish(
     Ok(result)
 }
 
-// Keep the sorted keys and compact bytes of the previous serde_json::Value index.
-fn write_index(
-    path: &Path,
-    entries: &[Value],
-    features: &mut fs::File,
-    findings: &Value,
-    ids: &[String],
-) -> Result<(), String> {
-    let mut out = BufWriter::new(fs::File::create(path).map_err(|e| e.to_string())?);
-    out.write_all(br#"{"entries":"#)
-        .map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut out, entries).map_err(|e| e.to_string())?;
-    out.write_all(br#","features":["#)
-        .map_err(|e| e.to_string())?;
-    std::io::copy(features, &mut out).map_err(|e| e.to_string())?;
-    out.write_all(br#"],"geometry_findings":"#)
-        .map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut out, findings).map_err(|e| e.to_string())?;
-    out.write_all(br#","schema_version":1,"successful_river_ids":"#)
-        .map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut out, ids).map_err(|e| e.to_string())?;
-    out.write_all(b"}")
-        .and_then(|_| out.flush())
-        .map_err(|e| e.to_string())
+// Keep the index private until the publisher and all artifact checks succeed.
+struct WaterIndex {
+    out: BufWriter<fs::File>,
+    remaining: u64,
+    seen: bool,
+    first: bool,
+}
+
+impl WaterIndex {
+    fn new(path: &Path, limit: u64) -> Result<Self, String> {
+        // Preserve the publisher's previous byte limit, including its envelope,
+        // commas and trailing newline, even though no manifest file is needed.
+        let remaining = limit
+            .checked_sub(b"{\"rivers\":[]}\n".len() as u64)
+            .ok_or("publication output byte limit exceeded")?;
+        let mut out = BufWriter::new(fs::File::create_new(path).map_err(|e| e.to_string())?);
+        out.write_all(br#"{"entries":["#)
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            out,
+            remaining,
+            seen: false,
+            first: true,
+        })
+    }
+
+    fn push(&mut self, encoded: &str) -> Result<(), String> {
+        self.remaining = self
+            .remaining
+            .checked_sub(encoded.len() as u64 + u64::from(self.seen))
+            .ok_or("publication output byte limit exceeded")?;
+        self.seen = true;
+        // Match the sorted keys and numeric encoding of the previous Value index.
+        let entry: Value = serde_json::from_str(encoded).map_err(|e| e.to_string())?;
+        if entry["entity_kind"] == "waterbody" {
+            if !self.first {
+                self.out.write_all(b",").map_err(|e| e.to_string())?;
+            }
+            serde_json::to_writer(&mut self.out, &entry).map_err(|e| e.to_string())?;
+            self.first = false;
+        }
+        Ok(())
+    }
+
+    fn finish(
+        self,
+        features: &mut fs::File,
+        findings: &Value,
+        ids: &[String],
+    ) -> Result<(), String> {
+        let mut out = self.out;
+        out.write_all(br#"],"features":["#)
+            .map_err(|e| e.to_string())?;
+        std::io::copy(features, &mut out).map_err(|e| e.to_string())?;
+        out.write_all(br#"],"geometry_findings":"#)
+            .map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut out, findings).map_err(|e| e.to_string())?;
+        out.write_all(br#","schema_version":1,"successful_river_ids":"#)
+            .map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut out, ids).map_err(|e| e.to_string())?;
+        out.write_all(b"}")
+            .and_then(|_| out.flush())
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[test]
+fn streamed_index_preserves_bytes_and_counts_filtered_entries_towards_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let entries = [
+        r#"{"entity_kind":"river"}"#,
+        r#"{"name":"Mühle","entity_kind":"waterbody"}"#,
+        r#"{"id":2,"entity_kind":"waterbody"}"#,
+    ];
+    let limit = format!("{{\"rivers\":[{}]}}\n", entries.join(",")).len() as u64;
+    let mut exact = WaterIndex::new(&dir.path().join("exact"), limit).unwrap();
+    let mut short = WaterIndex::new(&dir.path().join("short"), limit - 1).unwrap();
+    for entry in entries {
+        exact.push(entry).unwrap();
+    }
+    short.push(entries[0]).unwrap();
+    short.push(entries[1]).unwrap();
+    assert!(short.push(entries[2]).unwrap_err().contains("byte limit"));
+    let features = dir.path().join("features");
+    fs::write(&features, b"1,2").unwrap();
+    exact
+        .finish(
+            &mut fs::File::open(features).unwrap(),
+            &json!([3]),
+            &["Q1".into()],
+        )
+        .unwrap();
+    let expected = json!({"entries":[{"entity_kind":"waterbody","name":"Mühle"},{"entity_kind":"waterbody","id":2}],"features":[1,2],"geometry_findings":[3],"schema_version":1,"successful_river_ids":["Q1"]});
+    assert_eq!(
+        fs::read(dir.path().join("exact")).unwrap(),
+        serde_json::to_vec(&expected).unwrap()
+    );
+}
+
+#[test]
+fn streamed_index_handles_empty_manifest_and_rejects_malformed_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("index");
+    let limit = b"{\"rivers\":[]}\n".len() as u64;
+    assert!(WaterIndex::new(&path, limit - 1).is_err());
+    let index = WaterIndex::new(&path, limit).unwrap();
+    index
+        .finish(&mut tempfile::tempfile().unwrap(), &json!([]), &[])
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        r#"{"entries":[],"features":[],"geometry_findings":[],"schema_version":1,"successful_river_ids":[]}"#
+    );
+    assert!(WaterIndex::new(&dir.path().join("bad"), 100)
+        .unwrap()
+        .push("{")
+        .is_err());
 }
 
 #[test]

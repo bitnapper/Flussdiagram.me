@@ -284,6 +284,7 @@ struct NativePlan<'a> {
     count: usize,
     fallback: &'a crate::connected_waterbodies::CompactGeometry,
     next: &'a mut dyn FnMut() -> Result<String, String>,
+    emit_entry: &'a mut dyn FnMut(&str) -> Result<(), String>,
 }
 
 pub(crate) fn publish(
@@ -293,6 +294,7 @@ pub(crate) fn publish(
     shared_styles: bool,
     browser: bool,
     mut next: impl FnMut() -> Result<String, String>,
+    mut emit_entry: impl FnMut(&str) -> Result<(), String>,
 ) -> Result<Value, String> {
     build(
         serde_json::from_value(value).map_err(|e| e.to_string())?,
@@ -302,6 +304,7 @@ pub(crate) fn publish(
             count,
             fallback,
             next: &mut next,
+            emit_entry: &mut emit_entry,
         }),
     )
 }
@@ -535,7 +538,7 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
                 &standalone,
                 &crate::radial_svg::publication_svg(data, &result["primary"], false, false)?,
             )?;
-        } else {
+        } else if native.is_none() {
             remove.push(standalone.clone());
         }
         let model_path = format!("{base}/waterbody.json{}", if browser { ".gz" } else { "" });
@@ -579,15 +582,16 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
         if let Some(names) = search_names {
             entry.set("search_names".into(), scalar(names)?)?;
         }
-        push(
-            manifest
-                .get_mut("rivers")
-                .ok_or("missing manifest rivers")?,
-            entry,
-        )?;
-        // The native build has already spooled every feature for its index
-        // and consumes only the manifest, count and file acknowledgements.
-        if native.is_none() {
+        if let Some(plan) = native.as_mut() {
+            // The native index consumes each completed entry immediately.
+            (plan.emit_entry)(&entry.encode())?;
+        } else {
+            push(
+                manifest
+                    .get_mut("rivers")
+                    .ok_or("missing manifest rivers")?,
+                entry,
+            )?;
             push(
                 catalogue
                     .get_mut("features")
@@ -599,7 +603,9 @@ fn build(r: Request, mut native: Option<NativePlan<'_>>) -> Result<Value, String
         write_seconds += write_started.elapsed().as_secs_f64();
     }
     let write_started = std::time::Instant::now();
-    out.json("manifest.json", &manifest)?;
+    if native.is_none() {
+        out.json("manifest.json", &manifest)?;
+    }
     if native.is_none() && count > 0 {
         let bounds = field(&catalogue, "features")?
             .array()?

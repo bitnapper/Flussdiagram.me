@@ -114,6 +114,14 @@ Platz für die ausgelagerten Listen vorhanden sein. Die temporären Dateien
 werden beim Schließen freigegeben. Der Bericht wird erst nach erfolgreicher
 Prüfung der Eingabedatei und vollständigem Schreiben ersetzt.
 
+Beim nativen Build schreibt Rust die Einträge der stehenden Gewässer einzeln
+in eine temporäre Indexdatei. Dadurch entfällt das vollständige Einlesen
+eines separaten Manifests. Nach der Prüfung der Gewässerdateien ergänzt
+Rust Geometrien, Befunde und Fluss-IDs und übernimmt den fertigen Index
+als `waterbodies/index.json`. Format und Prüfsummenverfahren bleiben gleich.
+Die Dateiliste und die Geometriebefunde benötigen weiterhin Speicher
+entsprechend der Größe der Region.
+
 Wenn nur Teile eines Builds wiederverwendbar sind, prüft Rust die privaten
 Zustandsdateien von Website und stehenden Gewässern einzeln. Die Dateilisten
 werden beim Lesen in temporäre Dateien geschrieben und für die Prüfung der
