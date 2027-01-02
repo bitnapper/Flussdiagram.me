@@ -162,7 +162,7 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
     // Replay validates source/destination before touching either tree and has
     // its own source lock plus exclusive destination creation.
     if r.finalize_from.is_some() {
-        return replay::run(r, plan).map(BuildOutput::Json);
+        return replay::run(r, plan);
     }
     let _run_lock = lock(&r.output_path)?;
     if !(r.waterbodies || r.publication) {
@@ -296,23 +296,26 @@ struct Checkpoint {
     dataset_counts: Value,
 }
 
-struct CheckpointRivers {
+pub(super) struct CheckpointRivers {
     file: fs::File,
     index: Vec<(Box<str>, u64)>,
 }
 
 // Pass the output directory through serde so large regions never spill to /tmp.
-struct CheckpointReader<'a>(&'a Path);
-struct RiverReader<'a>(&'a Path);
+struct CheckpointReader<'a>(&'a Path, Option<&'a mut replay::Rows>);
+struct RiverReader<'a>(&'a Path, Option<&'a mut replay::Rows>);
 
 impl<'de> serde::de::Visitor<'de> for CheckpointReader<'_> {
-    type Value = (Checkpoint, CheckpointRivers);
+    type Value = (Value, CheckpointRivers);
 
     fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str("a finalization checkpoint")
     }
 
-    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+    fn visit_map<A: serde::de::MapAccess<'de>>(
+        mut self,
+        mut map: A,
+    ) -> Result<Self::Value, A::Error> {
         use serde::de::Error;
         let mut fields = serde_json::Map::new();
         let mut rivers = None;
@@ -322,7 +325,24 @@ impl<'de> serde::de::Visitor<'de> for CheckpointReader<'_> {
                     if rivers.is_some() {
                         return Err(A::Error::duplicate_field("rivers"));
                     }
-                    rivers = Some(map.next_value_seed(RiverReader(self.0))?);
+                    rivers = Some(map.next_value_seed(RiverReader(self.0, self.1.as_deref_mut()))?);
+                }
+                "selection" if self.1.is_some() => {
+                    // Ignore potentially millions of selected IDs during replay.
+                    #[derive(Deserialize, serde::Serialize)]
+                    struct Bounds {
+                        #[serde(default)]
+                        region_bbox: Value,
+                    }
+                    let bounds = map.next_value::<Option<Bounds>>()?;
+                    if fields.insert(key, json!(bounds)).is_some() {
+                        return Err(A::Error::duplicate_field("selection"));
+                    }
+                }
+                "publication_bbox" if self.1.is_some() => {
+                    if fields.insert(key, map.next_value()?).is_some() {
+                        return Err(A::Error::duplicate_field("publication_bbox"));
+                    }
                 }
                 "schema_version"
                 | "completed"
@@ -341,21 +361,47 @@ impl<'de> serde::de::Visitor<'de> for CheckpointReader<'_> {
             }
         }
         Ok((
-            serde_json::from_value(Value::Object(fields)).map_err(A::Error::custom)?,
+            Value::Object(fields),
             rivers.ok_or_else(|| A::Error::missing_field("rivers"))?,
         ))
     }
 }
 
 fn read_pending(path: &Path, digest: &str) -> Result<(Checkpoint, CheckpointRivers), String> {
-    use serde::Deserializer;
     let root = path.parent().ok_or("missing checkpoint directory")?;
     verified_read(path, digest, |reader| {
-        let mut parser = serde_json::Deserializer::from_reader(reader);
-        let result = parser.deserialize_map(CheckpointReader(root))?;
-        parser.end()?;
-        Ok(result)
+        CheckpointReader(root, None).parse(reader)
     })
+}
+
+impl CheckpointReader<'_> {
+    fn parse<T: serde::de::DeserializeOwned>(
+        self,
+        reader: impl Read,
+    ) -> serde_json::Result<(T, CheckpointRivers)> {
+        use serde::Deserializer;
+        let mut parser = serde_json::Deserializer::from_reader(reader);
+        let (fields, rows) = parser.deserialize_map(self)?;
+        parser.end()?;
+        Ok((serde_json::from_value(fields)?, rows))
+    }
+}
+
+// The locked replay source has no external checkpoint digest. Record the
+// hash of exactly the bytes parsed for provenance, without reopening it.
+pub(super) fn read_replay<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    root: &Path,
+    replay: &mut replay::Rows,
+) -> Result<(T, CheckpointRivers, String), String> {
+    let mut source = DigestReader {
+        source: fs::File::open(path).map_err(|e| e.to_string())?,
+        hash: Sha256::new(),
+    };
+    let (meta, files) = CheckpointReader(root, Some(replay))
+        .parse(BufReader::with_capacity(64 * 1024, &mut source))
+        .map_err(|e| e.to_string())?;
+    Ok((meta, files, format!("{:x}", source.hash.finalize())))
 }
 
 impl<'de> serde::de::DeserializeSeed<'de> for RiverReader<'_> {
@@ -373,14 +419,17 @@ impl<'de> serde::de::Visitor<'de> for RiverReader<'_> {
         f.write_str("a list of finalization rivers")
     }
 
-    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(
+        mut self,
+        mut seq: A,
+    ) -> Result<Self::Value, A::Error> {
         use serde::de::Error;
-        #[derive(Deserialize)]
+        #[derive(Deserialize, serde::Serialize)]
         struct River {
-            river_id: Box<str>,
-            status: String,
             #[serde(default)]
             files: Vec<Value>,
+            river_id: Box<str>,
+            status: String,
         }
 
         let file = tempfile::tempfile_in(self.0).map_err(A::Error::custom)?;
@@ -412,6 +461,9 @@ impl<'de> serde::de::Visitor<'de> for RiverReader<'_> {
                     ))
                 }
             };
+            if let Some(rows) = &mut self.1 {
+                rows.push(&river, &river.status).map_err(A::Error::custom)?;
+            }
             index.push((river.river_id, position));
         }
         index.sort_unstable_by(|a, b| a.0.cmp(&b.0));
@@ -425,7 +477,11 @@ impl<'de> serde::de::Visitor<'de> for RiverReader<'_> {
 }
 
 impl CheckpointRivers {
-    fn visit(
+    pub(super) fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    pub(super) fn visit(
         &self,
         mut emit: impl FnMut(&str, &serde_json::value::RawValue) -> Result<(), String>,
     ) -> Result<(), String> {
@@ -472,7 +528,7 @@ fn streamed_checkpoint_keeps_only_successes_and_checks_all_ids() {
     fn parse(input: &str) -> serde_json::Result<CheckpointRivers> {
         use serde::de::DeserializeSeed;
         let dir = tempfile::tempdir().unwrap();
-        RiverReader(dir.path()).deserialize(&mut serde_json::Deserializer::from_str(input))
+        RiverReader(dir.path(), None).deserialize(&mut serde_json::Deserializer::from_str(input))
     }
     assert!(parse("[]").unwrap().index.is_empty());
     let rows = parse(
@@ -516,7 +572,7 @@ fn disk_rows_replay_sorted_lists_and_propagate_read_errors() {
         {"river_id":"Q1","status":"ok","files":[{"path":"a"}]}
     ])
     .to_string();
-    let rows = RiverReader(dir.path())
+    let rows = RiverReader(dir.path(), None)
         .deserialize(&mut serde_json::Deserializer::from_str(&input))
         .unwrap();
     let expected = json!({"Q1":[{"path":"a"}],"Q2":[],"Q9":large});
@@ -687,7 +743,7 @@ fn finalize(mut value: Value) -> Result<(), String> {
     let (water, publication, import_seconds) = isolated_catalogue(
         &r,
         plan,
-        (rows.index.len(), rows),
+        (rows.len(), rows),
         &checkpoint.finalization_signature,
         &checkpoint.dataset_counts,
         staging.path(),
