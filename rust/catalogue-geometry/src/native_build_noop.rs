@@ -67,15 +67,42 @@ type LinkKey = (u64, u64, u64, i64, i64, i64, i64);
 #[cfg(unix)]
 type SharedDigest = Arc<std::sync::OnceLock<Result<String, String>>>;
 
-#[derive(Default)]
 struct Links {
     #[cfg(unix)]
     files: std::sync::Mutex<std::collections::HashMap<LinkKey, SharedDigest>>,
+    #[cfg(unix)]
+    limit: usize,
+}
+
+impl Default for Links {
+    fn default() -> Self {
+        Self {
+            #[cfg(unix)]
+            files: Default::default(),
+            // Room for the compressed D-A-CH build without preallocating.
+            #[cfg(unix)]
+            limit: 196_608,
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Links {
+    fn cell(&self, key: LinkKey) -> Result<Option<SharedDigest>, String> {
+        let mut files = self.files.lock().map_err(|_| "hardlink cache poisoned")?;
+        // The working trees precede site/. Evicting their entries on misses
+        // could discard every digest just before its second use.
+        if files.len() >= self.limit {
+            return Ok(files.get(&key).cloned());
+        }
+        Ok(Some(files.entry(key).or_default().clone()))
+    }
 }
 
 #[derive(Default)]
 struct Stats {
     hits: usize,
+    bypasses: usize,
     walk: Duration,
     files: Duration,
 }
@@ -110,14 +137,10 @@ impl<'a> Walker<'a> {
             );
             // Only the lookup holds the map lock. Concurrent aliases wait for
             // this inode alone, and share read errors as well as successful hashes.
-            let cell = self
-                .links
-                .files
-                .lock()
-                .map_err(|_| "hardlink cache poisoned")?
-                .entry(key)
-                .or_default()
-                .clone();
+            let Some(cell) = self.links.cell(key)? else {
+                self.stats.bypasses += 1;
+                return cache::digest_buffered(path, &mut self.buffer);
+            };
             let mut hit = true;
             let result = cell.get_or_init(|| {
                 hit = false;
@@ -325,8 +348,8 @@ pub(super) fn reuse(
     .ok()?;
     if cli == Some(true) {
         eprintln!(
-            "Rust: verification outputs={:.3}s workers={workers} hardlink_hits={} walk_sum={:.3}s file_sum={:.3}s report_read={:.3}s",
-            output_time.as_secs_f64(), stats.hits, stats.walk.as_secs_f64(), stats.files.as_secs_f64(),
+            "Rust: verification outputs={:.3}s workers={workers} hardlink_hits={} hardlink_bypasses={} walk_sum={:.3}s file_sum={:.3}s report_read={:.3}s",
+            output_time.as_secs_f64(), stats.hits, stats.bypasses, stats.walk.as_secs_f64(), stats.files.as_secs_f64(),
             reading.elapsed().as_secs_f64()
         );
     }
@@ -451,6 +474,47 @@ mod tests {
         assert!(Walker::new(&Links::default())
             .tree(root, &site, 4, &mut Sha256::new())
             .is_err());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn full_cache_keeps_hits_and_hashes_every_uncached_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let site = root.join("site");
+        fs::create_dir(&site).unwrap();
+        for i in 0..150 {
+            let path = site.join(format!("a{i:03}"));
+            fs::write(&path, i.to_string()).unwrap();
+            fs::hard_link(&path, site.join(format!("b{i:03}"))).unwrap();
+        }
+        let expected = fingerprint(root);
+        for workers in [1, 4] {
+            let links = Links {
+                limit: 1,
+                ..Links::default()
+            };
+            let mut walker = Walker::new(&links);
+            let mut hash = Sha256::new();
+            walker.tree(root, &site, workers, &mut hash).unwrap();
+            assert_eq!(links.files.lock().unwrap().len(), 1);
+            assert_eq!(walker.stats.hits, 1);
+            assert_eq!(walker.stats.bypasses, 298);
+            assert_eq!(format!("{:x}", hash.finalize()), expected);
+        }
+
+        let links = Links {
+            limit: 0,
+            ..Links::default()
+        };
+        let mut walker = Walker::new(&links);
+        let path = site.join("a001");
+        let before = walker.file(&path, &fs::metadata(&path).unwrap()).unwrap();
+        fs::write(&path, "x").unwrap();
+        let metadata = fs::metadata(&path).unwrap();
+        assert_ne!(walker.file(&path, &metadata).unwrap(), before);
+        fs::remove_file(&path).unwrap();
+        assert!(walker.file(&path, &metadata).is_err());
     }
 
     #[test]

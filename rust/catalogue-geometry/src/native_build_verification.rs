@@ -46,6 +46,7 @@ impl Walker<'_> {
                         .and_then(|_| std::io::copy(&mut bytes, out))
                         .map_err(|e| e.to_string())?;
                     self.stats.hits += stats.hits;
+                    self.stats.bypasses += stats.bypasses;
                     self.stats.walk += stats.walk;
                     self.stats.files += stats.files;
                 }
