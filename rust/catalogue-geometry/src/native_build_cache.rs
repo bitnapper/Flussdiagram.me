@@ -436,10 +436,13 @@ pub(super) struct RiverRows(std::io::BufWriter<fs::File>, bool);
 impl RiverRows {
     pub(super) fn new(dir: &Path) -> Result<Self, String> {
         let file = tempfile::tempfile_in(dir).map_err(|e| e.to_string())?;
-        Ok(Self(std::io::BufWriter::new(file), false))
+        Ok(Self(
+            std::io::BufWriter::with_capacity(64 * 1024, file),
+            false,
+        ))
     }
 
-    pub(super) fn push(&mut self, row: &Value) -> Result<(), String> {
+    pub(super) fn push(&mut self, row: &impl Serialize) -> Result<(), String> {
         if self.1 {
             self.0.write_all(b",").map_err(|e| e.to_string())?;
         }
@@ -449,38 +452,82 @@ impl RiverRows {
     }
 
     pub(super) fn checkpoint(self, root: &Path, report: &Value) -> Result<String, String> {
+        self.checkpoint_with_arrays(root, report, Vec::new())
+    }
+
+    pub(super) fn checkpoint_with_arrays(
+        self,
+        root: &Path,
+        report: &Value,
+        mut arrays: Vec<ReportArray>,
+    ) -> Result<String, String> {
+        arrays.push((&["rivers"], self));
         persist_report(root, |file| {
             let mut writer = DigestWriter(file, Sha256::new());
-            self.write_to(&mut writer, report)?;
+            write_fields(&mut writer, report, arrays)?;
             Ok(format!("{:x}", writer.1.finalize()))
         })
     }
 
     pub(super) fn write_to(self, file: &mut impl Write, report: &Value) -> Result<(), String> {
-        use std::io::Seek;
-        let mut rows = self.0.into_inner().map_err(|e| e.to_string())?;
-        rows.rewind().map_err(|e| e.to_string())?;
-        let mut out = std::io::BufWriter::new(file);
-        let fields = report.as_object().ok_or("invalid checkpoint")?;
-        out.write_all(b"{").map_err(|e| e.to_string())?;
-        for (i, (key, value)) in fields.iter().enumerate() {
-            if i > 0 {
-                out.write_all(b",").map_err(|e| e.to_string())?;
-            }
-            serde_json::to_writer(&mut out, key).map_err(|e| e.to_string())?;
-            out.write_all(b":").map_err(|e| e.to_string())?;
-            if key == "rivers" {
-                out.write_all(b"[").map_err(|e| e.to_string())?;
-                std::io::copy(&mut rows, &mut out).map_err(|e| e.to_string())?;
-                out.write_all(b"]").map_err(|e| e.to_string())?;
-            } else {
-                serde_json::to_writer(&mut out, value).map_err(|e| e.to_string())?;
-            }
-        }
-        out.write_all(b"}")
-            .and_then(|_| out.flush())
-            .map_err(|e| e.to_string())
+        write_fields(file, report, vec![(&["rivers"], self)])
     }
+
+    fn write_array(self, out: &mut impl Write) -> std::io::Result<()> {
+        use std::io::Seek;
+        let mut rows = self.0.into_inner().map_err(|e| e.into_error())?;
+        rows.rewind()?;
+        out.write_all(b"[")?;
+        let mut rows = std::io::BufReader::with_capacity(256 * 1024, rows);
+        std::io::copy(&mut rows, out)?;
+        out.write_all(b"]")
+    }
+}
+
+pub(super) type ReportArray = (&'static [&'static str], RiverRows);
+
+fn write_fields(
+    file: &mut impl Write,
+    report: &Value,
+    arrays: Vec<ReportArray>,
+) -> Result<(), String> {
+    let mut out = std::io::BufWriter::with_capacity(64 * 1024, file);
+    write_object(&mut out, report, arrays)
+        .and_then(|_| out.flush())
+        .map_err(|e| e.to_string())
+}
+
+// Spool paths are disjoint: at most one large array per top-level section.
+fn write_object(
+    out: &mut impl Write,
+    report: &Value,
+    mut arrays: Vec<ReportArray>,
+) -> std::io::Result<()> {
+    let fields = report
+        .as_object()
+        .ok_or_else(|| std::io::Error::other("invalid checkpoint"))?;
+    out.write_all(b"{")?;
+    for (i, (key, value)) in fields.iter().enumerate() {
+        if i > 0 {
+            out.write_all(b",")?;
+        }
+        serde_json::to_writer(&mut *out, key)?;
+        out.write_all(b":")?;
+        if let Some(index) = arrays.iter().position(|(path, _)| path[0] == key) {
+            let (path, rows) = arrays.swap_remove(index);
+            if path.len() == 1 {
+                rows.write_array(out)?;
+            } else {
+                write_object(out, value, vec![(&path[1..], rows)])?;
+            }
+        } else {
+            serde_json::to_writer(&mut *out, value)?;
+        }
+    }
+    if !arrays.is_empty() {
+        return Err(std::io::Error::other("missing report array"));
+    }
+    out.write_all(b"}")
 }
 
 fn persist_report<T>(
