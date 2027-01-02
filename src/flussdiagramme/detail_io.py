@@ -8,6 +8,14 @@ import tempfile
 import zlib
 
 
+def unique_fields(pairs):
+    """Reject duplicate keys in persisted admin state instead of silently dropping data."""
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('Doppelter JSON-Schlüssel')
+    return result
+
+
 def detail_path(path):
     """Select a detail file before the caller checks the resolved path."""
     compressed = path.with_name(path.name + '.gz')
