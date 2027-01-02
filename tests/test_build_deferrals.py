@@ -21,14 +21,15 @@ def test_changed_data_requires_review_until_explicitly_accepted(tmp_path, native
     subprocess.run([sys.executable, str(config_script), str(config)], check=True)
     review_state = tmp_path / 'review.json'
 
-    def build(pbf, output):
+    def build(pbf, output, ident='Q258109'):
         run = subprocess.run([
             worker, '--native-build', '--runtime-config', str(config),
             '--pbf-input', str(pbf), '--osmium-command', osmium,
-            '--river-id', 'Q258109', '--output', str(tmp_path / output),
+            '--river-id', ident, '--output', str(tmp_path / output),
             '--jobs', '1', '--review-state', str(review_state),
         ], capture_output=True, text=True, timeout=120)
         assert run.returncode == 0, run.stderr
+        assert 'Privat' not in run.stdout + run.stderr
         row, = json.loads(run.stdout)['rivers']
         return row
 
@@ -47,6 +48,25 @@ def test_changed_data_requires_review_until_explicitly_accepted(tmp_path, native
     assert changed['review']['data_changed']
     assert changed['review']['reviewed_data_fingerprint'] == first['review']['reviewed_data_fingerprint']
     assert review_state.read_bytes() == baseline
+
+    state = json.loads(baseline)
+    state['decisions'] = {'Q258109': dict(category='other', reason='Neue Begründung')}
+    state['annotations'] = {'Q258109': dict(note='Privat')}
+    review_state.write_text(json.dumps(state))
+    edited = build(source, 'edited')
+    assert edited['reason'] == 'Neue Begründung'
+    state['decisions'] = {}
+    review_state.write_text(json.dumps(state))
+    assert build(source, 'released')['status'] == 'ok'
+
+    relation['tags']['wikidata'] = 'Q12345'
+    added = make_pbf(data, tmp_path / 'added.pbf', osmium)
+    state['decisions']['Q12345'] = dict(category='other', reason='Neuer Sonderfall')
+    state['annotations']['Q12345'] = dict(note='Privat')
+    review_state.write_text(json.dumps(state))
+    new = build(added, 'new', 'Q12345')
+    assert new['status'] == 'deferred' and new['review']['baseline_created']
+    assert json.loads(review_state.read_text())['annotations'] == state['annotations']
 
 
 def test_notification_reports_deferrals_and_reviews(tmp_path, capsys):

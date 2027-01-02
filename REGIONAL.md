@@ -317,6 +317,23 @@ lokalen Konfiguration. Mit `--output` lässt sich der Pfad überschreiben. Sie k
 und inkrementelle Builds sowie gezielte Neuberechnungen starten. SVG-Ausgaben
 aus gespeicherten Modellen laufen ebenfalls über Rust.
 
+Unter **Karte & Prüfliste** öffnet **Gewässer zurückstellen** die Eingabe für
+Kategorie, Begründung und private Notizen. **Zurückstellungen** zeigt die Liste
+nach Kategorie und Gewässername. Dort lassen sich Einträge bearbeiten und
+aufheben. Aufheben löscht auch Notizen und den gespeicherten Vergleichsstand.
+Die Entscheidung gilt beim nächsten regionalen Build für diese Ausgabe.
+Einzelne QA-Befunde lassen sich weiterhin unabhängig davon ausblenden.
+
+Bei geänderten OSM-Daten bleibt das Gewässer zurückgestellt und erscheint
+als **Erneut prüfen**. Nach der Prüfung kann man den letzten gemeldeten
+Datenstand bestätigen oder das Gewässer wieder freigeben. Einfaches Speichern
+einer Notiz verändert den Vergleichsstand nicht.
+
+Die Konsole verwendet die Standarddatei `<Ausgabe>-review-state.json` neben
+dem Ausgabeordner. Die Begründung erscheint im Build-Bericht. Private Notizen
+bleiben in der lokalen Datei. Ein abweichender CLI-Pfad über `--review-state`
+verwaltet einen eigenen Prüfstand.
+
 `make upload` beziehungsweise `scripts/upload.sh` übernehmen den ausgewählten
 öffentlichen Bestand. Der Upload arbeitet auch mit einem expliziten
 `--source` und benötigt dafür keine alternative Build-Engine.

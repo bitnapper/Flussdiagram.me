@@ -947,3 +947,52 @@ def test_quickstatements_counts_collection_and_retention(http):
     assert json.loads(call('/api/quickstatements')[2])['count'] == 5
     assert collect(first, False) == 200
     assert json.loads(call('/api/quickstatements')[2]) == dict(count=0, text='')
+
+
+def test_deferrals_manage_notes_review_and_release(http):
+    import fcntl
+    server, call = http
+    root = server.project.root
+    state = root.with_name(root.name + '-review-state.json')
+    headers = {'Content-Type': 'application/json', 'X-CSRF-Token': server.token}
+    url = '/api/deferrals'
+
+    def page():
+        status, _, data = call(url)
+        assert status == 200
+        return json.loads(data)
+
+    original = page()
+    assert {r['id'] for r in original['rows']} == {'Q258109', 'Q91891598'}
+    assert call(url + '?id=W2')[0] == 400  # waterbody only
+    assert call(url + '?id=Q3')[0] == 200
+    body = dict(action='save', id='Q3', category='other', reason='Kartierung prüfen',
+                note='private Notiz', revision=original['revision'])
+    assert call(url, body)[0] == 403
+    with open(str(state) + '.lock', 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert call(url, body, headers)[0] == 409
+    assert call(url, body, headers)[0] == 200
+    assert call(url, body, headers)[0] == 409
+    stored = json.loads(state.read_text())
+    assert stored['decisions']['Q3'] == dict(category='other', reason='Kartierung prüfen')
+    assert stored['annotations']['Q3']['note'] == 'private Notiz'
+    old, new = 'a' * 64, 'b' * 64
+    stored['rivers']['Q3'] = dict(data_fingerprint=old)
+    write(state, stored)
+    write(root / 'build-report.json', dict(rivers=[dict(river_id='Q3', status='review_required',
+          review=dict(reviewed_data_fingerprint=old, current_data_fingerprint=new))]))
+    def item():
+        return next(r for r in page()['rows'] if r['id'] == 'Q3')
+    assert item()['status'] == 'review_required'
+    body.update(revision=page()['revision'], note='zweite Notiz')
+    assert call(url, body, headers)[0] == 200
+    assert item()['current'] == new and item()['note'] == 'zweite Notiz'
+    body.update(action='accept', current=new, revision=page()['revision'])
+    assert call(url, body, headers)[0] == 200
+    assert item()['status'] == 'deferred'
+    assert json.loads(state.read_text())['rivers']['Q3']['data_fingerprint'] == new
+    for ident in ('Q3', 'Q258109', 'Q91891598'):
+        assert call(url, dict(action='remove', id=ident, revision=page()['revision']), headers)[0] == 200
+    assert not page()['rows']
+    assert json.loads(state.read_text()) == dict(schema_version=1, rivers={}, decisions={}, annotations={})

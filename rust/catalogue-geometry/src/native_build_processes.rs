@@ -156,8 +156,11 @@ pub(in crate::worker_protocol) fn child_output(
     eprintln!("Rust: isolated {stage} process exited; pid={}", child.id());
     Ok(())
 }
-pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String> {
-    let r: Request = serde_json::from_value(plan.clone()).map_err(|e| e.to_string())?;
+pub(crate) fn run(mut plan: Value, cli: Option<bool>) -> Result<BuildOutput, String> {
+    let mut r: Request = serde_json::from_value(plan.clone()).map_err(|e| e.to_string())?;
+    if let Some(config) = &mut r.review {
+        review::State::apply(config, &mut plan)?;
+    }
     validate(&r)?;
     // Replay validates source/destination before touching either tree and has
     // its own source lock plus exclusive destination creation.

@@ -130,6 +130,7 @@ let jobs = [],
   geometryCount = 0;
 ids.get("qa-view").append(new Option("Offen", "open"), new Option("Ausgeblendet", "hidden"));
 let qaDone = false, qaHidden = false, qaNote = "";
+let deferral;
 let rejectPbfStart = false, confirmStop = true, rejectStop = false, shutdownPosts = 0;
 const result = (data) => ({
   ok: true,
@@ -145,6 +146,14 @@ async function fetch(url, options) {
     return {ok: josmResult === "ok"};
   }
   const path = new URL(url, "http://test.local");
+  if (path.pathname === "/api/deferrals") {
+    if (options?.method === "POST") {
+      deferral = JSON.parse(options.body);
+      return result({ok:true});
+    }
+    return result({revision:"r1", rows:[{id:"Q3",name:"Fehlerfall",category:"other",
+      reason:"",note:"",active:!!deferral,status:"pending",...deferral}]});
+  }
   if (path.pathname === "/api/quickstatements") {
     if (options?.method === "POST") {
       assert.equal(options.headers["X-CSRF-Token"], "csrf");
@@ -255,7 +264,7 @@ async function fetch(url, options) {
     });
   if (path.pathname === "/api/object" && path.searchParams.get("key") === "object:Q3")
     return result({
-      ...allRows[1],
+      ...allRows[1], entry_id:"Q3",
       reason: "Kein nutzbarer Hauptlauf gefunden",
       explanation: "In den geladenen Daten wurde kein nutzbarer Linienabschnitt gefunden.",
       technical_reason: "No main-river edges were found",
@@ -514,6 +523,15 @@ async function until(predicate) {
   for (const path of ["relation/99", "way/101", "node/42"])
     assert.ok(flatten(ids.get("detail")).some(e => e.href === "https://www.openstreetmap.org/" + path));
   assert.ok(!flatten(ids.get("detail")).some(e => e.textContent === "SVG neu erzeugen (Vorschau)"));
+  ids.get("deferral-category").append(new Option("Sonstiges","other"));
+  flatten(ids.get("detail")).find(e => e.textContent === "Gewässer zurückstellen").onclick();
+  await until(() => ids.get("deferral-title").textContent.includes("Fehlerfall"));
+  ids.get("deferral-note").value = "Privat";
+  ids.get("deferral-reason").value = "Sonderfall";
+  await ids.get("deferral-form").onsubmit({preventDefault(){}});
+  assert.equal(deferral.id, "Q3");
+  assert.match(ids.get("deferral-list").textContent, /Notiz · Privat/);
+  context.tab("inspect");
   const recalculate = flatten(ids.get("detail")).find(e => e.tag === "button" && e.textContent === "Aus PBF neu berechnen");
   await recalculate.onclick();
   assert.equal(posted.action, "rebuild");

@@ -94,6 +94,13 @@ mit `--review-state DATEI`. Ohne diese Option bleibt sein bisheriger Vertrag
 erhalten. Schema-127-Pläne können ein optionales `review`-Objekt mit
 `state_path` und einer `decisions`-Map aus Kategorie und Begründung tragen.
 
+Beim ersten Speichern übernimmt die Admin-Konsole die Vorgaben in das
+optionale Feld `decisions` der Schema-1-Datei. Diese Liste ersetzt die
+Profilvorgaben vollständig, auch wenn sie leer ist. Die lokalen `annotations`
+enthalten Anzeigenamen und Notizen. Rust bewahrt sie beim Anlegen neuer
+Vergleichsstände und übernimmt nur die Entscheidungen in den Build-Plan.
+Der Editor prüft die Dateirevision und verwendet dieselbe Sperre wie der Build.
+
 Rust berechnet den Datenfingerprint aus dem indizierten Teildatensatz mit
 leeren Links und `{"review_schema":1}`.
 Bestehende Schema-1-Baselines werden unverändert gelesen. Eine erste Baseline

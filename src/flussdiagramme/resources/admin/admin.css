@@ -609,3 +609,20 @@ button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font
 .qs-count { padding: 5px 10px; border-radius: 6px; font-size: .9rem; font-weight: 600; }
 .qs-count.empty { color: #52616a; background: #edf0f2; }
 .qs-count.ready { color: #166045; background: #e2f5eb; }
+.tabs { flex-wrap: wrap; }
+#deferral-form { max-width: 46rem; }
+#deferral-form label { margin: 14px 0; }
+#deferral-form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px;
+  font-family: inherit; font-size: 14px; line-height: 1.5;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+}
+#deferral-list article { border-top: 1px solid var(--line); padding: 10px 0; }
+#deferral-list p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+#deferral-list .badge { margin: 0 12px; }
+#deferrals button + button { margin-left: 6px; }

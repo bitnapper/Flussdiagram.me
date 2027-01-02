@@ -45,6 +45,7 @@
       <nav class="tabs" aria-label="Bereiche">
         <button class="active" data-tab="inspect">Karte &amp; Prüfliste</button
         ><button data-tab="qa">QA-Befunde</button>
+        <button data-tab="deferrals">Zurückstellungen</button>
         <button data-tab="jobs">Aufträge <span id="job-count">0</span></button>
         <button data-tab="config">Build-Einstellungen</button>
       </nav>
@@ -104,6 +105,32 @@
           </section>
         </div>
       </main>
+      <section id="deferrals" class="list-panel" hidden>
+        <h2>Zurückgestellte Fließgewässer</h2>
+        <p>Änderungen gelten ab dem nächsten regionalen Build dieser Ausgabe. QA-Befunde bleiben separat sichtbar.</p>
+        <p id="deferral-message" role="status"></p>
+        <form id="deferral-form" hidden>
+          <h3 id="deferral-title"></h3>
+          <label>Kategorie
+            <select id="deferral-category">
+              <option value="incomplete_mapping">Unvollständiges Mapping</option>
+              <option value="unsupported_special_case">Nicht unterstützter Sonderfall</option>
+              <option value="other">Sonstiges</option>
+            </select>
+          </label>
+          <label>Begründung im Build-Bericht
+            <textarea id="deferral-reason" required maxlength="1000" rows="2"></textarea>
+          </label>
+          <label>Private Notizen (optional)
+            <textarea id="deferral-note" maxlength="2000" rows="4"></textarea>
+          </label>
+          <button type="submit">Speichern</button>
+          <button type="button" id="deferral-accept" hidden>Geänderte OSM-Daten bestätigen und speichern</button>
+          <button type="button" id="deferral-remove" class="secondary">Zurückstellung aufheben</button>
+          <button type="button" id="deferral-cancel" class="secondary">Abbrechen</button>
+        </form>
+        <div id="deferral-list"></div>
+      </section>
       <section id="qa" class="list-panel" hidden aria-label="QA-Befunde">
         <button id="qa-scope" title="Gewässerfilter entfernen" type="button" class="secondary" hidden></button>
         <form id="qa-filters">

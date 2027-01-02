@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import webbrowser
 
 from .detail_io import read_json
+from .admin_deferrals import deferrals
 from .admin_jobs import JobManager
 from .admin_reports import AdminProject, bounds, needs_review, report_source, safe_file
 from .admin_config import ConfigEditor, ConfigConflict, editor_state, effective, pbf_inventory
@@ -186,6 +187,8 @@ class Handler(BaseHTTPRequestHandler):
                         pbf_update_enabled=self.server.jobs.pbf_update_enabled,
                         pbf_files=pbf_inventory(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else [],
                         pbf_directory=str(self.server.jobs.project_root / 'var/pbf') if self.server.jobs.project_root else None))
+            elif path == '/api/deferrals':
+                self.send(200, deferrals(project, query.get('id')))
             elif path == '/api/qa':
                 self.send(200, project.qa_page(query))
             elif path == '/api/records':
@@ -297,6 +300,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self.server.config or set(body) != {'revision', 'updates'}:
                 raise ValueError('Build-Konfiguration ist nicht verfügbar oder Anfrage ungültig')
             result = self.server.save_config(body['revision'], body['updates'])
+        elif path == '/api/deferrals':
+            self.send(200, deferrals(self.server.project, body=body))
+            return
         elif path in {'/api/qa/done', '/api/qa/hide', '/api/qa/unhide', '/api/qa/note'}:
             action = path.rsplit('/', 1)[1]
             if set(body) != ({'revision', 'id', 'note'} if action == 'note' else {'revision', 'id'}):

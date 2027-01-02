@@ -21,6 +21,7 @@ const labels = {
   error: "Fehler",
   info: "Hinweis",
   deferred: "Zurückgestellt",
+  pending: "Noch nicht im Build berücksichtigt",
   review_required: "Erneut prüfen",
   review: "Prüfen",
   conflict: "Konflikt",
@@ -300,6 +301,12 @@ async function select(key) {
       make("p", row.identity || "Keine eindeutige Kennung", "identifier"),
       badge(row.status),
     );
+    if (/^[QRW][1-9]\d*$/.test(row.entry_id) && row.entity_kind !== "waterbody") {
+      const edit = make("button", ["deferred", "review_required"].includes(row.status)
+        ? "Zurückstellung bearbeiten" : "Gewässer zurückstellen", "secondary");
+      edit.onclick = () => tab("deferrals", row.entry_id);
+      detail.append(edit);
+    }
     if (qaLevel(row.qa_counts)) {
       const open = make("button", "QA-Befunde anzeigen · " + qaSummary(row.qa_counts), "secondary");
       open.onclick = () => {
@@ -561,6 +568,21 @@ function qaObjectLinks(object) {
   return group;
 }
 
+async function showInInspection(id, name) {
+  clearTimeout(searchTimer);
+  $("status").value = "all";
+  $("source").value = "";
+  $("search").value = "";
+  state.mapKey = "object:" + id;
+  $("map-scope").hidden = false;
+  $("map-scope").textContent = (name || id) + " · " + id + " ×";
+  state.offset = 0;
+  state.selected = state.mapKey;
+  qaChanged = false;
+  tab("inspect");
+  await refreshInspection();
+}
+
 function qaRecord(row, revision) {
   const item = make("article");
   item.append(badge(row.severity), make("strong", [row.name, row.identity].filter(Boolean).join(" · ")));
@@ -569,20 +591,7 @@ function qaRecord(row, revision) {
   const actions = make("span", undefined, "qa-actions");
   if (row.entry_id) {
     const show = make("button", row.mapped ? "Auf Karte zeigen" : "In Prüfliste zeigen", "secondary");
-    show.onclick = async () => {
-      clearTimeout(searchTimer);
-      $("status").value = "all";
-      $("source").value = "";
-      $("search").value = "";
-      state.mapKey = "object:" + row.entry_id;
-      $("map-scope").hidden = false;
-      $("map-scope").textContent = (row.name || row.identity) + " · " + row.identity + " ×";
-      state.offset = 0;
-      state.selected = state.mapKey;
-      qaChanged = false;
-      tab("inspect");
-      await refreshInspection();
-    };
+    show.onclick = () => showInInspection(row.entry_id, row.name);
     actions.append(show);
   }
   function action(label, name, note) {
@@ -725,11 +734,81 @@ async function refreshInspection() {
     notice(error.message);
   }
 }
-function tab(name) {
+let deferralGeneration = 0;
+async function loadDeferrals(selected, message = "") {
+  const generation = ++deferralGeneration;
+  const list = $("deferral-list"), form = $("deferral-form"), info = $("deferral-message");
+  form.hidden = true;
+  list.replaceChildren();
+  info.textContent = "Zurückstellungen werden geladen …";
+  try {
+    const data = await request("/api/deferrals" + (selected ? "?id=" + encodeURIComponent(selected) : ""));
+    if (generation !== deferralGeneration) return;
+    info.textContent = message;
+    const categories = $("deferral-category");
+    const title = row => row.name === row.id ? row.id : row.name + " (" + row.id + ")";
+    function edit(row) {
+      list.hidden = true;
+      form.hidden = false;
+      info.textContent = row.current ? "OSM-Daten geändert. Speichern allein lässt die Prüfung offen." : "";
+      $("deferral-title").textContent = title(row);
+      categories.value = row.category;
+      $("deferral-reason").value = row.reason;
+      $("deferral-note").value = row.note;
+      $("deferral-remove").hidden = !row.active;
+      $("deferral-accept").hidden = !row.current;
+      async function change(action) {
+        if (action === "remove" && !confirm("Zurückstellung und Notizen für " + title(row) + " löschen?")) return;
+        try {
+          await request("/api/deferrals", {
+            revision: data.revision, id: row.id, action, current: row.current,
+            category: categories.value, reason: $("deferral-reason").value, note: $("deferral-note").value,
+          });
+          if (generation === deferralGeneration)
+            await loadDeferrals(null, action === "remove" ? "Zurückstellung aufgehoben." : "Zurückstellung gespeichert.");
+        } catch (error) {
+          info.textContent = error.message;
+        }
+      }
+      form.onsubmit = event => { event.preventDefault(); return change("save"); };
+      $("deferral-remove").onclick = () => change("remove");
+      $("deferral-accept").onclick = () => change("accept");
+      $("deferral-cancel").onclick = () => loadDeferrals();
+    }
+    list.hidden = false;
+    let category;
+    for (const row of data.rows) {
+      if (!row.active) continue;
+      if (category !== row.category) {
+        category = row.category;
+        const option = Array.from(categories.options).find(o => o.value === category);
+        list.append(make("h3", option?.textContent || category));
+      }
+      const item = make("article"), button = make("button", "Bearbeiten", "secondary");
+      button.onclick = () => edit(row);
+      item.append(make("strong", title(row)), badge(row.status), button);
+      if (row.present) {
+        const inspect = make("button", "In Prüfliste zeigen", "secondary");
+        inspect.onclick = () => showInInspection(row.id, row.name);
+        item.append(inspect);
+      }
+      item.append(make("p", row.reason));
+      if (row.note) item.append(make("p", "Notiz · " + row.note, "muted"));
+      list.append(item);
+    }
+    if (!list.children.length) list.append(make("p", "Keine zurückgestellten Gewässer."));
+    if (selected) edit(data.rows.find(row => row.id === selected));
+  } catch (error) {
+    if (generation === deferralGeneration) info.textContent = error.message;
+  }
+}
+function tab(name, selected) {
   document
     .querySelectorAll("[data-tab]")
     .forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $("inspect").hidden = name !== "inspect";
+  $("deferrals").hidden = name !== "deferrals";
+  if (name === "deferrals") loadDeferrals(selected);
   $("qa").hidden = name !== "qa";
   if (name === "qa") qaPage();
   $("jobs").hidden = name !== "jobs";
@@ -1433,7 +1512,7 @@ $("console-stop").onclick = async () => {
     $("console-stop").disabled = true;
     $("refresh").disabled = true;
     for (const button of document.querySelectorAll("[data-tab]")) button.disabled = true;
-    for (const id of ["inspect", "qa", "jobs", "config"]) $(id).hidden = true;
+    for (const id of ["inspect", "qa", "deferrals", "jobs", "config"]) $(id).hidden = true;
     notice("Admin-Konsole beendet. Du kannst dieses Browser-Tab schließen.");
   } catch (error) {
     state.stopPending = false;

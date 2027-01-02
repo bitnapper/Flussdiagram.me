@@ -3,7 +3,7 @@ use super::*;
 
 const LIMIT: u64 = 64 * 1024 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Decision {
     category: String,
@@ -51,6 +51,43 @@ pub(super) struct State {
     _lock: fs::File,
 }
 impl State {
+    fn read(path: &Path) -> Result<Value, String> {
+        let value = if path.try_exists().map_err(|e| e.to_string())? {
+            if !fs::symlink_metadata(path)
+                .map_err(|e| e.to_string())?
+                .is_file()
+            {
+                return Err("review state must be an ordinary file".into());
+            }
+            let mut bytes = Vec::new();
+            fs::File::open(path)
+                .map_err(|e| e.to_string())?
+                .take(LIMIT + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+            if bytes.len() as u64 > LIMIT {
+                return Err("review state byte limit exceeded".into());
+            }
+            serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?
+        } else {
+            json!({"schema_version":1,"rivers":{}})
+        };
+        if value["schema_version"] != 1 || !value["rivers"].is_object() {
+            return Err("invalid schema-1 review state".into());
+        }
+        Ok(value)
+    }
+
+    // Only public reasons enter the plan. Notes stay in the local state file.
+    pub(super) fn apply(r: &mut Request, plan: &mut Value) -> Result<(), String> {
+        let mut state = Self::read(&normalized(&r.state_path)?)?;
+        if let Some(decisions) = state.get_mut("decisions") {
+            r.decisions = serde_json::from_value(decisions.take()).map_err(|e| e.to_string())?;
+            plan["review"]["decisions"] = json!(r.decisions);
+        }
+        Ok(())
+    }
+
     pub(super) fn open(r: &Request) -> Result<Self, String> {
         let path = normalized(&r.state_path)?;
         let mut name = path.as_os_str().to_owned();
@@ -68,28 +105,13 @@ impl State {
             .map_err(|e| e.to_string())?;
         lock.try_lock()
             .map_err(|e| format!("review state is locked: {e:?}"))?;
-        let value = if path.try_exists().map_err(|e| e.to_string())? {
-            if !fs::symlink_metadata(&path)
-                .map_err(|e| e.to_string())?
-                .is_file()
-            {
-                return Err("review state must be an ordinary file".into());
+        let value = Self::read(&path)?;
+        if let Some(decisions) = value.get("decisions") {
+            if decisions != &json!(r.decisions) {
+                return Err(
+                    "review decisions changed during build preparation, restart build".into(),
+                );
             }
-            let mut bytes = Vec::new();
-            fs::File::open(&path)
-                .map_err(|e| e.to_string())?
-                .take(LIMIT + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|e| e.to_string())?;
-            if bytes.len() as u64 > LIMIT {
-                return Err("review state byte limit exceeded".into());
-            }
-            serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?
-        } else {
-            json!({"schema_version":1,"rivers":{}})
-        };
-        if value["schema_version"] != 1 || !value["rivers"].is_object() {
-            return Err("invalid schema-1 review state".into());
         }
         Ok(Self {
             value,
