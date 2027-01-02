@@ -124,3 +124,46 @@ def test_external_edit_after_submit_preflight_rolls_back_job(manager, monkeypatc
         manager.submit('gkz')
     assert path.read_bytes() == b'external'
     assert not manager.jobs and set(manager.directory.iterdir()) == before
+
+
+@pytest.mark.parametrize('cancel', [False, True])
+def test_conflict_while_saving_start_preserves_queue_order(manager, monkeypatch, cancel):
+    path = manager.directory / 'jobs.json'
+    save = manager._save
+    ran = []
+    original = None
+
+    def conflict_at_start():
+        nonlocal original
+        if original is None and any(job['status'] == 'running' for job in manager.jobs.values()):
+            original = path.read_bytes()
+            path.write_bytes(b'external')
+        save()
+
+    def command(job):
+        ran.append(job['id'])
+        return [sys.executable, '-c', 'pass']
+
+    monkeypatch.setattr(manager, '_save', conflict_at_start)
+    monkeypatch.setattr(manager, 'command', command)
+    with manager.condition:
+        first = manager.submit('gkz')['id']
+        second = manager.submit('gkz')['id']
+    wait_for(lambda: original is not None)
+    with manager.condition:
+        assert path.read_bytes() == b'external'
+        assert list(manager.jobs.values()) == json.loads(original)['jobs']
+        assert not ran and manager.current is None and manager.persistence_error is None
+        if cancel:
+            manager.cancel(first)
+            assert path.read_bytes() == b'external'
+        path.write_bytes(original)
+        manager.condition.notify_all()
+
+    wait_for(lambda: manager.jobs[second]['status'] == 'completed')
+    with manager.condition:
+        saved = json.loads(path.read_text())['jobs']
+        assert saved == list(manager.jobs.values())
+        assert saved[0]['status'] == ('cancelled' if cancel else 'completed')
+        assert ('started' in saved[0]) == (not cancel)
+        assert ran == ([second] if cancel else [first, second])

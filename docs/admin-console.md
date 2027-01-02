@@ -327,14 +327,18 @@ zweite Konsole gesperrt. Bis zu 20 Aufträge können gleichzeitig warten oder la
 Die Konsole führt sie nacheinander aus.
 
 Kann die Konsole einen neuen Auftrag nicht speichern, verwirft sie ihn samt
-Auftragsordner. Scheitert das Speichern des Startstatus, markiert sie den
-Auftrag als fehlgeschlagen und startet kein Programm. In beiden Fällen muss
+Auftragsordner. Scheitert das Speichern des Startstatus an einem Schreibfehler
+wie fehlendem Speicherplatz, markiert sie den Auftrag als fehlgeschlagen und
+startet kein Programm. In beiden Fällen muss
 der Auftrag nach Behebung der Ursache erneut erteilt werden.
 
 Ändert oder entfernt ein anderes Programm die `jobs.json` während des Betriebs,
 zeigt die Konsole eine Warnung neben dem Auftragsstatus. Neue Aufträge und
 Änderungen an der Aufbewahrungszeit werden abgewiesen. Wartende Aufträge und
-die automatische Bereinigung pausieren. Laufende Programme können weiterlaufen
+die automatische Bereinigung pausieren. Erkennt die Konsole den Konflikt erst
+beim Speichern des Startstatus, behält der Auftrag seinen Platz in der
+Warteschlange und kann weiterhin abgebrochen werden. Die Startzeit wird erst
+beim tatsächlichen Start eingetragen. Laufende Programme können weiterlaufen
 oder abgebrochen werden. Statusänderungen bleiben zunächst nur im Speicher.
 
 Sichere die extern geänderte Datei separat. Wenn du die zuletzt von der Konsole

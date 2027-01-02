@@ -27,6 +27,10 @@ STATUSES = {'queued', 'running', 'completed', 'failed', 'cancelled', 'interrupte
 EXPORT_REVIEWS = {'tributaries': ('review.json',), 'gkz': ('review.csv', 'review.relations.csv')}
 
 
+class JobHistoryConflict(OSError):
+    """The saved job history no longer matches the console snapshot."""
+
+
 def now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -382,21 +386,21 @@ class JobManager:
         self._history_stamp = stamp
         return True
 
-    def _history_warning(self, *, verify=False):
+    def _check_history(self, *, verify=True):
         path = self.directory / 'jobs.json'
-        try:
-            if self._history_matches(path, verify=verify):
-                return None
-            reason = 'Datei fehlt oder wurde extern geändert'
-        except OSError as exc:
-            reason = str(exc)
-        return (f'{path}: {reason}. Auftragsstarts und Bereinigung pausiert. '
+        if not self._history_matches(path, verify=verify):
+            raise JobHistoryConflict(
+                f'{path}: Datei fehlt oder wurde extern geändert. Auftragsstarts und Bereinigung pausiert. '
                 'Datei sichern und letzten Konsolenstand wiederherstellen.')
 
-    def _check_history(self):
-        warning = self._history_warning(verify=True)
-        if warning:
-            raise OSError(warning)
+    def _history_warning(self, *, verify=False):
+        try:
+            self._check_history(verify=verify)
+        except JobHistoryConflict as exc:
+            return str(exc)
+        except OSError as exc:
+            return f'jobs.json konnte nicht geprüft werden ({exc}). Auftragsstarts und Bereinigung pausiert.'
+        return None
 
     def _save(self):
         content = json.dumps({'schema_version': 1, 'build': str(self.project.root), 'retention_days': self.retention_days,
@@ -779,6 +783,13 @@ class JobManager:
                 job.update(status='running', started=now())
                 try:
                     self._save()
+                except JobHistoryConflict:
+                    # No process has started. Keep the original queue position
+                    # and let the normal history check resume this job.
+                    job['status'] = 'queued'
+                    del job['started']
+                    self.condition.wait(timeout=5)
+                    continue
                 except OSError as exc:
                     job.update(status='failed', finished=now(), error=f'Auftrag nicht gestartet: {exc}')
                     self._save_progress()
