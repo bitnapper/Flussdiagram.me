@@ -93,8 +93,12 @@ Hardlinks. Jeder Pfad fließt weiterhin in die Prüfsumme ein. Der Worker
 merkt sich die Dateiinhalte nur als Prüfsummen für die Dauer eines Durchlaufs.
 
 Die Ausgabekontrolle prüft große Verzeichnisse mit bis zu vier Workern.
-`--jobs auto` berücksichtigt den verfügbaren RAM und die CPU-Anzahl wie
-bei der Modellberechnung. Mit `--jobs 1` läuft die Prüfung seriell.
+`--jobs auto` lässt nach Möglichkeit einen CPU-Kern frei und rechnet nach
+1024 MiB Reserve mit 64 MiB pro Prüf-Worker. Ab 1280 MiB verfügbarem RAM
+und fünf logischen CPUs sind damit vier Prüf-Worker möglich. Alle Worker
+teilen sich den Hardlink-Cache. Der tatsächliche Speicherbedarf hängt auch
+von der Anzahl der Dateien und Verzeichniseinträge ab.
+Mit `--jobs 1` läuft die Prüfung seriell.
 Bei höheren expliziten Werten gilt die Obergrenze von vier nur für die
 Ausgabekontrolle. Kleine Verzeichnisse kann ein Worker allein bearbeiten.
 Die Prüfsumme berücksichtigt alle Pfade in sortierter Reihenfolge.
