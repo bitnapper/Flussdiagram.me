@@ -406,7 +406,7 @@ pub(super) fn commit(root: &Path, staged: &Path, id: &str) -> Result<(), String>
     }
     Ok(())
 }
-pub(super) fn report(root: &Path, value: &Value) -> Result<(), String> {
+pub(super) fn report(root: &Path, value: &impl Serialize) -> Result<(), String> {
     persist_report(root, |file| {
         let mut out = std::io::BufWriter::new(file);
         serde_json::to_writer(&mut out, value).map_err(|e| e.to_string())?;

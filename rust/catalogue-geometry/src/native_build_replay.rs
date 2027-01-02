@@ -1,6 +1,5 @@
 //! Isolated diagnostics using verified artifacts from a completed native build.
 use super::*;
-use std::io::BufReader;
 
 #[derive(Deserialize)]
 struct SourceReport {
@@ -8,19 +7,59 @@ struct SourceReport {
     completed: bool,
     dataset_counts: Value,
     runtime: Value,
-    rivers: Vec<SourceRiver>,
     #[serde(default)]
     publication_bbox: Option<[f64; 4]>,
     #[serde(default)]
     selection: Value,
 }
-#[derive(Deserialize)]
-struct SourceRiver {
-    river_id: String,
-    status: String,
-    #[serde(default)]
-    files: Vec<Value>,
+
+// Preserve source order for the report independently of the sorted catalogue.
+pub(super) struct Rows {
+    writer: publication::ListWriter,
+    requested: usize,
+    failed: usize,
 }
+
+impl Rows {
+    fn new(root: &Path) -> Result<Self, String> {
+        let file = tempfile::tempfile_in(root).map_err(|e| e.to_string())?;
+        Ok(Self {
+            writer: publication::ListWriter::with_file(file),
+            requested: 0,
+            failed: 0,
+        })
+    }
+
+    pub(super) fn push(
+        &mut self,
+        row: &impl serde::Serialize,
+        status: &str,
+    ) -> std::io::Result<()> {
+        self.writer.push(row)?;
+        self.requested += 1;
+        self.failed += usize::from(status == "error");
+        Ok(())
+    }
+}
+
+// Field order matches the original JSON object. The three large lists are
+// serialized from anonymous files directly into the atomic report writer.
+#[derive(serde::Serialize)]
+struct DiagnosticReport {
+    completed: bool,
+    dataset_counts: Value,
+    diagnostic_only: bool,
+    provenance: Value,
+    publication: publication::Publication,
+    rivers: publication::FileList,
+    runtime: Value,
+    schema_version: u32,
+    scope: &'static str,
+    summary: Value,
+    timings: Value,
+    waterbodies: publication::Publication,
+}
+
 fn ordinary_file(path: &Path) -> Result<(), String> {
     if !fs::symlink_metadata(path)
         .map_err(|e| e.to_string())?
@@ -35,7 +74,7 @@ fn ordinary_file(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
+pub(super) fn run(mut r: Request, mut plan: Value) -> Result<BuildOutput, String> {
     if r.incremental
         || r.selection.is_some()
         || r.review.is_some()
@@ -70,18 +109,6 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
         .map_err(|e| format!("replay source is locked: {e:?}"))?;
     let report_path = source.join("build-report.json");
     ordinary_file(&report_path)?;
-    // Deserialize only the required fields; skip potentially huge QA/batch trees.
-    let report: SourceReport = serde_json::from_reader(BufReader::new(
-        fs::File::open(&report_path).map_err(|e| e.to_string())?,
-    ))
-    .map_err(|e| e.to_string())?;
-    if report.schema_version != 127 || !report.completed {
-        return Err("replay requires a completed schema-127 source report".into());
-    }
-    r.publication_bbox = report
-        .publication_bbox
-        .or_else(|| serde_json::from_value(report.selection["region_bbox"].clone()).ok());
-    validate(&r)?;
     let parent = r
         .output_path
         .parent()
@@ -100,6 +127,20 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
         path: output_path.clone(),
         committed: false,
     };
+    let mut rows = Rows::new(&output_path)?;
+    let (report, files, source_digest) =
+        processes::read_replay::<SourceReport>(&report_path, &output_path, &mut rows)?;
+    if report.schema_version != 127 || !report.completed {
+        return Err("replay requires a completed schema-127 source report".into());
+    }
+    r.publication_bbox = report
+        .publication_bbox
+        .or_else(|| serde_json::from_value(report.selection["region_bbox"].clone()).ok());
+    validate(&r)?;
+    let rendered = files.len();
+    let failed = rows.failed > 0;
+    let summary = json!({"requested":rows.requested,"rendered":rendered,"failed":rows.failed});
+    let rivers = rows.writer.finish().map_err(|e| e.to_string())?;
     publication::install_styles(&r)?;
     let runtime = cache::runtime_identity()?;
     eprintln!("Rust: runtime {runtime}");
@@ -107,57 +148,40 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
     let phase = memory::Phase::start("replay_copy");
     cache::directory(&source.join("rivers"))?;
     fs::create_dir(output_path.join("rivers")).map_err(|e| e.to_string())?;
-    let mut seen = HashSet::new();
-    let mut rows = Vec::new();
-    for river in report.rivers {
-        if !identity(&river.river_id) || !seen.insert(river.river_id.clone()) {
-            return Err("invalid or duplicate replay river identity".into());
+    files.visit(|id, raw| {
+        let files: Vec<Value> = serde_json::from_str(raw.get()).map_err(|e| e.to_string())?;
+        if files.len() != r.river_files().len() {
+            return Err("invalid replay river file list".into());
         }
-        if !matches!(
-            river.status.as_str(),
-            "ok" | "error" | "deferred" | "review_required"
-        ) {
-            return Err("invalid replay source status".into());
-        }
-        if river.status == "ok" {
-            if river.files.len() != r.river_files().len() {
-                return Err("invalid replay river file list".into());
+        let input = source.join("rivers").join(id);
+        cache::directory(&input)?;
+        let target = output_path.join("rivers").join(id);
+        fs::create_dir(&target).map_err(|e| e.to_string())?;
+        for (&name, ack) in r.river_files().iter().zip(&files) {
+            let input = input.join(name);
+            ordinary_file(&input)?;
+            if fs::metadata(&input).map_err(|e| e.to_string())?.len() > r.file_limit_bytes {
+                return Err("replay source artifact exceeds file limit".into());
             }
-            let input = source.join("rivers").join(&river.river_id);
-            cache::directory(&input)?;
-            let target = output_path.join("rivers").join(&river.river_id);
-            fs::create_dir(&target).map_err(|e| e.to_string())?;
-            for (&name, ack) in r.river_files().iter().zip(&river.files) {
-                let input = input.join(name);
-                ordinary_file(&input)?;
-                if fs::metadata(&input).map_err(|e| e.to_string())?.len() > r.file_limit_bytes {
-                    return Err("replay source artifact exceeds file limit".into());
-                }
-                let target = target.join(name);
-                // Independent copies: diagnostics and later edits cannot alter the source.
-                fs::copy(&input, &target).map_err(|e| e.to_string())?;
-                if file(
-                    &target,
-                    &format!("rivers/{}/{name}", river.river_id),
-                    r.file_limit_bytes,
-                )? != *ack
-                {
-                    return Err(format!(
-                        "replay source artifact checksum mismatch: {}",
-                        input.display()
-                    ));
-                }
+            let target = target.join(name);
+            // Independent copies: diagnostics and later edits cannot alter the source.
+            fs::copy(&input, &target).map_err(|e| e.to_string())?;
+            if file(&target, &format!("rivers/{id}/{name}"), r.file_limit_bytes)? != *ack {
+                return Err(format!(
+                    "replay source artifact checksum mismatch: {}",
+                    input.display()
+                ));
             }
         }
-        rows.push(json!({"river_id":river.river_id,"status":river.status,"files":river.files}));
-    }
+        Ok(())
+    })?;
     phase.complete();
     let input_hashes = r
         .paths
         .iter()
         .map(|p| Ok(json!({"path":p,"sha256":cache::digest(Path::new(p))?})))
         .collect::<Result<Vec<_>, String>>()?;
-    let provenance = json!({"source":source,"source_report_sha256":cache::digest(&report_path)?,
+    let provenance = json!({"source":source,"source_report_sha256":source_digest,
         "source_runtime":report.runtime,"inputs":input_hashes,
         "input_identity_verified_against_source":false});
     let signature = format!(
@@ -172,31 +196,78 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
         .tempdir_in(&output_path)
         .map_err(|e| e.to_string())?;
     plan["output_path"] = json!(output_path);
-    let files = cache::successful_files(&rows);
     let (water, publication, _) = processes::isolated_catalogue(
         &r,
         plan,
-        (files.len(), files),
+        (rendered, files),
         &signature,
         &report.dataset_counts,
         staging.path(),
         Value::Null,
     )?;
-    let summary = json!({"requested":rows.len(),"rendered":rows.iter().filter(|r|r["status"]=="ok").count(),
-        "failed":rows.iter().filter(|r|r["status"]=="error").count()});
-    let mut result = json!({"schema_version":127,"completed":true,"diagnostic_only":true,
-        "scope":"finalization replay; existing river artifacts, no model or area recomputation",
-        "runtime":runtime,"provenance":provenance,"summary":summary,"waterbodies":null,
-        "publication":null,"dataset_counts":report.dataset_counts,"rivers":rows,
-        "timings":{"total_seconds":started.elapsed().as_secs_f64()}});
-    result["waterbodies"] = water.into_value()?;
-    result["publication"] = publication.into_value()?;
+    let result = DiagnosticReport {
+        completed: true,
+        dataset_counts: report.dataset_counts,
+        diagnostic_only: true,
+        provenance,
+        publication,
+        rivers,
+        runtime,
+        schema_version: 127,
+        scope: "finalization replay; existing river artifacts, no model or area recomputation",
+        summary,
+        timings: json!({"total_seconds":started.elapsed().as_secs_f64()}),
+        waterbodies: water,
+    };
     cache::report(&output_path, &result)?;
+    let file = fs::File::open(output_path.join("build-report.json")).map_err(|e| e.to_string())?;
     crate::artifact_json::write(
         &output_path.join(".native-finalization-replay.json"),
         "{\"diagnostic_only\":true}\n",
     )?;
     staging.close().map_err(|e| e.to_string())?;
     output.committed = true;
-    Ok(result)
+    Ok(BuildOutput::File { file, failed })
+}
+
+#[test]
+fn replay_streams_all_statuses_in_source_order_and_sorts_only_successes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("source.json");
+    let source = json!({
+        "schema_version":127,"completed":true,"dataset_counts":{},"runtime":{},
+        "selection":{"region_bbox":[1.,2.,3.,4.],"river_ids":["Q9","Q1"]},
+        "rivers":[
+            {"river_id":"Q9","status":"ok","files":[{"path":"Ö\n"}],"qa":["ignored"]},
+            {"river_id":"R3","status":"error","files":[{"path":"incomplete"}]},
+            {"river_id":"W2","status":"review_required"},
+            {"river_id":"W3","status":"deferred"},
+            {"river_id":"Q1","status":"ok","files":[]}
+        ]
+    });
+    fs::write(&path, source.to_string()).unwrap();
+    let mut rows = Rows::new(root).unwrap();
+    let (meta, files, digest) =
+        processes::read_replay::<SourceReport>(&path, root, &mut rows).unwrap();
+    assert_eq!(digest, cache::digest(&path).unwrap());
+    assert_eq!(meta.selection, json!({"region_bbox":[1.,2.,3.,4.]}));
+    assert_eq!((rows.requested, files.len(), rows.failed), (5, 2, 1));
+    assert_eq!(
+        serde_json::to_string(&files).unwrap(),
+        r#"{"Q1":[],"Q9":[{"path":"Ö\n"}]}"#
+    );
+    let list = rows.writer.finish().unwrap();
+    let expected = json!([
+        {"files":[{"path":"Ö\n"}],"river_id":"Q9","status":"ok"},
+        {"files":[{"path":"incomplete"}],"river_id":"R3","status":"error"},
+        {"files":[],"river_id":"W2","status":"review_required"},
+        {"files":[],"river_id":"W3","status":"deferred"},
+        {"files":[],"river_id":"Q1","status":"ok"}
+    ]);
+    assert_eq!(
+        serde_json::to_vec(&list).unwrap(),
+        serde_json::to_vec(&expected).unwrap()
+    );
+    assert_eq!(serde_json::to_value(&list).unwrap(), expected);
 }

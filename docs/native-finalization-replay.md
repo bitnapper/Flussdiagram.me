@@ -9,7 +9,16 @@ The source must contain its native ownership marker, lock file, completed
 build lock, verifies each successful river artifact against its recorded byte
 count and SHA-256, and makes independent copies in a **new, separate** output
 directory. Existing destinations and destinations nested inside the source are
-rejected. Failed/deferred river rows stay excluded; they are not retried.
+rejected. Failed, deferred and review-required rivers remain in the report
+in their original order. Only successful rivers are copied and published.
+
+Replay reads the locked report once and computes its SHA-256 while parsing.
+It keeps river IDs and file offsets in memory. Temporary files in the new output
+directory hold the diagnostic rows in source order and the successful file lists
+for the sorted catalogue. Allow extra disk space for both lists and the catalogue
+handoff during replay. These temporary files are removed on success or error.
+The worker streams the saved report to stdout, including the publication and
+standing-water file lists.
 
 ## Run
 
@@ -41,10 +50,17 @@ read `config/build.local.conf`; pass any custom `--osmium-command`, `--web-asset
 For nonstandard filters, use an explicitly prepared JSON request matching the
 source build.
 
-The plan is small; stdout contains a compact diagnostic report, stderr contains
-phase timings and memory checkpoints. `timings.total_seconds` includes copying,
-PBF hashing/import and finalization. Exit code 2 still denotes inherited failed
-river rows; check `completed` and `diagnostic_only` in the report.
+Match the source artifact layout when preparing the plan. The helper above
+expects `river.json`, `river.geojson` and `river.svg` per successful river.
+For a browser-rendered build with `river.json.gz`, the plan also needs the
+matching `website.browser_wasm` path. A layout mismatch is rejected before
+publication.
+
+The plan is small. Stdout contains the full diagnostic report as compact JSON,
+which can be large. Stderr contains phase timings and memory checkpoints.
+`timings.total_seconds` includes copying, PBF hashing/import and finalization.
+Exit code 2 denotes inherited failed river rows. Check `completed` and
+`diagnostic_only` in the report.
 
 ## What this verifies
 

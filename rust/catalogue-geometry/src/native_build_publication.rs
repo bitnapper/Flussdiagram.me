@@ -323,30 +323,33 @@ fn files(
 // Keep the sorted traversal order without retaining one JSON tree per file.
 // The anonymous file survives the staged directory rename and is dropped
 // as soon as the finalization result has been written.
-struct FileList {
+pub(super) struct FileList {
     file: fs::File,
     count: usize,
 }
 
-struct ListWriter {
+pub(super) struct ListWriter {
     writer: BufWriter<fs::File>,
     count: usize,
 }
 
 impl ListWriter {
     fn new() -> std::io::Result<Self> {
-        Ok(Self {
-            writer: BufWriter::with_capacity(256 * 1024, tempfile::tempfile()?),
-            count: 0,
-        })
+        Ok(Self::with_file(tempfile::tempfile()?))
     }
-    fn push(&mut self, entry: &Value) -> std::io::Result<()> {
+    pub(super) fn with_file(file: fs::File) -> Self {
+        Self {
+            writer: BufWriter::with_capacity(256 * 1024, file),
+            count: 0,
+        }
+    }
+    pub(super) fn push(&mut self, entry: &impl serde::Serialize) -> std::io::Result<()> {
         serde_json::to_writer(&mut self.writer, entry)?;
         self.writer.write_all(b"\n")?;
         self.count += 1;
         Ok(())
     }
-    fn finish(self) -> std::io::Result<FileList> {
+    pub(super) fn finish(self) -> std::io::Result<FileList> {
         Ok(FileList {
             file: self.writer.into_inner().map_err(|e| e.into_error())?,
             count: self.count,
@@ -467,7 +470,7 @@ impl Publication {
         })
     }
 
-    // Only the inline and diagnostic APIs require an owned JSON tree.
+    // Only the inline API requires an owned JSON tree.
     pub(super) fn into_value(mut self) -> Result<Value, String> {
         if let Some(files) = self.files {
             self.fields["files"] = serde_json::to_value(files).map_err(|e| e.to_string())?;
