@@ -117,6 +117,9 @@ class JobManager:
         self._history_stamp = None
         state = self.directory / 'jobs.json'
         try:
+            self.recovery_warning = self._recovery_notice()
+            if self.recovery_warning:
+                print(self.recovery_warning, file=sys.stderr)
             data = self._read_history(state)
             if data is not None:
                 self.retention_days = data.get('retention_days', 6)
@@ -402,9 +405,38 @@ class JobManager:
             return f'jobs.json konnte nicht geprüft werden ({exc}). Auftragsstarts und Bereinigung pausiert.'
         return None
 
+    def _history_bytes(self):
+        return json.dumps({'schema_version': 1, 'build': str(self.project.root), 'retention_days': self.retention_days,
+                           'jobs': list(self.jobs.values())}, ensure_ascii=False).encode('utf-8')
+
+    def _recovery_notice(self):
+        # Recovery files are for manual comparison only. Never read or replay them.
+        prefix = 'jobs-recovery-'
+        latest = max((path for path in self.directory.glob(prefix + '*.json')
+                      if self.valid_id(path.stem[len(prefix):]) and not path.is_symlink() and path.is_file()),
+                     default=None)
+        if latest:
+            return f'Letzte Notfallsicherung der Aufträge: {latest}. Bitte manuell prüfen. Es wurde nichts übernommen.'
+        return None
+
+    def _save_recovery(self):
+        # Link only the fully written private file, without replacing an earlier snapshot.
+        with tempfile.NamedTemporaryFile(dir=self.directory) as stream:
+            stream.write(self._history_bytes())
+            stream.flush()
+            os.fsync(stream.fileno())
+            stamp = datetime.now(timezone.utc)
+            while True:
+                ident = stamp.isoformat(timespec='microseconds').replace('+00:00', 'Z')
+                target = self.directory / f'jobs-recovery-{ident}.json'
+                try:
+                    os.link(stream.name, target)
+                    return target
+                except FileExistsError:
+                    stamp += timedelta(microseconds=1)
+
     def _save(self):
-        content = json.dumps({'schema_version': 1, 'build': str(self.project.root), 'retention_days': self.retention_days,
-                              'jobs': list(self.jobs.values())}, ensure_ascii=False).encode('utf-8')
+        content = self._history_bytes()
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as stream:
@@ -1040,6 +1072,15 @@ class JobManager:
         with self.condition:
             if self.file_lock.closed:
                 return
-            if self.persistence_error and not self._save_progress():
-                print(self.persistence_error, file=sys.stderr)
-            self.file_lock.close()
+            try:
+                if self.persistence_error and not self._save_progress():
+                    print(self.persistence_error, file=sys.stderr)
+                    try:
+                        snapshot = self._save_recovery()
+                    except OSError as exc:
+                        print(f'Notfallsicherung in {self.directory} fehlgeschlagen: {exc}. '
+                              'Ungespeicherte Statusänderungen gehen verloren.', file=sys.stderr)
+                    else:
+                        print(f'Notfallsicherung der Aufträge gespeichert: {snapshot}', file=sys.stderr)
+            finally:
+                self.file_lock.close()
