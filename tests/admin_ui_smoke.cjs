@@ -123,7 +123,7 @@ const allRows = [
 ];
 allRows.push({key: "object:waterbody:Q1", identity: "Q1", entry_id: "waterbody:Q1", name: "Testsee", entity_kind: "waterbody", status: "published", source: "Build", reason: "", bbox: [10,50,11,51]});
 let holdJobsOnce = false, releaseJobs = null, holdLogFor = null, releaseLog = null;
-let persistenceError = null;
+let persistenceError = null, historyWarning = null;
 let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, releaseCancel = null,
   holdStart = false, holdCancel = false, loseStartResponse = false, pbfPosts = 0, cancelIds = [], pbfText = "Sequenz 1";
 let jobs = [],
@@ -333,7 +333,7 @@ async function fetch(url, options) {
       await new Promise(resolve => { releaseJobs = resolve; });
       return result({jobs:snapshot, persistence_error:null});
     }
-    return result({jobs, persistence_error:persistenceError});
+    return result({jobs, persistence_error:persistenceError, history_warning:historyWarning});
   }
   if (path.pathname.endsWith("output.log") && controlledPbf) {
     const body = pbfText;
@@ -879,7 +879,14 @@ async function until(predicate) {
   persistenceError = "Auftragsbestand nicht gespeichert";
   await pollJobs();
   assert.match(ids.get("task-status").textContent,/2 Aufträge aktiv.*nicht gespeichert/);
+  historyWarning = "jobs.json extern geändert";
+  await pollJobs();
+  assert.match(ids.get("task-status").textContent,/2 Aufträge aktiv.*jobs.json.*noch nicht gespeichert/);
+  assert.doesNotMatch(ids.get("task-status").textContent,/versucht erneut/);
   persistenceError = null;
+  await pollJobs();
+  assert.match(ids.get("task-status").textContent,/jobs.json extern geändert/);
+  historyWarning = null;
   await pollJobs();
   assert.equal(ids.get("task-status").textContent,"2 Aufträge aktiv");
   assert.equal(ids.get("console-stop").disabled,true);

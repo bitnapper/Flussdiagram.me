@@ -2,6 +2,7 @@
 from contextlib import contextmanager, ExitStack, nullcontext
 from datetime import datetime, timedelta, timezone
 import fcntl
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -108,6 +109,8 @@ class JobManager:
         self.cleanup_error = None
         self.persistence_error = None
         self.next_cleanup = 0
+        self._history_digest = None
+        self._history_stamp = None
         state = self.directory / 'jobs.json'
         try:
             data = self._read_history(state)
@@ -156,7 +159,9 @@ class JobManager:
                 return None
             if not stat.S_ISREG(info.st_mode):
                 raise ValueError('Keine reguläre Datei')
-            data = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_fields)
+            raw = path.read_bytes()
+            self._history_digest = sha256(raw).digest()
+            data = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_fields)
             if not isinstance(data, dict):
                 raise ValueError('JSON-Objekt erwartet')
             if type(data.get('schema_version')) is not int or data['schema_version'] != 1:
@@ -307,6 +312,8 @@ class JobManager:
         with self.condition:
             if not force and time.monotonic() < self.next_cleanup:
                 return
+            if self._history_warning(verify=True):
+                return
             self.next_cleanup = time.monotonic() + 3600
             protected = {ident for ident, job in self.jobs.items() if job['status'] in {'queued', 'running'}}
             protected.update(ident for ident, job in self.jobs.items() if job.get('qs_added'))
@@ -337,6 +344,8 @@ class JobManager:
                             continue
                     except (ValueError, KeyError, TypeError):
                         continue
+                    if self._history_warning():
+                        break
                     try:
                         shutil.rmtree(directory)
                     except OSError as exc:
@@ -352,15 +361,61 @@ class JobManager:
                     self.project.stamp = None
                 self._save_progress()
 
+    def _history_matches(self, path, *, verify):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return self._history_digest is None
+        if not stat.S_ISREG(info.st_mode) or self._history_digest is None:
+            return False
+        stamp = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        # Polling can reuse a previous check. Always check actual contents
+        # immediately before replacing the file, even on coarse timestamps.
+        if not verify and stamp == self._history_stamp:
+            return True
+        digest = sha256()
+        with path.open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+        if digest.digest() != self._history_digest:
+            return False
+        self._history_stamp = stamp
+        return True
+
+    def _history_warning(self, *, verify=False):
+        path = self.directory / 'jobs.json'
+        try:
+            if self._history_matches(path, verify=verify):
+                return None
+            reason = 'Datei fehlt oder wurde extern geändert'
+        except OSError as exc:
+            reason = str(exc)
+        return (f'{path}: {reason}. Auftragsstarts und Bereinigung pausiert. '
+                'Datei sichern und letzten Konsolenstand wiederherstellen.')
+
+    def _check_history(self):
+        warning = self._history_warning(verify=True)
+        if warning:
+            raise OSError(warning)
+
     def _save(self):
         content = json.dumps({'schema_version': 1, 'build': str(self.project.root), 'retention_days': self.retention_days,
-                              'jobs': list(self.jobs.values())}, ensure_ascii=False)
+                              'jobs': list(self.jobs.values())}, ensure_ascii=False).encode('utf-8')
         temporary = None
         try:
-            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.directory, delete=False) as stream:
+            with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as stream:
                 temporary = Path(stream.name)
                 stream.write(content)
-            os.replace(temporary, self.directory / 'jobs.json')
+            digest = sha256(content).digest()
+            self._check_history()
+            if self._history_digest is None:
+                # A file created concurrently at first startup must win.
+                os.link(temporary, self.directory / 'jobs.json')
+                temporary.unlink()
+            else:
+                os.replace(temporary, self.directory / 'jobs.json')
+            self._history_digest = digest
+            self._history_stamp = None
         except BaseException:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
@@ -536,6 +591,7 @@ class JobManager:
                 configuration, regions = self.pbf_configuration()
         settings, build_source = self.build_configuration(options['mode']) if action == 'build' else (None, None)
         with self.condition:
+            self._check_history()
             if action in {'pbf_update', 'upload'} and any(j['action'] == action and j['status'] in {'queued', 'running'}
                     and (action == 'upload' or not options or not j['options']
                          or j['options']['name'] == options['name']) for j in self.jobs.values()):
@@ -713,7 +769,7 @@ class JobManager:
                                         or any(j['status'] == 'queued' for j in self.jobs.values()), timeout=3600)
                 if self.stopping:
                     return
-                if self.persistence_error and not self._save_progress():
+                if self._history_warning() or (self.persistence_error and not self._save_progress()):
                     self.condition.wait(timeout=5)
                     continue
                 self.cleanup()
@@ -902,7 +958,7 @@ class JobManager:
                         item['review_source'] = report_source(directory / names[0])
                 result.append(item)
             if include_state:
-                return dict(jobs=result, persistence_error=self.persistence_error)
+                return dict(jobs=result, persistence_error=self.persistence_error, history_warning=self._history_warning())
             return result
 
     def file(self, job_id, name):
