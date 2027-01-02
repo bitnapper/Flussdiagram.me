@@ -292,23 +292,14 @@ fn files(
     if depth > 4 {
         return Err("publication directory depth exceeded".into());
     }
-    let mut entries = fs::read_dir(directory)
-        .map_err(|e| e.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        if directory == root && entry.file_name() == STATE {
-            continue;
-        }
-        if directory == root && cache::external_catchment(&entry.file_name()) {
-            continue;
-        }
-        let kind = entry.file_type().map_err(|e| e.to_string())?;
+    let skip = |name: &std::ffi::OsStr| {
+        directory == root && (name == STATE || cache::external_catchment(name))
+    };
+    for (name, kind) in directory::entries(directory, skip)? {
+        let path = directory.join(name.as_os_str());
         if kind.is_dir() {
-            files(root, &entry.path(), depth + 1, limits, emit)?;
+            files(root, &path, depth + 1, limits, emit)?;
         } else if kind.is_file() {
-            let path = entry.path();
             let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
             let limit = if matches!(
                 relative.to_str(),
@@ -1210,10 +1201,20 @@ mod cache_tests {
             let mut expected = json!({"enabled":true, "files":[], "tiles":5});
             if populated {
                 fs::create_dir(site.join("nested")).unwrap();
-                for name in ["z.html", "nested/Ü.json", "a.txt"] {
+                for name in [
+                    "z.html",
+                    "nested/Ü.json",
+                    "b-long-publication-filename.json",
+                    "a.txt",
+                ] {
                     fs::write(site.join(name), name).unwrap();
                 }
-                for name in ["a.txt", "nested/Ü.json", "z.html"] {
+                for name in [
+                    "a.txt",
+                    "b-long-publication-filename.json",
+                    "nested/Ü.json",
+                    "z.html",
+                ] {
                     expected["files"]
                         .as_array_mut()
                         .unwrap()

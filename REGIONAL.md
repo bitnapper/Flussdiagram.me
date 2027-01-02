@@ -132,7 +132,9 @@ Wenn nur Teile eines Builds wiederverwendbar sind, prüft Rust die privaten
 Zustandsdateien von Website und stehenden Gewässern einzeln. Die Dateilisten
 werden beim Lesen in temporäre Dateien geschrieben und für die Prüfung der
 Ergebnisprüfsumme sowie den Vergleich mit dem Verzeichnis erneut gelesen.
-Je Verzeichnis hält Rust die sortierten Einträge im Speicher. Fehlende,
+Für die Website und stehende Gewässer sortiert Rust je Verzeichnis nur
+Namen und Dateitypen. Dabei nutzt es dieselbe kompakte Namensdarstellung
+wie die Ausgabekontrolle bei vollständiger Wiederverwendung. Fehlende,
 zusätzliche oder geänderte Dateien verhindern die Wiederverwendung des
 betroffenen Bestands. Die Zustandsdateien behalten ihr bisheriges Format.
 

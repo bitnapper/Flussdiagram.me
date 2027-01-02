@@ -1,4 +1,5 @@
 //! Whole-build reuse before importing the PBF. Hashes are streamed, never OSM trees.
+use super::directory::Name;
 use super::*;
 use std::io::Write;
 #[path = "native_build_verification.rs"]
@@ -105,49 +106,6 @@ struct Stats {
     bypasses: usize,
     walk: Duration,
     files: Duration,
-}
-
-// On 64-bit Unix the length, tag and 22 bytes fit in the space of one
-// OsString. Keep short names in the sortable array without a heap allocation
-// per retained name. Compare native strings, never enum tags or lossy text.
-enum Name {
-    #[cfg(unix)]
-    Inline {
-        len: u8,
-        bytes: [u8; 22],
-    },
-    Owned(Box<std::ffi::OsStr>),
-}
-
-impl From<std::ffi::OsString> for Name {
-    fn from(name: std::ffi::OsString) -> Self {
-        #[cfg(unix)]
-        {
-            use std::os::unix::ffi::OsStrExt;
-            let mut bytes = [0; 22];
-            if name.len() <= bytes.len() {
-                bytes[..name.len()].copy_from_slice(name.as_bytes());
-                return Self::Inline {
-                    len: name.len() as u8,
-                    bytes,
-                };
-            }
-        }
-        Self::Owned(name.into_boxed_os_str())
-    }
-}
-
-impl Name {
-    fn as_os_str(&self) -> &std::ffi::OsStr {
-        match self {
-            #[cfg(unix)]
-            Self::Inline { len, bytes } => {
-                use std::os::unix::ffi::OsStrExt;
-                std::ffi::OsStr::from_bytes(&bytes[..usize::from(*len)])
-            }
-            Self::Owned(name) => name,
-        }
-    }
 }
 
 struct Walker<'a> {
