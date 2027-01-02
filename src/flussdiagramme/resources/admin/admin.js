@@ -781,6 +781,7 @@ async function submit(button, action, identity, options = {}) {
     state.log = job.id;
     state.logManual = true;
     tab("jobs");
+    if (isExport(job)) focusExport(job);
     await jobs();
   } catch (error) {
     notice(error.message);
@@ -789,6 +790,18 @@ async function submit(button, action, identity, options = {}) {
   }
 }
 
+function isExport(job) {
+  return ["tributaries", "gkz"].includes(job.action);
+}
+function revealPanel(panel) {
+  const header = document.querySelector("header");
+  if (header?.offsetHeight) panel.style.scrollMarginTop = (header.offsetHeight + 12) + "px";
+  panel.scrollIntoView?.({block: "start"});
+}
+function focusExport(job) {
+  state.focusExport = job.id;
+  state.revealExport = true;
+}
 function activeJob(job) {
   return ["queued", "running"].includes(job.status);
 }
@@ -814,7 +827,14 @@ function taskMonitor() {
   $("active-tasks").replaceChildren(...active.map(job => {
     const button = make("button", `${jobTitle(job)} · ${job.cancel_requested ? "Abbruch angefordert" : labels[job.status]}`, "task-link");
     button.type = "button";
-    button.onclick = () => selectLog(job, true);
+    button.onclick = () => {
+      if (!isExport(job)) return selectLog(job, true);
+      state.log = job.id;
+      state.logManual = true;
+      tab("jobs");
+      focusExport(job);
+      return jobs().catch(error => notice(error.message));
+    };
     return button;
   }));
 }
@@ -823,7 +843,7 @@ function selectLog(job, reveal = false) {
   state.logManual = true;
   tab("jobs");
   showLog().then(() => {
-    if (reveal && state.log === job.id) $("log-section").scrollIntoView?.({block: "start"});
+    if (reveal && state.log === job.id && !$("jobs").hidden) revealPanel($("log-section"));
   }).catch(error => notice(error.message));
 }
 
@@ -867,11 +887,19 @@ async function jobs() {
   $("job-count").textContent = number(
     data.filter((j) => ["queued", "running"].includes(j.status)).length,
   );
-  if (signature !== state.jobsSignature) {
+  if (signature !== state.jobsSignature || state.revealExport) {
     const previous = state.jobsSignature;
     state.jobsSignature = signature;
-    $("job-list").replaceChildren(
-      ...data.map((job) => {
+    renderCollection(data);
+    const previousCards = state.jobCards;
+    state.jobCards = new Map();
+    const cards = data.map((job) => {
+        const version = JSON.stringify(job);
+        const existing = previousCards?.get(job.id);
+        if (existing?.version === version) {
+          state.jobCards.set(job.id, existing);
+          return existing.box;
+        }
         const box = make("article", undefined, `job ${/^[a-z_]+$/.test(job.status) ? job.status : ""}`),
           heading = make("div", undefined, "job-heading");
         heading.append(
@@ -936,8 +964,13 @@ async function jobs() {
               state.selected = null;
               $("detail").replaceChildren(make("p", "Wähle einen Prüfeintrag.", "muted"));
               geometry.clearLayers();
+              qaChanged = false;
               tab("inspect");
               await records();
+              if (!$("inspect").hidden && source.value === job.review_source) {
+                $("record-list").scrollTop = 0;
+                revealPanel($("inspect"));
+              }
             } catch (error) {
               notice(error.message);
             }
@@ -952,8 +985,14 @@ async function jobs() {
           downloads.append(a);
         }
         box.append(downloads);
-        if (!job.superseded_export && job.files.includes("statements.qs")) {
-          box.append(quickStatementsResult(job));
+        if (job.files.includes("statements.qs")) {
+          const count = job.qs_count;
+          const result = make("div", undefined, "links");
+          result.append(make("span", count ? number(count) + (count === 1 ? " Befehl" : " Befehle")
+            : "Keine QuickStatements", "qs-count " + (count ? "ready" : "empty")));
+          if (count && !job.superseded_export) result.append(collectionButton(job));
+          box.append(result);
+          if (count && !job.superseded_export) box.append(quickStatementsResult(job));
         }
         if (job.files.includes("preview.svg")) {
           const frame = make("div", undefined, "preview"),
@@ -963,17 +1002,19 @@ async function jobs() {
           frame.append(img);
           box.append(frame);
         }
+        state.jobCards.set(job.id, {version, box});
         return box;
-      }),
-    );
-    const cards = Array.from($("job-list").children);
+      });
+    const focused = data.findIndex(job => job.id === state.focusExport && !job.superseded_export);
+    $("export-focus").hidden = focused < 0;
+    $("export-focus").replaceChildren(...(focused < 0 ? [] : [cards[focused]]));
     const groups = [];
     for (const [title, matches] of [
       ["Laufend & wartend", job => activeJob(job)],
       ["Fehlgeschlagen & unterbrochen", job => ["failed", "interrupted"].includes(job.status)],
       ["Abgeschlossen", job => !job.superseded_export && !activeJob(job) && !["failed", "interrupted"].includes(job.status)],
     ]) {
-      const members = cards.filter((_, index) => matches(data[index]));
+      const members = cards.filter((_, index) => index !== focused && matches(data[index]));
       if (!members.length) continue;
       const group = make("section", undefined, "job-group");
       group.append(make("h3", title), ...members);
@@ -994,13 +1035,91 @@ async function jobs() {
           "muted",
         ),
       );
-    if (previous !== null) {
+    if (state.revealExport && focused >= 0) {
+      state.revealExport = false;
+      if (!$("jobs").hidden) {
+        revealPanel($("export-focus"));
+      }
+    }
+    if (previous !== null && previous !== signature) {
       await summary();
       await records();
     }
   }
   if (state.log) await showLog();
 }
+function collectionButton(job, removeOnly = false) {
+  const button = make("button", job.qs_added
+    ? (removeOnly ? "Entfernen" : "Aus Sammlung entfernen") : "+ Zur Sammlung", "secondary");
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      await request("/api/quickstatements", {id: job.id, selected: !job.qs_added});
+      await jobs();
+    } catch (error) {
+      notice(error.message);
+      button.disabled = false;
+    }
+  };
+  return button;
+}
+
+let collectionSignature;
+function renderCollection(data) {
+  const selected = data.filter(job => job.qs_added).sort((a, b) => a.qs_added.localeCompare(b.qs_added));
+  const signature = JSON.stringify(selected.map(job => [job.id, job.qs_added, job.superseded_export, job.qs_count]));
+  if (signature === collectionSignature) return;
+  collectionSignature = signature;
+  $("qs-heading").textContent = "QuickStatements-Sammlung · " + number(selected.length)
+    + (selected.length === 1 ? " Export" : " Exporte");
+  $("qs-items").replaceChildren(...selected.map(job => {
+    const item = make("li", jobTitle(job) + " · " + new Date(job.created).toLocaleString("de-DE")
+      + (job.superseded_export ? " · Neuerer Export vorhanden" : ""));
+    item.append(collectionButton(job, true));
+    return item;
+  }));
+  $("qs-output").hidden = true;
+  $("qs-text").value = "";
+  $("qs-combine").disabled = !selected.length;
+  $("qs-message").textContent = selected.length ? "" : "Noch keine Exporte gesammelt.";
+}
+
+$("qs-combine").onclick = async () => {
+  const signature = collectionSignature;
+  $("qs-combine").disabled = true;
+  $("qs-output").hidden = true;
+  try {
+    const data = await request("/api/quickstatements");
+    if (signature !== collectionSignature) return;
+    $("qs-text").value = data.text;
+    $("qs-output").hidden = !data.count;
+    $("qs-message").textContent = number(data.count) + " Befehle nach Zusammenführung";
+  } catch (error) {
+    $("qs-message").textContent = error.message;
+  } finally {
+    if (signature === collectionSignature) $("qs-combine").disabled = false;
+  }
+};
+$("qs-copy").onclick = () => copyStatements($("qs-text"), $("qs-message"));
+$("qs-download").onclick = () => {
+  const url = URL.createObjectURL(new Blob([$("qs-text").value], {type: "text/plain;charset=utf-8"}));
+  const file = make("a");
+  file.href = url;
+  file.download = "sammlung.qs";
+  file.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+async function copyStatements(text, status) {
+  try {
+    await navigator.clipboard.writeText(text.value);
+    status.textContent = "QuickStatements kopiert.";
+  } catch {
+    text.focus();
+    text.select();
+    status.textContent = "QuickStatements markiert. Mit Strg+C kopieren.";
+  }
+}
+
 function quickStatementsResult(job) {
   const url = `/job/${job.id}/statements.qs`;
   const panel = make("details", undefined, "qs-result"),
@@ -1089,16 +1208,7 @@ function quickStatementsResult(job) {
       status.textContent = "Datei konnte nicht geladen werden. Abschnitt erneut öffnen.";
     }
   });
-  copy.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(text.value);
-      status.textContent = "QuickStatements kopiert.";
-    } catch {
-      text.focus();
-      text.select();
-      status.textContent = "QuickStatements markiert. Mit Strg+C kopieren.";
-    }
-  };
+  copy.onclick = () => copyStatements(text, status);
   return panel;
 }
 

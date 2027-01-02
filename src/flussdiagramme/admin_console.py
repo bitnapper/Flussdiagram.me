@@ -241,6 +241,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, self.server.config.snapshot() if self.server.config else {'enabled': False})
             elif path == '/api/regions':
                 self.send(200, self.server.regions.listing(refresh=query.get('refresh') == '1'))
+            elif path == '/api/quickstatements':
+                self.send(200, self.server.jobs.collected_statements())
             elif path == '/api/jobs':
                 self.send(200, self.server.jobs.listing())
             elif path == '/api/settings':
@@ -316,6 +318,10 @@ class Handler(BaseHTTPRequestHandler):
             if set(body) - {'action', 'identity', 'options'}:
                 raise ValueError('Unbekanntes Auftragsfeld')
             result = self.server.jobs.submit(body.get('action'), body.get('identity'), body.get('options'))
+        elif path == '/api/quickstatements' and set(body) == {'id', 'selected'}:
+            self.server.jobs.collect_export(body['id'], body['selected'])
+            self.send(200, {'ok': True})
+            return
         elif path == '/api/wikidata-osm-change' and set(body) in ({'id'}, {'id', 'qids'}):
             result = self.server.jobs.wikidata_osm_change(body['id'], body.get('qids'))
         elif path == '/api/cancel' and set(body) == {'id'}:

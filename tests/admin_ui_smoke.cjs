@@ -46,6 +46,9 @@ class Element {
         : this.children[0]?.value || "";
     return this._value || "";
   }
+  get options() { return this.children; }
+  setAttribute(name, value) { this[name] = value; }
+  scrollIntoView() { this.scrolled = true; }
   addEventListener(name, fn) {
     this["on" + name] = fn;
   }
@@ -142,6 +145,15 @@ async function fetch(url, options) {
     return {ok: josmResult === "ok"};
   }
   const path = new URL(url, "http://test.local");
+  if (path.pathname === "/api/quickstatements") {
+    if (options?.method === "POST") {
+      assert.equal(options.headers["X-CSRF-Token"], "csrf");
+      const {id,selected} = JSON.parse(options.body);
+      jobs.find(j => j.id === id).qs_added = selected ? new Date().toISOString() : null;
+      return result({ok:true});
+    }
+    return result({count:1,text:"Q1|P403|Q2\n"});
+  }
   if (path.pathname === "/api/settings") {
     const settings = {retention_days:6,directory:"/test/dist-admin",cleanup_error:null};
     if (options?.method === "POST") {
@@ -761,6 +773,39 @@ async function until(predicate) {
   assert.doesNotMatch(ids.get("pbf-status").textContent,/PBF_REGIONS/);
   assert.equal(ids.get("pbf-update").textContent,"Abbrechen");
 
+
+  // The chosen export stays in place when it moves between job groups.
+  await context.submit(new Element("button"), "tributaries", "Q1");
+  const focus = ids.get("export-focus");
+  assert.ok(focus.scrolled && !focus.hidden);
+  assert.match(focus.textContent, /Wikidata-Export · Q1/);
+  const exported = jobs[0];
+  Object.assign(exported, {status:"running",files:[]});
+  await pollJobs();
+  focus.scrolled = false;
+  await ids.get("active-tasks").children.find(e => e.textContent.includes("Wikidata-Export")).onclick();
+  assert.ok(focus.scrolled);
+  Object.assign(exported, {status:"completed",files:["statements.qs"],qs_count:0});
+  await pollJobs();
+  assert.match(focus.textContent, /Keine QuickStatements/);
+  assert.doesNotMatch(focus.textContent, /QuickStatements anzeigen|Zur Sammlung/);
+  exported.qs_count = 1;
+  await pollJobs();
+  assert.match(focus.textContent, /1 Befehl/);
+  await flatten(focus).find(e => e.textContent === "+ Zur Sammlung").onclick();
+  assert.match(ids.get("qs-heading").textContent, /1 Export/);
+  await ids.get("qs-combine").onclick();
+  assert.equal(ids.get("qs-text").value, "Q1|P403|Q2\n");
+  await flatten(ids.get("qs-items")).find(e => e.textContent === "Entfernen").onclick();
+  assert.ok(ids.get("qs-output").hidden && ids.get("qs-combine").disabled);
+
+  exported.review_source = "review.csv";
+  await pollJobs();
+  ids.get("record-list").scrollTop = 450;
+  await flatten(focus).find(e => e.textContent === "Prüfliste dieses Auftrags öffnen").onclick();
+  assert.ok(ids.get("inspect").scrolled);
+  assert.equal(ids.get("source").value, "review.csv");
+  assert.equal(ids.get("record-list").scrollTop, 0);
 
   // Header exposes all active tasks on every tab; failures are a separate group.
   for (const job of jobs) job.status = "completed";

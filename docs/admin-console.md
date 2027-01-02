@@ -209,6 +209,25 @@ Im Gewässerdetail kannst du die rekursive Prüfung, Neuanlagen für direkte
 Zuflüsse ohne Wikidata-ID und die Abrufdaten für OSM und Diagramm wählen.
 Vorgeschlagene Neuanlagen werden im Export gegen vorhandene Wikidata-Verknüpfungen geprüft.
 
+Beim Start und beim Anklicken eines laufenden Wikidata-Exports im Kopfbereich
+bleibt der ausgewählte Auftrag oben im Reiter „Aufträge“. Nach Abschluss
+zeigt ein grünes Feld die Zahl der nicht leeren Befehlszeilen. Ein graues
+Feld kennzeichnet einen leeren Export. Der Prüfbericht ist auch dann verfügbar.
+
+Über **+ Zur Sammlung** kannst du Gewässer- und GKZ-Exporte vormerken.
+Die **QuickStatements-Sammlung** unter dem ausgewählten Export bleibt im
+lokalen Auftragsverzeichnis gespeichert. Vorgemerkte Aufträge sind von der
+automatischen Bereinigung ausgenommen, bis du sie aus der Sammlung entfernst.
+Ein neuerer Export desselben Gewässers ersetzt die Auswahl nicht automatisch.
+
+**Gemeinsame Befehle anzeigen** führt die Exporte in der Reihenfolge des
+Hinzufügens zusammen. Identische Einzelbefehle und identische Neuanlageblöcke
+werden einmal ausgegeben. Bei unterschiedlichen Neuanlagen für dasselbe
+OSM-Objekt musst du zuerst die betroffenen Exporte prüfen und die Auswahl
+korrigieren. Kopiere die Vorschau oder lade sie als `sammlung.qs` herunter.
+Die Ausführung erfolgt manuell in QuickStatements. Entferne ausgeführte
+Exporte anschließend aus der Sammlung.
+
 Nach Abschluss lässt sich im Auftrag `statements.qs` herunterladen oder
 über **QuickStatements anzeigen** direkt lesen und kopieren. Der Link
 **QuickStatements öffnen** führt zum Importwerkzeug. Prüfe die Befehle vor

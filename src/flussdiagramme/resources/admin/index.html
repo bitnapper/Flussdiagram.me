@@ -144,6 +144,22 @@
             GKZ-Export erstellen
           </button>
         </div>
+        <section id="export-focus" hidden aria-label="Ausgewählter Wikidata-Export"></section>
+        <details id="qs-collection" class="qs-result">
+          <summary id="qs-heading">QuickStatements-Sammlung</summary>
+          <p>Gesammelte Exporte bleiben bis zum Entfernen erhalten. Prüfe die Befehle vor dem gemeinsamen Import.</p>
+          <ul id="qs-items"></ul>
+          <button type="button" class="secondary" id="qs-combine">Gemeinsame Befehle anzeigen</button>
+          <p id="qs-message" role="status"></p>
+          <div id="qs-output" hidden>
+            <textarea id="qs-text" rows="9" readonly aria-label="Gesammelte QuickStatements"></textarea>
+            <div class="links">
+              <button type="button" id="qs-copy">Alle kopieren</button>
+              <button type="button" id="qs-download" class="secondary">Sammlung herunterladen</button>
+              <a href="https://quickstatements.toolforge.org/" target="_blank" rel="noopener noreferrer">QuickStatements öffnen</a>
+            </div>
+          </div>
+        </details>
         <section id="log-section" class="job-log-panel" hidden aria-label="Ausgewähltes Auftragsprotokoll">
           <h3 id="log-title">Auftragsprotokoll</h3>
           <p id="log-status" class="muted"></p>
@@ -196,7 +212,7 @@
         <section aria-label="Aufbewahrung der Aufträge">
           <h3>Aufbewahrung</h3>
           <p>Abgeschlossene Aufträge samt Protokollen, Vorschauen und Exporten werden nach dieser Frist automatisch gelöscht.
-            Laufende und wartende Aufträge sowie ihre benötigten Ergebnisse bleiben erhalten.
+            Laufende und wartende Aufträge, ihre benötigten Ergebnisse und gesammelte Exporte bleiben erhalten.
             Änderungen gelten sofort, auch für bisherige Aufträge.</p>
           <p id="job-directory" class="muted"></p>
           <form id="job-retention-form">

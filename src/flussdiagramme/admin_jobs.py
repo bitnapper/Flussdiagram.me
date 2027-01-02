@@ -201,6 +201,7 @@ class JobManager:
                 return
             self.next_cleanup = time.monotonic() + 3600
             protected = {ident for ident, job in self.jobs.items() if job['status'] in {'queued', 'running'}}
+            protected.update(ident for ident, job in self.jobs.items() if job.get('qs_added'))
             if self.current:
                 protected.add(self.current)
             pending = list(protected)
@@ -690,6 +691,43 @@ class JobManager:
                 job.update(status='completed', error=None)
                 source['published'] = timestamp
 
+    @staticmethod
+    def _qs_count(path):
+        from .admin_quickstatements import command_count
+        info = path.stat()
+        return command_count(path, (info.st_ino, info.st_size, info.st_mtime_ns))
+
+    def collect_export(self, job_id, selected):
+        with self.condition:
+            job = self.jobs.get(job_id) if isinstance(job_id, str) else None
+            if (not job or job['action'] not in EXPORT_REVIEWS or job['status'] != 'completed'
+                    or type(selected) is not bool):
+                raise ValueError('Abgeschlossener Wikidata-Export erforderlich.')
+            if selected:
+                if job.get('qs_added'):
+                    return
+                if job is not self._latest_export_jobs()[(job['action'], job.get('identity'))]:
+                    raise ValueError('Dieser Export wurde bereits ersetzt.')
+                if not self._qs_count(self.file(job_id, 'statements.qs')):
+                    raise ValueError('Der Export enthält keine QuickStatements.')
+            updated = dict(job)
+            if selected:
+                updated['qs_added'] = now()
+            else:
+                updated.pop('qs_added', None)
+            self.jobs[job_id] = updated
+            try:
+                self._save()
+            except OSError:
+                self.jobs[job_id] = job
+                raise
+
+    def collected_statements(self):
+        from .admin_quickstatements import combine
+        with self.condition:
+            jobs = sorted((j for j in self.jobs.values() if j.get('qs_added')), key=lambda j: j['qs_added'])
+            return combine(self.file(j['id'], 'statements.qs') for j in jobs)
+
     def listing(self):
         with self.condition:
             result = []
@@ -705,9 +743,11 @@ class JobManager:
                 for path in sorted(directory.iterdir()) if directory.is_dir() and job['status'] == 'completed' else []:
                     if path.name not in {'model.json', 'svg-source.json', 'svg-review.json'} and path.suffix in {'.svg', '.csv', '.json', '.md', '.qs'}:
                         try:
-                            safe_file(directory, path.name)
+                            result_file = safe_file(directory, path.name)
+                            if path.name == 'statements.qs':
+                                item['qs_count'] = self._qs_count(result_file)
                             item['files'].append(path.name)
-                        except ValueError:
+                        except (OSError, ValueError):
                             pass
                 names = EXPORT_REVIEWS.get(job['action'])
                 if names and job['status'] == 'completed':

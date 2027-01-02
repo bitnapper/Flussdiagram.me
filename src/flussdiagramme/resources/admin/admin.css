@@ -599,3 +599,13 @@ button.task-link { background: #fff; color: #174f77; border-color: #96bfdc; font
 .qa-summary.warning { color: #895300; }
 .qa-summary.info { color: #205e97; }
 #qa-list .build-status { margin-right: 8px; }
+
+#export-focus { scroll-margin-top: 150px; }
+#export-focus .job { border-left: 5px solid var(--teal); }
+#qs-collection { background: white; border: 1px solid var(--line); padding: 16px; border-radius: 9px; margin: 12px 0; }
+.qs-result summary { cursor: pointer; color: var(--teal); font-weight: 600; }
+#qs-items li { margin: 8px 0; }
+#qs-items button { margin-left: 10px; padding: 4px 10px; }
+.qs-count { padding: 5px 10px; border-radius: 6px; font-size: .9rem; font-weight: 600; }
+.qs-count.empty { color: #52616a; background: #edf0f2; }
+.qs-count.ready { color: #166045; background: #e2f5eb; }

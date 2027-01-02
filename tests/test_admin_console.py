@@ -907,3 +907,40 @@ def test_record_page_counts_and_bounds_include_off_page_rows(http, monkeypatch):
     assert page['bbox'] == [9, 49, 13, 53]
     assert [row['identity'] for row in page['rows']] == ['W2']
     assert call('/api/map?status=all')[0] == 200
+
+
+def test_quickstatements_counts_collection_and_retention(http):
+    server, call = http
+    manager = server.jobs
+    first, second, empty = ('a' * 32, 'b' * 32, 'c' * 32)
+    line = 'Q1|P403|Q2'
+    create = 'CREATE\nLAST|Lde|"Bach"\nLAST|P402|"123"\nQ1|P201|LAST'
+    with manager.condition:
+        for index, (ident, content) in enumerate([
+                (first, f'{line}\n\n{create}\n'), (second, f'{line}\nQ3|P403|Q4\n{create}'),
+                (empty, ' \n')]):
+            folder = manager.directory / ident
+            folder.mkdir()
+            (folder / 'statements.qs').write_text(content)
+            manager.jobs[ident] = dict(id=ident, action='tributaries', identity=f'Q{index + 1}',
+                                       created='2000-01-01T00:00:00+00:00', status='completed', options={})
+    counts = {j['id']: j['qs_count'] for j in json.loads(call('/api/jobs')[2])}
+    assert counts == {first: 5, second: 6, empty: 0}
+
+    def collect(ident, selected=True):
+        return call('/api/quickstatements', dict(id=ident, selected=selected),
+                    {'Content-Type': 'application/json', 'X-CSRF-Token': server.token})[0]
+
+    assert call('/api/quickstatements', dict(id=first, selected=True))[0] == 403
+    assert collect(empty) == 400
+    assert collect(first) == collect(first) == collect(second) == 200
+    manager.cleanup(force=True)
+    assert set(manager.jobs) == {first, second}
+    assert all(j.get('qs_added') for j in json.loads((manager.directory / 'jobs.json').read_text())['jobs'])
+    assert json.loads(call('/api/quickstatements')[2]) == dict(count=6, text=f'{line}\n{create}\nQ3|P403|Q4\n')
+    (manager.directory / second / 'statements.qs').write_text(create.replace('Bach', 'Fluss'))
+    assert call('/api/quickstatements')[0] == 400
+    assert collect(second, False) == 200
+    assert json.loads(call('/api/quickstatements')[2])['count'] == 5
+    assert collect(first, False) == 200
+    assert json.loads(call('/api/quickstatements')[2]) == dict(count=0, text='')
