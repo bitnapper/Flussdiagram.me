@@ -915,7 +915,7 @@ function jobTitle(job) {
 function taskMonitor() {
   if (state.stopped) return;
   const active = state.jobs.filter(activeJob);
-  const signature = JSON.stringify([state.jobsError, state.pbf.loaded, state.stopPending,
+  const signature = JSON.stringify([state.jobsError, state.persistenceError, state.pbf.loaded, state.stopPending,
     active.map(job => [job.id, job.status, job.returncode, job.cancel_requested, jobTitle(job)])]);
   if (signature === state.monitorSignature) return;
   state.monitorSignature = signature;
@@ -924,7 +924,10 @@ function taskMonitor() {
   $("task-status").textContent = state.jobsError ? "Auftragsstatus unbekannt"
     : active.length ? `${active.length} ${active.length === 1 ? "Auftrag aktiv" : "Aufträge aktiv"}`
     : state.pbf.loaded ? "Keine laufenden Aufträge" : "Auftragsstatus wird geladen …";
-  $("task-monitor").className = `task-monitor${state.jobsError ? " unknown" : active.length ? " busy" : ""}`;
+  if (state.persistenceError) {
+    $("task-status").textContent += ` · ${state.persistenceError}. Die Konsole versucht erneut zu speichern.`;
+  }
+  $("task-monitor").className = `task-monitor${state.jobsError || state.persistenceError ? " unknown" : active.length ? " busy" : ""}`;
   $("active-tasks").replaceChildren(...active.map(job => {
     const button = make("button", `${jobTitle(job)} · ${job.cancel_requested ? "Abbruch angefordert" : finishingJob(job) ? "Nachverarbeitung" : labels[job.status]}`, "task-link");
     button.type = "button";
@@ -951,9 +954,9 @@ function selectLog(job, reveal = false) {
 async function jobs() {
   if (state.stopped) return;
   const generation = ++state.jobsGeneration;
-  let data;
+  let snapshot;
   try {
-    data = await request("/api/jobs");
+    snapshot = await request("/api/jobs?state=1");
   } catch (error) {
     if (generation === state.jobsGeneration) {
       state.pbf.pollError = true;
@@ -965,6 +968,8 @@ async function jobs() {
     throw error;
   }
   if (generation !== state.jobsGeneration) return;
+  const data = snapshot.jobs;
+  state.persistenceError = snapshot.persistence_error;
   const signature = JSON.stringify(data);
   state.pbf.loaded = true;
   state.pbf.pollError = false;

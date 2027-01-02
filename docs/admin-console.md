@@ -303,6 +303,23 @@ wählen. Jedes Auftragsverzeichnis gehört genau einem Build und wird gegen eine
 zweite Konsole gesperrt. Bis zu 20 Aufträge können gleichzeitig warten oder laufen.
 Die Konsole führt sie nacheinander aus.
 
+Kann die Konsole einen neuen Auftrag nicht speichern, verwirft sie ihn samt
+Auftragsordner. Scheitert das Speichern des Startstatus, markiert sie den
+Auftrag als fehlgeschlagen und startet kein Programm. In beiden Fällen muss
+der Auftrag nach Behebung der Ursache erneut erteilt werden.
+
+Bei einem Schreibfehler nach Abschluss oder Abbruch zeigt die Konsole eine
+Warnung neben dem Auftragsstatus. Sie behält den aktuellen Stand im Speicher,
+pausiert weitere Starts und versucht alle fünf Sekunden erneut zu speichern.
+Ein Abbruch wirkt auch bei vollem Datenträger. Sobald das Speichern gelingt,
+verschwindet die Warnung und die Warteschlange läuft weiter. Bereits ausgeführte
+Aufträge werden dabei nicht wiederholt.
+
+Bei anhaltendem Schreibfehler bitte vor dem Beenden Speicherplatz freigeben
+oder die Schreibrechte prüfen. Bei erzwungenem Beenden kann der letzte Status
+verloren gehen. Beim nächsten Start markiert die Konsole noch als wartend oder
+laufend gespeicherte Aufträge als unterbrochen.
+
 Nach dem Ende des Prozesses bleibt der Auftrag während der Nachverarbeitung
 aktiv. Das Protokoll ist weiterhin verfügbar. Abbrechen ist jetzt nicht mehr
 möglich. Einen Build meldet die Konsole erst als abgeschlossen, wenn sie das
