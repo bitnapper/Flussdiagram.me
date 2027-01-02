@@ -50,11 +50,15 @@ read `config/build.local.conf`; pass any custom `--osmium-command`, `--web-asset
 For nonstandard filters, use an explicitly prepared JSON request matching the
 source build.
 
-Match the source artifact layout when preparing the plan. The helper above
-expects `river.json`, `river.geojson` and `river.svg` per successful river.
-For a browser-rendered build with `river.json.gz`, the plan also needs the
-matching `website.browser_wasm` path. A layout mismatch is rejected before
-publication.
+With `--finalize-from`, the helper checks successful river entries one at a
+time against the installed website. Classic builds use `river.json`,
+`river.geojson` and `river.svg` and can be replayed without an installed site.
+For `river.json.gz`, the helper reads the active module name from the first
+line of `site/app.js` and sets `website.browser_wasm` automatically. It checks
+the WASM header and the SHA-256 prefix in the filename. Other renderer files
+are ignored. Keep the source site in place until replay finishes. If the
+renderer is missing or the formats conflict, preparation stops before writing
+the plan.
 
 The plan is small. Stdout contains the full diagnostic report as compact JSON,
 which can be large. Stderr contains phase timings and memory checkpoints.
