@@ -140,8 +140,11 @@ Die Ausgabekontrolle prüft große Verzeichnisse mit bis zu vier Workern.
 `--jobs auto` lässt nach Möglichkeit einen CPU-Kern frei und rechnet nach
 1024 MiB Reserve mit 64 MiB pro Prüf-Worker. Ab 1280 MiB verfügbarem RAM
 und fünf logischen CPUs sind damit vier Prüf-Worker möglich. Alle Worker
-teilen sich den Hardlink-Cache. Die Obergrenze für Cache-Einträge begrenzt
-den Speicher für die Sortierung großer Verzeichnisse nicht.
+teilen sich den Hardlink-Cache. Für die Sortierung hält Rust je Verzeichnis
+eine Namensliste im Speicher. Unter Unix speichert es Namen bis 22 Byte
+direkt in der Liste. Längere Namen erhalten eigenen Speicher. Die Sortierung
+verwendet in beiden Fällen die ursprünglichen Bytes des Dateinamens.
+Der Speicherbedarf der Liste wächst weiterhin mit der Anzahl der Einträge.
 Mit `--jobs 1` läuft die Prüfung seriell.
 Bei höheren expliziten Werten gilt die Obergrenze von vier nur für die
 Ausgabekontrolle. Kleine Verzeichnisse kann ein Worker allein bearbeiten.

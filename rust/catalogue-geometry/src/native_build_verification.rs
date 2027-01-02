@@ -15,7 +15,7 @@ impl Walker<'_> {
         &mut self,
         root: &Path,
         path: &Path,
-        entries: &[std::ffi::OsString],
+        entries: &[Name],
         workers: usize,
         out: &mut dyn Write,
     ) -> Result<(), String> {
@@ -30,7 +30,7 @@ impl Walker<'_> {
                             let mut walker = Walker::new(links);
                             let mut bytes = tempfile::spooled_tempfile(256 * 1024);
                             for entry in group {
-                                walker.tree(root, &path.join(entry), 1, &mut bytes)?;
+                                walker.tree(root, &path.join(entry.as_os_str()), 1, &mut bytes)?;
                             }
                             Ok::<_, String>((bytes, walker.stats))
                         })
