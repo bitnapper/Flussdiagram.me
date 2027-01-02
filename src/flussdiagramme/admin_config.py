@@ -1,5 +1,5 @@
 """Edit literal operational shell assignments without evaluating configuration code."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import fcntl
@@ -315,6 +315,21 @@ class ConfigEditor:
                 raise ConfigConflict('Konfiguration wird gerade bearbeitet. Später erneut versuchen.') from None
             yield
 
+    @contextmanager
+    def _staged_file(self, content, mode):
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                os.fchmod(stream.fileno(), mode)
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            yield temporary
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
     def trim_backups(self):
         prefix = self.path.name + '.admin-backup-'
         candidates = []
@@ -387,17 +402,10 @@ class ConfigEditor:
             if content == raw:
                 return {**self.snapshot(), 'saved': False, 'backup': None}
             backup = None
-            if current_revision is not None:
-                stamp = datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
-                with tempfile.NamedTemporaryFile(prefix=self.path.name + '.admin-backup-' + stamp + '-', dir=self.path.parent, delete=False) as stream:
-                    backup = Path(stream.name)
-                    stream.write(raw); stream.flush(); os.fsync(stream.fileno())
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as stream:
-                    temporary = Path(stream.name)
-                    os.fchmod(stream.fileno(), mode & 0o777)
-                    stream.write(content); stream.flush(); os.fsync(stream.fileno())
+            with ExitStack() as staged:
+                if current_revision is not None:
+                    previous = staged.enter_context(self._staged_file(raw, 0o600))
+                temporary = staged.enter_context(self._staged_file(content, mode & 0o777))
                 if self.read()[1] != current_revision:
                     raise ConfigConflict('Konfiguration während des Speicherns geändert. Neu laden.')
                 if current_revision is None:
@@ -406,10 +414,15 @@ class ConfigEditor:
                     except FileExistsError:
                         raise ConfigConflict('Konfiguration während des Speicherns angelegt. Neu laden.') from None
                 else:
-                    os.replace(temporary, self.path)
-            finally:
-                if temporary:
-                    temporary.unlink(missing_ok=True)
+                    # Only publish a complete backup, without overwriting an existing one.
+                    stamp = datetime.now(timezone.utc).isoformat(timespec='microseconds').replace('+00:00', 'Z')
+                    backup = self.path.with_name(f'{self.path.name}.admin-backup-{stamp}-{previous.name}')
+                    os.link(previous, backup)
+                    try:
+                        os.replace(temporary, self.path)
+                    except OSError:
+                        backup.unlink(missing_ok=True)
+                        raise
             result = {**self.snapshot(), 'saved': True, 'backup': str(backup) if backup else None}
             if backup:
                 try:
