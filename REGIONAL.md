@@ -266,6 +266,27 @@ bauen. Das Argument ist wiederholbar. `--region-bbox WEST,SÜD,OST,NORD`
 begrenzt die Veröffentlichung; ausgewählte Gewässer behalten ihren im PBF
 vorhandenen vollständigen Verlauf. PBFs mit ausreichendem Puffer verwenden.
 
+### Automatische Flussauswahl
+
+Bei `--all-rivers` prüft Rust vor der Modellberechnung, ob ein nutzbarer
+Hauptlaufabschnitt vorhanden ist. Bereits ein Abschnitt mit zwei verschiedenen
+vorhandenen Knoten genügt, auch wenn weitere Mitglieder fehlen. Der Bericht
+führt übersprungene Ziele unter `selection.skipped` mit ID und Grund auf.
+Die Zusammenfassung zählt sie getrennt nach Ursache.
+
+- `skipped_incomplete_extract` bedeutet, dass Hauptlaufwege oder Knoten fehlen
+  und kein nutzbarer Hauptlaufabschnitt gefunden wurde.
+- `skipped_standing_water` kennzeichnet Wasserflächen ohne Fließstrecke.
+  Die Verarbeitung als stehendes Gewässer bleibt unabhängig davon möglich.
+- `skipped_water_supply` kennzeichnet reine Wasserversorgungsleitungen.
+  Unterstützte Fließstrecken wie `waterway=pressurised` bleiben zugelassen.
+
+Diese Ziele bekommen einen Hinweis in der strukturellen QA. Sie zählen weder
+als verarbeitete Flüsse noch als Modellfehler. Vorhandene Cache-Verzeichnisse
+bleiben bei der Bereinigung erhalten. Unbekannte Gewässertypen und fehlerhafte
+Geometrien durchlaufen weiterhin die Modellprüfung. Explizite ID-Aufrufe
+verwenden die bisherige Diagnose inklusive Fehlerstatus.
+
 ## Ausgabe und Veröffentlichung
 
 Der öffentliche Bestand liegt unter `dist-dach/site/`. Nur diesen Ordner
