@@ -12,9 +12,8 @@ const ARRAYS: &[&[&str]] = &[
     &["structural_qa", "findings"],
     &["areas", "index", "result", "areas"],
     &["selection", "river_ids"],
-    &["publication", "files"],
-    &["waterbodies", "files"],
 ];
+const FILE_LISTS: &[&[&str]] = &[&["publication", "files"], &["waterbodies", "files"]];
 
 pub(super) struct Report {
     pub fields: Value,
@@ -89,11 +88,12 @@ impl<'de> Visitor<'de> for &mut Report {
             if key == "rivers" {
                 map.next_value_seed(Rows(self))?;
                 self.fields[key] = json!([]);
-            } else if let Some(&path) = ARRAYS.iter().find(|path| {
+            } else if let Some(&path) = ARRAYS.iter().chain(FILE_LISTS).find(|path| {
                 path[0] == key && (self.reuse || matches!(path[0], "structural_qa" | "areas"))
             }) {
                 self.fields[key] = map.next_value_seed(Section {
-                    report: self,
+                    root: &self.root,
+                    arrays: &mut self.arrays,
                     path,
                     depth: 1,
                 })?;
@@ -108,10 +108,84 @@ impl<'de> Visitor<'de> for &mut Report {
     }
 }
 
+// Keep the incoming file lists separate until both the handoff and the
+// pending model checkpoint have been validated.
+pub(super) struct Finalization {
+    fields: Value,
+    arrays: Vec<cache::ReportArray>,
+}
+
+impl Finalization {
+    pub(super) fn read(path: &Path, digest: &str) -> Result<Self, String> {
+        use serde::Deserializer;
+        processes::ordinary(path)?;
+        let root = path.parent().ok_or("missing finalization directory")?;
+        let file = fs::File::open(path).map_err(|e| e.to_string())?;
+        let mut parser = serde_json::Deserializer::from_reader(std::io::BufReader::with_capacity(
+            64 * 1024,
+            file,
+        ));
+        let result = parser
+            .deserialize_map(FinalizationReader(root))
+            .map_err(|e| e.to_string())?;
+        parser.end().map_err(|e| e.to_string())?;
+        if result.fields["report_sha256"] != digest {
+            return Err("native finalization result does not match checkpoint".into());
+        }
+        Ok(result)
+    }
+
+    pub(super) fn merge(mut self, report: &mut Report) -> Value {
+        for path in FILE_LISTS {
+            report.fields[path[0]] = self.fields[path[0]].take();
+        }
+        report.arrays.append(&mut self.arrays);
+        self.fields
+    }
+}
+
+struct FinalizationReader<'a>(&'a Path);
+
+impl<'de> Visitor<'de> for FinalizationReader<'_> {
+    type Value = Finalization;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("native finalization result")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Finalization, A::Error> {
+        let mut fields = json!({});
+        let mut arrays = Vec::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if fields.get(&key).is_some() {
+                return Err(A::Error::custom("duplicate finalization key"));
+            }
+            let value = if let Some(&path) = FILE_LISTS.iter().find(|path| path[0] == key) {
+                map.next_value_seed(Section {
+                    root: self.0,
+                    arrays: &mut arrays,
+                    path,
+                    depth: 1,
+                })?
+            } else {
+                map.next_value::<Value>()?
+            };
+            fields[key] = value;
+        }
+        for path in FILE_LISTS {
+            let section = &fields[path[0]];
+            if !section.is_object() || (section["enabled"] == true && !section["files"].is_array())
+            {
+                return Err(A::Error::custom("missing or invalid finalization section"));
+            }
+        }
+        Ok(Finalization { fields, arrays })
+    }
+}
+
 // Keep mutable metadata in fields and replace the large array with a
 // placeholder. Only the full report writer reinserts the spooled bytes.
 struct Section<'a> {
-    report: &'a mut Report,
+    root: &'a Path,
+    arrays: &'a mut Vec<cache::ReportArray>,
     path: &'static [&'static str],
     depth: usize,
 }
@@ -139,7 +213,8 @@ impl<'de> Visitor<'de> for Section<'_> {
             }
             let value = if self.path.get(self.depth) == Some(&key.as_str()) {
                 map.next_value_seed(Section {
-                    report: self.report,
+                    root: self.root,
+                    arrays: self.arrays,
                     path: self.path,
                     depth: self.depth + 1,
                 })?
@@ -151,11 +226,11 @@ impl<'de> Visitor<'de> for Section<'_> {
         Ok(fields)
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
-        let mut rows = cache::RiverRows::new(&self.report.root).map_err(A::Error::custom)?;
+        let mut rows = cache::RiverRows::new(self.root).map_err(A::Error::custom)?;
         while let Some(item) = seq.next_element::<Box<RawValue>>()? {
             rows.push(&item).map_err(A::Error::custom)?;
         }
-        self.report.arrays.push((&self.path[..self.depth], rows));
+        self.arrays.push((&self.path[..self.depth], rows));
         Ok(json!([]))
     }
 }
@@ -300,6 +375,70 @@ mod tests {
                 }
                 assert_eq!(serde_json::from_reader::<_, Value>(file).unwrap(), expected);
             }
+        }
+    }
+
+    #[test]
+    fn finalization_streams_file_lists_into_full_report_only() {
+        let root = tempfile::tempdir().unwrap();
+        let checkpoint = root.path().join("build-report.json");
+        let path = root.path().join("result.json");
+        for cli in [None, Some(false), Some(true)] {
+            let mut expected = json!({"summary":{"failed":0}, "rivers":[],
+                "structural_qa":{"findings":[{"message":"test"}]},
+                "selection":{"river_ids":["Q1"]}, "waterbodies":null, "publication":null});
+            cache::report(root.path(), &expected).unwrap();
+            let hash = cache::digest(&checkpoint).unwrap();
+            let files: Vec<_> = (0..4096)
+                .map(|id| json!({"path":format!("site/Ä/{id}"),"bytes":id}))
+                .collect();
+            let handoff = json!({"report_sha256":hash,"seconds":1.5,"process_id":42,
+                "publication":{"enabled":true,"files":files,"phase_seconds":{"write":1}},
+                "waterbodies":{"enabled":true,"count":0,"files":[],"cache_status":"reused"}});
+            fs::write(&path, serde_json::to_vec(&handoff).unwrap()).unwrap();
+            let result = Finalization::read(&path, &hash).unwrap();
+            assert_eq!(result.arrays.len(), 2);
+            assert_eq!(result.fields["publication"]["files"], json!([]));
+            let mut report = Report::read(&checkpoint, &hash, cli, false).unwrap();
+            let metadata = result.merge(&mut report);
+            assert_eq!(metadata["seconds"], 1.5);
+            assert_eq!(metadata["process_id"], 42);
+            for key in ["publication", "waterbodies"] {
+                expected[key] = handoff[key].clone();
+            }
+            let (BuildOutput::File { file, .. }, digest) = report.persist(root.path()).unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!(
+                fs::read(&checkpoint).unwrap(),
+                serde_json::to_vec(&expected).unwrap()
+            );
+            assert_eq!(digest, cache::digest(&checkpoint).unwrap());
+            if let Some(timings) = cli {
+                crate::runtime_profile::compact_report(&mut expected, timings);
+            }
+            assert_eq!(serde_json::from_reader::<_, Value>(file).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn finalization_checks_hash_sections_and_end_of_input() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("result.json");
+        let valid = r#"{"report_sha256":"ok","waterbodies":{"enabled":false},"publication":{"enabled":false}}"#;
+        fs::write(&path, valid).unwrap();
+        assert!(Finalization::read(&path, "ok").unwrap().arrays.is_empty());
+        assert!(Finalization::read(&path, "stale").is_err());
+        for broken in [
+            format!("{valid} trailing"),
+            valid.replace(r#""publication""#, r#""publication":{},"publication""#),
+            valid.replace("false", "true"),
+            r#"{"report_sha256":"ok","waterbodies":{},"publication":{"files":[{}"#.to_owned(),
+        ] {
+            fs::write(&path, &broken).unwrap();
+            assert!(Finalization::read(&path, "ok").is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), broken);
         }
     }
 

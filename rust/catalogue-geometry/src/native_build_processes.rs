@@ -233,24 +233,16 @@ pub(crate) fn run(plan: Value, cli: Option<bool>) -> Result<BuildOutput, String>
     let _output_lock = cache::initialize(&r.output_path, true)?;
     let phase = memory::Phase::start("build_report");
     let result_path = r.output_path.join(RESULT);
-    ordinary(&result_path)?;
-    let mut result: Value = serde_json::from_reader(BufReader::new(
-        fs::File::open(&result_path).map_err(|e| e.to_string())?,
-    ))
-    .map_err(|e| e.to_string())?;
-    if result["report_sha256"] != checkpoint_hash {
-        return Err("native finalization result does not match checkpoint".into());
-    }
+    let result = report::Finalization::read(&result_path, &checkpoint_hash)?;
     let mut streamed = report::Report::read(&report_path, &checkpoint_hash, cli, false)?;
-    let report = &mut streamed.fields;
-    if report["schema_version"] != 127
-        || report["finalization_pending"] != true
-        || report["completed"] != false
+    if streamed.fields["schema_version"] != 127
+        || streamed.fields["finalization_pending"] != true
+        || streamed.fields["completed"] != false
     {
         return Err("invalid model checkpoint".into());
     }
-    report["waterbodies"] = result["waterbodies"].take();
-    report["publication"] = result["publication"].take();
+    let mut result = result.merge(&mut streamed);
+    let report = &mut streamed.fields;
     report["processes"] = json!({"models":report["model_process_id"],
         "finalization":result["process_id"],"supervisor":std::process::id()});
     report["timings"]["model_process_seconds"] = report["timings"]["total_seconds"].take();
