@@ -18,7 +18,8 @@ def project(tmp_path):
                      'scripts/native-build-with-catchments.sh', 'scripts/create-native-runtime-config.py',
                      'src/flussdiagramme/__init__.py', 'src/flussdiagramme/build_wrapper.py',
                      'src/flussdiagramme/build_locks.py', 'src/flussdiagramme/native_build_output.py',
-                     'src/flussdiagramme/catchment_cache.py', 'src/flussdiagramme/seo_reuse.py', 'src/flussdiagramme/console_progress.py']:
+                     'src/flussdiagramme/catchment_cache.py', 'src/flussdiagramme/seo_reuse.py', 'src/flussdiagramme/console_progress.py',
+                     'src/flussdiagramme/notification_report.py']:
         target = root/relative; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(ROOT/relative, target)
     commands = root/'commands'; commands.mkdir(); log = root/'calls.jsonl'
     program = '''#!/usr/bin/env python3
