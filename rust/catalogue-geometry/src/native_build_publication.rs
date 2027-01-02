@@ -556,7 +556,7 @@ fn reused(root: &Path, signature: &str, limit: Limits) -> Option<Publication> {
 }
 
 struct Preparation {
-    selected: std::collections::BTreeSet<String>,
+    river_count: usize,
     web: Option<website::Prepared>,
     signature: String,
 }
@@ -604,7 +604,7 @@ fn prepare(
     .map_err(|e| e.to_string())?;
     let signature = format!("{:x}", digest.finalize());
     Ok(Preparation {
-        selected: selected.keys().cloned().collect(),
+        river_count: selected.len(),
         web,
         signature,
     })
@@ -693,11 +693,7 @@ pub(super) fn build(
     staging: &Path,
     mode: SiteMode,
 ) -> Result<Publication, String> {
-    let Preparation {
-        selected,
-        web,
-        signature,
-    } = prepare(r, rows, base, water)?;
+    let Preparation { web, signature, .. } = prepare(r, rows, base, water)?;
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.into()) {
             return Ok(result);
@@ -725,7 +721,7 @@ pub(super) fn build(
         ]),
         "rivers",
     )?;
-    for id in &selected {
+    for id in rows.keys() {
         let directory = target.join("rivers").join(id);
         if r.browser() {
             let from = r.output_path.join("rivers").join(id);
@@ -831,7 +827,7 @@ pub(super) fn build(
             .as_str()
             .or_else(|| props["wikidata_id"].as_str())
             .ok_or("missing publication identity")?;
-        props["diagram_available"] = json!(selected.contains(id));
+        props["diagram_available"] = json!(rows.contains_key(id));
         emit(f)
     };
     let defer = matches!(mode, SiteMode::Deferred(_));
@@ -886,7 +882,6 @@ pub(super) fn build(
     if defer {
         Ok(pending.into())
     } else {
-        drop(selected);
         drop(web);
         finish_pending(r, staging, pending.into(), || prepare(r, rows, base, water))
     }
@@ -919,15 +914,13 @@ fn finish_pending(
     let pending = pending.fields;
     let started = Instant::now();
     let Preparation {
-        selected,
+        river_count,
         web,
         signature,
     } = prepare_site()?;
     if pending["signature"] != signature {
         return Err("publication inputs changed during catalogue handoff".into());
     }
-    let river_count = selected.len();
-    drop(selected);
     let target = staging.join("site");
     let phase = memory::Phase::start("site_reload");
     let mut manifest = fs::File::open(target.join("manifest.json")).map_err(|e| e.to_string())?;
