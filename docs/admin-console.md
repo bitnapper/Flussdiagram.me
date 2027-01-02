@@ -85,6 +85,11 @@ Einzelmarkierungen gilt weiterhin die jeweilige Gewässerkennung. Ändern sich
 Prüfquelle, Kategorie, Schweregrad, OSM-Objekt, Meldung oder Prüfdaten, erscheint
 der Befund wieder zur Prüfung. Der Build-Bericht bleibt unverändert.
 
+Bei gruppierten Befunden gilt eine Entscheidung für die gesamte Gruppe.
+Scheitert die Änderung im QA-Index oder das Speichern, bleibt die bisherige
+Entscheidung erhalten. Die Konsole lädt bei Bedarf den Index und die
+Kartenzähler beim nächsten Zugriff neu. Danach kannst du die Aktion wiederholen.
+
 Die OSM-Links führen zu den einzelnen Objekten des Befunds. „In JOSM laden“
 öffnet den Knoten, Weg oder die Relation über die lokale JOSM-Fernsteuerung.
 Für Relationen lädt „Mit Mitgliedern laden“ zusätzlich die Mitglieder.
