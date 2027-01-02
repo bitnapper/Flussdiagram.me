@@ -96,8 +96,14 @@ die Laufzeitbibliotheken und die Website-Konfiguration. `outputs` misst die
 Prüfung der Ausgabedateien, `report_read` und `report_write` die Verarbeitung
 des Build-Berichts. Diese Zeiten sind in der Gesamtlaufzeit enthalten.
 Unter Unix zählt `hardlink_hits` die eingesparten Lesevorgänge für zusätzliche
-Hardlinks. Jeder Pfad fließt weiterhin in die Prüfsumme ein. Der Worker
-merkt sich die Dateiinhalte nur als Prüfsummen für die Dauer eines Durchlaufs.
+Hardlinks. Alle Prüf-Worker teilen sich pro Durchlauf einen Cache für bis zu
+196.608 verschiedene mehrfach verlinkte Dateien. Er wächst nach Bedarf.
+Da Rust zuerst die Arbeitsverzeichnisse und danach `site/` prüft, bleiben
+bereits gespeicherte Prüfsummen bis zum Ende des Durchlaufs verfügbar.
+Bei vollem Cache liest und prüft Rust weitere, bisher unbekannte Hardlinks
+bei jedem Auftreten. `hardlink_bypasses` zählt diese Lesevorgänge einschließlich
+des ersten Zugriffs auf die jeweilige Datei. Jeder Pfad fließt weiterhin in
+die Prüfsumme ein.
 
 Beim Einlesen des Build-Berichts verarbeitet Rust die QA-Befunde und
 Gebietseinträge einzeln. Die Dateilisten der Website und der stehenden
@@ -134,8 +140,8 @@ Die Ausgabekontrolle prüft große Verzeichnisse mit bis zu vier Workern.
 `--jobs auto` lässt nach Möglichkeit einen CPU-Kern frei und rechnet nach
 1024 MiB Reserve mit 64 MiB pro Prüf-Worker. Ab 1280 MiB verfügbarem RAM
 und fünf logischen CPUs sind damit vier Prüf-Worker möglich. Alle Worker
-teilen sich den Hardlink-Cache. Der tatsächliche Speicherbedarf hängt auch
-von der Anzahl der Dateien und Verzeichniseinträge ab.
+teilen sich den Hardlink-Cache. Die Obergrenze für Cache-Einträge begrenzt
+den Speicher für die Sortierung großer Verzeichnisse nicht.
 Mit `--jobs 1` läuft die Prüfung seriell.
 Bei höheren expliziten Werten gilt die Obergrenze von vier nur für die
 Ausgabekontrolle. Kleine Verzeichnisse kann ein Worker allein bearbeiten.
