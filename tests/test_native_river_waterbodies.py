@@ -196,3 +196,46 @@ def test_catalogue_only_merges_published_lake_outlines(worker, osmium, tmp_path,
                 if f["properties"]["wikidata_id"] == "Q2"]
         assert lake and all(p["entity_kind"] == "waterbody" and p["osm_relation_ids"] == [30]
                             for p in lake)
+
+
+@pytest.mark.parametrize("case", ["same_way", "separate_objects"])
+def test_waterbody_fallback_does_not_shadow_river(worker, osmium, tmp_path, case):
+    import subprocess
+    import sys
+    from pathlib import Path
+    from flussdiagramme.resources import default_web_dir
+    from flussdiagramme.structural_qa_rust import decode
+
+    dataset, _ = data("identity_collision")
+    if case == "same_way":
+        dataset.ways[20].tags = {"name": "Schloßgraben", "natural": "water", "waterway": "ditch"}
+    source = pbf_fixtures.make_pbf(dataset.to_overpass_json(), tmp_path / "input.pbf", osmium)
+    root = tmp_path / "build"
+    config = tmp_path / "runtime.json"
+    script = Path(__file__).resolve().parents[1] / "scripts/create-native-runtime-config.py"
+    subprocess.run([sys.executable, script, config], check=True)
+    args = [worker, "--native-build", "--runtime-config", config, "--osmium-command", osmium,
+            "--pbf-input", source, "--output", root, "--website", "--web-assets", default_web_dir(),
+            "--all-rivers", "--waterbodies", "--incremental"]
+    run = subprocess.run(args, capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr
+    site = root / "site"
+    report = json.loads((root / "build-report.json").read_text())
+    findings = [f for f in decode(report["structural_qa"]) if f.code == "ambiguous_waterway_identity"]
+    index = json.loads((site / "web-index.json").read_text())
+    assert sorted(row[0] for row in index["rivers"]) == ["Q1", "W20"]
+    manifest = json.loads((site / "manifest.json").read_text())
+    assert sorted(r.get("river_id") or r["wikidata_id"] for r in manifest["rivers"]) == ["Q1", "W20"]
+    catalogue = json.loads((site / "catalogue.geojson").read_text())
+    matches = [f["properties"] for f in catalogue["features"] if f["properties"].get("river_id") == "W20"]
+    assert len(matches) == 1 and matches[0]["diagram_available"]
+    if case == "same_way":
+        assert matches[0]["feature_type"] == "waterway"
+        assert (site / "rivers/W20/river.json").is_file()
+        assert not (site / "waterbodies/W20").exists()
+        assert [(f.wikidata_id, f.object_type, f.osm_id) for f in findings] == [("W20", "way", 20)]
+        assert findings[0].details["waterway"] == "ditch"
+    else:
+        assert matches[0]["feature_type"] == "waterbody"
+        assert (site / "waterbodies/W20/waterbody.json").is_file()
+        assert not findings
