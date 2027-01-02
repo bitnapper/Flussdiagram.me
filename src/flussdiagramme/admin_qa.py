@@ -3,7 +3,9 @@ from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sqlite3
+import stat
 import tempfile
 import weakref
 
@@ -54,6 +56,51 @@ def _fingerprint(row):
     return sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def _state_stamp(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError('Keine reguläre Datei')
+    return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('Doppelter JSON-Schlüssel')
+    return result
+
+
+def _validate_done(state):
+    if (not isinstance(state, dict) or not isinstance(state.get('revision'), str)
+            or not re.fullmatch('[0-9a-f]{64}', state['revision'])
+            or not isinstance(state.get('done'), list)
+            or any(type(i) is not int or not 0 < i < 2**63 for i in state['done'])):
+        raise ValueError('Ungültige Erledigt-Markierungen')
+
+
+def _validate_hidden(state):
+    if not isinstance(state, dict):
+        raise ValueError('Liste der Ausblendungen ist ungültig')
+    for key, entry in state.items():
+        match = re.fullmatch(r'(group-)?([0-9a-f]{64}):(0|[1-9][0-9]{0,18})', key)
+        if not match or int(match[3]) >= 2**63:
+            raise ValueError('Ungültige Kennung einer Ausblendung')
+        if not isinstance(entry, dict) or not isinstance(entry.get('note'), str) or len(entry['note']) > 500:
+            raise ValueError('Fehlende oder ungültige Notiz')
+        row = entry.get('row')
+        if (not isinstance(row, dict)
+                or not all(isinstance(row.get(k), str) and row[k] for k in ('code', 'severity', 'source', 'message'))
+                or not all(k in row and (row[k] is None or isinstance(row[k], str)) for k in ('identity', 'name'))):
+            raise ValueError('Unvollständiger QA-Befund')
+        # Escaped lone surrogates and non-finite numbers cannot be served as UTF-8 JSON.
+        json.dumps(entry, ensure_ascii=False, allow_nan=False).encode('utf-8')
+        if _fingerprint(dict(row, identity=None) if match[1] else row) != match[2]:
+            raise ValueError('QA-Befund passt nicht zur gespeicherten Kennung')
+
+
 class QaIndex:
     """One private temporary database per report revision, guarded by AdminProject.lock."""
 
@@ -66,6 +113,8 @@ class QaIndex:
         self.close = weakref.finalize(self, self.db.close)
         self.codes = None
         self.hidden = {}
+        self.state_errors = {}
+        self._state_stamps = {}
         self.objects = {}
         self._pending_counts = None
         self.db.execute('''CREATE TABLE findings (
@@ -161,11 +210,27 @@ class QaIndex:
             self._adjust(ident, -1)
         return bool(row)
 
+    def _load_state(self, path, kind, validate):
+        try:
+            stamp = _state_stamp(path)
+            self._state_stamps[path] = stamp
+            if stamp is None:
+                return None
+            state = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_unique_fields)
+            validate(state)
+            return state
+        except (OSError, ValueError, RecursionError) as exc:
+            actions = 'Erledigen' if kind == 'done' else 'Ausblenden, Wiedereinblenden und Notizen'
+            self.state_errors[kind] = (f'{path.name} konnte nicht geladen werden ({exc}). '
+                                       f'{actions} gesperrt. Datei prüfen und Konsole neu starten.')
+            return None
+
     def restore(self, path):
         hidden_path = path.with_name('qa-hidden.json')
+        self.hidden = self._load_state(hidden_path, 'hidden', _validate_hidden) or {}
+        state = self._load_state(path, 'done', _validate_done)
         with self.db:
-            if hidden_path.is_file():
-                self.hidden = json.loads(hidden_path.read_text(encoding='utf-8'))
+            if self.hidden:
                 # Restore legacy per-river notes before applying wider group decisions.
                 entries = sorted(self.hidden.items(), key=lambda item: item[0].startswith('group-'))
                 for number, (key, entry) in enumerate(entries, 1):
@@ -185,13 +250,11 @@ class QaIndex:
                     else:
                         # Keep a snapshot editable even when this build has no matching finding.
                         self._insert(entry['row'], -number, key)
-            if path.is_file():
-                state = json.loads(path.read_text(encoding='utf-8'))
-                if state['revision'] == self.revision:
-                    for ident in state['done']:
-                        if self._mark_done(ident):
-                            self.done.add(ident)
-                        self._refresh_leader(ident)
+            if state and state['revision'] == self.revision:
+                for ident in state['done']:
+                    if self._mark_done(ident):
+                        self.done.add(ident)
+                    self._refresh_leader(ident)
 
     def _set_hidden(self, ident, key):
         self.db.execute('UPDATE findings SET hidden_key = ? WHERE rowid = ?', (key, ident))
@@ -212,7 +275,11 @@ class QaIndex:
             try:
                 with self.db:
                     yield
+                if _state_stamp(path) != self._state_stamps[path]:
+                    raise ValueError(f'{path.name} wurde zwischenzeitlich geändert. Befunde neu laden.')
+                stamp = _state_stamp(temporary)
                 temporary.replace(path)
+                self._state_stamps[path] = stamp
                 for key, counts in self._pending_counts.items():
                     self.objects[key]['qa_counts'] = counts
             finally:
@@ -223,6 +290,9 @@ class QaIndex:
 
     def change(self, path, action, ident, note=''):
         hidden_path = path.with_name('qa-hidden.json')
+        kind = 'done' if action == 'done' else 'hidden'
+        if kind in self.state_errors:
+            raise ValueError(self.state_errors[kind])
         if action in ('unhide', 'note'):
             self._edit_hidden(hidden_path, action, ident, note)
             return
@@ -352,4 +422,4 @@ class QaIndex:
                 if hidden:
                     row.update(id=key, present=ident > 0, note=self.hidden[key]['note'])
                 result.append(row)
-            return dict(revision=self.revision, codes=codes, total=total, rows=result)
+            return dict(revision=self.revision, codes=codes, total=total, rows=result, state_errors=self.state_errors)

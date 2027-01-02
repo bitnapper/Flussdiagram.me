@@ -583,7 +583,7 @@ async function showInInspection(id, name) {
   await refreshInspection();
 }
 
-function qaRecord(row, revision) {
+function qaRecord(row, revision, errors = {}) {
   const item = make("article");
   item.append(badge(row.severity), make("strong", [row.name, row.identity].filter(Boolean).join(" · ")));
   item.append(make("small", row.build_status ? "Build: " + (labels[row.build_status] || row.build_status)
@@ -598,8 +598,15 @@ function qaRecord(row, revision) {
   if (row.entry_id) actions.append(inspectionButton(row));
   function action(label, name, note) {
     const button = make("button", label, "secondary");
+    const warning = name === "done" ? errors.done : errors.hidden;
+    if (warning) {
+      button.disabled = true;
+      button.title = warning;
+      return button;
+    }
     button.onclick = async () => {
-      for (const control of actions.children) control.disabled = true;
+      const controls = [...actions.children].filter(control => !control.disabled);
+      for (const control of controls) control.disabled = true;
       button.disabled = true;
       try {
         const body = {revision, id: row.id};
@@ -615,7 +622,7 @@ function qaRecord(row, revision) {
       } catch (error) {
         $("qa-count").textContent = error.message;
       } finally {
-        for (const control of actions.children) control.disabled = false;
+        for (const control of controls) control.disabled = false;
         button.disabled = false;
       }
     };
@@ -623,7 +630,7 @@ function qaRecord(row, revision) {
   }
   if (row.present === undefined) {
     const done = action(grouped ? "Für alle erledigt" : "Erledigt", "done");
-    done.title = "Diesen Befund bis zum nächsten Build ausblenden";
+    if (!done.disabled) done.title = "Diesen Befund bis zum nächsten Build ausblenden";
     actions.append(done, action(grouped ? "Für alle dauerhaft ausblenden" : "Dauerhaft ausblenden", "hide"));
   } else {
     const restore = grouped ? "Für alle wieder einblenden" : "Wieder einblenden";
@@ -667,6 +674,7 @@ function qaRecord(row, revision) {
     const label = make("label", "Notiz");
     const note = make("input");
     note.value = row.note;
+    note.disabled = !!errors.hidden;
     note.maxLength = 500;
     note.placeholder = "Grund für die Ausblendung";
     label.append(note);
@@ -691,6 +699,9 @@ async function qaPage(offset = 0, {keepList = false} = {}) {
   try {
     const data = await request("/api/qa?" + params);
     if (generation !== qaGeneration) return;
+    const warning = $("qa-state-warning");
+    warning.textContent = Object.values(data.state_errors || {}).join(" · ");
+    warning.hidden = !warning.textContent;
     const selected = code.value;
     code.replaceChildren(new Option("Alle Kategorien", ""),
       ...Object.entries(data.codes).map(([key, n]) => new Option(key + " (" + n + ")", key)));
@@ -709,7 +720,7 @@ async function qaPage(offset = 0, {keepList = false} = {}) {
     for (const row of data.rows) {
       if (hidden && row.code !== category) items.push(make("h3", row.code));
       category = row.code;
-      items.push(qaRecord(row, data.revision));
+      items.push(qaRecord(row, data.revision, data.state_errors));
     }
     list.replaceChildren(...items);
     $("qa-back").disabled = !offset;
