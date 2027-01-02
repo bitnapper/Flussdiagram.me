@@ -225,3 +225,24 @@ def test_nearby_lake_without_route_intersection_is_not_attached():
     _,m=model(x,'Q89992007')
     assert not any(e.kind=='waterbody' for b in m.branches for e in b.side_events)
 
+
+
+def test_schwarzach_arms_rejoin_at_mouth():
+    # Q878303: the longer arm continues the upstream way, while the
+    # shorter arm reaches the same receiver node. Only the source is a leaf.
+    x = OsmDataset()
+    for node, (lon, lat) in enumerate([(10, 51), (10.02, 51), (10.03, 51.01),
+                                      (10.04, 51), (10.04, 50.99), (10.04, 51.01)], 1):
+        x.nodes[node] = OsmNode(node, lon, lat)
+    tags = {'waterway': 'river', 'name': 'Schwarzach', 'wikidata': 'Q878303'}
+    x.ways[10] = OsmWay(10, [1, 2, 3, 4], tags)
+    x.ways[11] = OsmWay(11, [2, 4], tags)
+    x.ways[20] = OsmWay(20, [5, 4, 6], {'waterway': 'river', 'name': 'Altmühl', 'wikidata': 'Q2'})
+    x.relations[100] = OsmRelation(100, dict(tags, type='waterway'),
+                                   [dict(type='way', ref=i, role='') for i in (10, 11)])
+    g, m = model(x, 'Q878303')
+    assert m.main_path == [4, 2, 1]
+    assert (m.source_node_id, m.mouth_node_id) == (1, 4)
+    assert m.mouth_receiver.osm_id == 20
+    assert not {'mixed_main_way_direction', 'reversed_main_way'} & {
+        f.code for f in collect_osm_qa_findings(x, g, m)}

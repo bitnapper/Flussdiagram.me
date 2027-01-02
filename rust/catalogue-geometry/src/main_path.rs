@@ -365,6 +365,20 @@ fn select(input: PathRequest) -> Result<(PathResponse, Graph), String> {
     let mut candidates: Vec<_> = (0..graph.ids.len())
         .filter(|n| graph.adjacency[*n].len() == 1)
         .collect();
+    // Two arms can meet again exactly at the mouth (Schwarzach, Q878303).
+    // The only degree-one node is then the source. Accept an interior sink
+    // only when the directions identify a single source and a single sink.
+    if candidates.len() == 1 && scores[candidates[0]].0 == 0 {
+        let mut sinks = scores.iter().enumerate().filter(|(_, (_, out))| *out == 0);
+        if let Some((sink, _)) = sinks.next() {
+            if sinks.next().is_none()
+                && graph.adjacency[sink].len() >= 2
+                && scores.iter().filter(|(incoming, _)| *incoming == 0).count() == 1
+            {
+                candidates.push(sink);
+            }
+        }
+    }
     if candidates.is_empty() {
         candidates.extend(0..graph.ids.len());
     }
