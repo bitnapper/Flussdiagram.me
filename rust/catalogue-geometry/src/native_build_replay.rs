@@ -181,15 +181,15 @@ pub(super) fn run(mut r: Request, mut plan: Value) -> Result<Value, String> {
         staging.path(),
         Value::Null,
     )?;
-    let publication = serde_json::to_value(publication).map_err(|e| e.to_string())?;
     let summary = json!({"requested":rows.len(),"rendered":rows.iter().filter(|r|r["status"]=="ok").count(),
         "failed":rows.iter().filter(|r|r["status"]=="error").count()});
     let mut result = json!({"schema_version":127,"completed":true,"diagnostic_only":true,
         "scope":"finalization replay; existing river artifacts, no model or area recomputation",
-        "runtime":runtime,"provenance":provenance,"summary":summary,"waterbodies":water,
+        "runtime":runtime,"provenance":provenance,"summary":summary,"waterbodies":null,
         "publication":null,"dataset_counts":report.dataset_counts,"rivers":rows,
         "timings":{"total_seconds":started.elapsed().as_secs_f64()}});
-    result["publication"] = publication;
+    result["waterbodies"] = water.into_value()?;
+    result["publication"] = publication.into_value()?;
     cache::report(&output_path, &result)?;
     crate::artifact_json::write(
         &output_path.join(".native-finalization-replay.json"),

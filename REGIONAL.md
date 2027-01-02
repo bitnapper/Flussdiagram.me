@@ -114,6 +114,14 @@ Platz für die ausgelagerten Listen vorhanden sein. Die temporären Dateien
 werden beim Schließen freigegeben. Der Bericht wird erst nach erfolgreicher
 Prüfung der Eingabedatei und vollständigem Schreiben ersetzt.
 
+Wenn nur Teile eines Builds wiederverwendbar sind, prüft Rust die privaten
+Zustandsdateien von Website und stehenden Gewässern einzeln. Die Dateilisten
+werden beim Lesen in temporäre Dateien geschrieben und für die Prüfung der
+Ergebnisprüfsumme sowie den Vergleich mit dem Verzeichnis erneut gelesen.
+Je Verzeichnis hält Rust die sortierten Einträge im Speicher. Fehlende,
+zusätzliche oder geänderte Dateien verhindern die Wiederverwendung des
+betroffenen Bestands. Die Zustandsdateien behalten ihr bisheriges Format.
+
 Die Ausgabekontrolle prüft große Verzeichnisse mit bis zu vier Workern.
 `--jobs auto` lässt nach Möglichkeit einen CPU-Kern frei und rechnet nach
 1024 MiB Reserve mit 64 MiB pro Prüf-Worker. Ab 1280 MiB verfügbarem RAM

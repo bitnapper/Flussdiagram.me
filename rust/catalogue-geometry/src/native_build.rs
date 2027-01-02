@@ -1021,7 +1021,7 @@ pub(super) fn run_stage(
         phase.complete();
         result
     } else {
-        json!({"enabled":false})
+        json!({"enabled":false}).into()
     };
     let publication = if r.publication && !defer_finalization {
         let phase = memory::Phase::start("publication");
@@ -1081,7 +1081,7 @@ pub(super) fn run_stage(
     // Move the large result trees rather than serializing them into duplicate Values.
     report["areas"]["index"] = area_index;
     report["publication"] = publication;
-    report["waterbodies"] = waterbodies;
+    report["waterbodies"] = waterbodies.into_value()?;
     report["structural_qa"] = structural_qa;
     report["batches"] = Value::Array(batches);
     report["rivers"] = Value::Array(rows);
