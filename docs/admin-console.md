@@ -331,6 +331,20 @@ Auftragsordner. Scheitert das Speichern des Startstatus, markiert sie den
 Auftrag als fehlgeschlagen und startet kein Programm. In beiden Fällen muss
 der Auftrag nach Behebung der Ursache erneut erteilt werden.
 
+Ändert oder entfernt ein anderes Programm die `jobs.json` während des Betriebs,
+zeigt die Konsole eine Warnung neben dem Auftragsstatus. Neue Aufträge und
+Änderungen an der Aufbewahrungszeit werden abgewiesen. Wartende Aufträge und
+die automatische Bereinigung pausieren. Laufende Programme können weiterlaufen
+oder abgebrochen werden. Statusänderungen bleiben zunächst nur im Speicher.
+
+Sichere die extern geänderte Datei separat. Wenn du die zuletzt von der Konsole
+gespeicherte `jobs.json` bytegenau wiederherstellst, speichert die Konsole
+ausstehende Änderungen und setzt die Warteschlange automatisch fort. Sollen
+Aufträge nicht mehr starten, brich sie vor der Wiederherstellung ab. Willst du
+stattdessen die externe Fassung verwenden, beende laufende und wartende Aufträge
+und starte die Konsole neu. Bei ungespeicherten Änderungen ist dafür Strg+C
+nötig. Diese Änderungen gehen dabei verloren.
+
 Bei einem Schreibfehler nach Abschluss oder Abbruch zeigt die Konsole eine
 Warnung neben dem Auftragsstatus. Sie behält den aktuellen Stand im Speicher,
 pausiert weitere Starts und versucht alle fünf Sekunden erneut zu speichern.
