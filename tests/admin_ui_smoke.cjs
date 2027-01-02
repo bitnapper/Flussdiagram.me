@@ -123,6 +123,7 @@ const allRows = [
 ];
 allRows.push({key: "object:waterbody:Q1", identity: "Q1", entry_id: "waterbody:Q1", name: "Testsee", entity_kind: "waterbody", status: "published", source: "Build", reason: "", bbox: [10,50,11,51]});
 let holdJobsOnce = false, releaseJobs = null, holdLogFor = null, releaseLog = null;
+let persistenceError = null;
 let pollJobs, failJobs = false, controlledPbf = false, releaseStart = null, releaseCancel = null,
   holdStart = false, holdCancel = false, loseStartResponse = false, pbfPosts = 0, cancelIds = [], pbfText = "Sequenz 1";
 let jobs = [],
@@ -329,9 +330,9 @@ async function fetch(url, options) {
       holdJobsOnce = false;
       const snapshot = JSON.parse(JSON.stringify(jobs));
       await new Promise(resolve => { releaseJobs = resolve; });
-      return result(snapshot);
+      return result({jobs:snapshot, persistence_error:null});
     }
-    return result(jobs);
+    return result({jobs, persistence_error:persistenceError});
   }
   if (path.pathname.endsWith("output.log") && controlledPbf) {
     const body = pbfText;
@@ -862,7 +863,12 @@ async function until(predicate) {
     status:"failed",error:"fixture build failed",created:new Date().toISOString(),files:[]};
   jobs.unshift(buildTask,uploadTask,failedTask);
   await pollJobs();
-  assert.match(ids.get("task-status").textContent,/2 Aufträge aktiv/);
+  persistenceError = "Auftragsbestand nicht gespeichert";
+  await pollJobs();
+  assert.match(ids.get("task-status").textContent,/2 Aufträge aktiv.*nicht gespeichert/);
+  persistenceError = null;
+  await pollJobs();
+  assert.equal(ids.get("task-status").textContent,"2 Aufträge aktiv");
   assert.equal(ids.get("console-stop").disabled,true);
   await ids.get("console-stop").onclick(); assert.equal(shutdownPosts,0);
   assert.match(ids.get("active-tasks").textContent,/Inkrementeller Build.*Läuft/);

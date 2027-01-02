@@ -104,6 +104,7 @@ class JobManager:
         self.jobs = {}
         self.retention_days = 6
         self.cleanup_error = None
+        self.persistence_error = None
         self.next_cleanup = 0
         state = self.directory / 'jobs.json'
         try:
@@ -258,18 +259,32 @@ class JobManager:
                     self.project.report_paths = [p for p in self.project.report_paths
                         if not any(p.is_relative_to(directory) for directory in removed)]
                     self.project.stamp = None
-                try:
-                    self._save()
-                except OSError as exc:
-                    self.cleanup_error = '; '.join([*errors, f'Auftragsbestand nicht gespeichert: {exc}'])
+                self._save_progress()
 
     def _save(self):
         content = json.dumps({'schema_version': 1, 'build': str(self.project.root), 'retention_days': self.retention_days,
                               'jobs': list(self.jobs.values())}, ensure_ascii=False)
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.directory, delete=False) as stream:
-            temporary = Path(stream.name)
-            stream.write(content)
-        os.replace(temporary, self.directory / 'jobs.json')
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.directory, delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(content)
+            os.replace(temporary, self.directory / 'jobs.json')
+        except BaseException:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+            raise
+        self.persistence_error = None
+
+    def _save_progress(self):
+        """Keep irreversible transitions in memory until the snapshot can be written."""
+        try:
+            self._save()
+        except OSError as exc:
+            self.persistence_error = f'Auftragsbestand nicht gespeichert: {exc}'
+            self.condition.notify_all()
+            return False
+        return True
 
     def validate(self, action, ident, options):
         self.project.reload()
@@ -446,16 +461,20 @@ class JobManager:
                 job['build_settings'] = settings
             directory = self.directory / job['id']
             directory.mkdir(mode=0o700)
-            if build_source is not None:
-                with (directory / 'build-source.conf').open('xb') as stream:
-                    os.fchmod(stream.fileno(), 0o600)
-                    stream.write(build_source)
-            if configuration is not None:
-                with (directory / 'pbf-update.conf').open('xb') as stream:
-                    os.fchmod(stream.fileno(), 0o600)
-                    stream.write(configuration)
-            self.jobs[job['id']] = job
-            self._save()
+            with ExitStack() as rollback:
+                rollback.callback(shutil.rmtree, directory)
+                if build_source is not None:
+                    with (directory / 'build-source.conf').open('xb') as stream:
+                        os.fchmod(stream.fileno(), 0o600)
+                        stream.write(build_source)
+                if configuration is not None:
+                    with (directory / 'pbf-update.conf').open('xb') as stream:
+                        os.fchmod(stream.fileno(), 0o600)
+                        stream.write(configuration)
+                self.jobs[job['id']] = job
+                rollback.callback(self.jobs.pop, job['id'])
+                self._save()
+                rollback.pop_all()
             self.condition.notify()
             return dict(job)
 
@@ -599,16 +618,26 @@ class JobManager:
     def _worker(self):
         while True:
             with self.condition:
-                self.condition.wait_for(lambda: self.stopping or any(j['status'] == 'queued' for j in self.jobs.values()), timeout=3600)
+                self.condition.wait_for(lambda: self.stopping or self.persistence_error
+                                        or any(j['status'] == 'queued' for j in self.jobs.values()), timeout=3600)
                 if self.stopping:
                     return
+                if self.persistence_error and not self._save_progress():
+                    self.condition.wait(timeout=5)
+                    continue
                 self.cleanup()
-                if not any(j['status'] == 'queued' for j in self.jobs.values()):
+                if self.persistence_error or not any(j['status'] == 'queued' for j in self.jobs.values()):
                     continue
                 job = next(j for j in self.jobs.values() if j['status'] == 'queued')
                 job.update(status='running', started=now())
+                try:
+                    self._save()
+                except OSError as exc:
+                    job.update(status='failed', finished=now(), error=f'Auftrag nicht gestartet: {exc}')
+                    self._save_progress()
+                    self.condition.notify_all()
+                    continue
                 self.current = job['id']
-                self._save()
             status, error = 'failed', None
             try:
                 from .admin_rebuild import build_lock
@@ -675,7 +704,7 @@ class JobManager:
                 with self.condition:
                     self.process, self.current = None, None
                     job.update(finished=now(), error=error, status=status)
-                    self._save()
+                    self._save_progress()
                     self.condition.notify_all()
 
     def cancel(self, job_id):
@@ -691,7 +720,7 @@ class JobManager:
             job['cancel_requested'] = True
             if job['status'] == 'queued':
                 job.update(status='cancelled', finished=now())
-            self._save()
+            self._save_progress()
         if process is not None:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
@@ -754,7 +783,7 @@ class JobManager:
             jobs = sorted((j for j in self.jobs.values() if j.get('qs_added')), key=lambda j: j['qs_added'])
             return combine(self.file(j['id'], 'statements.qs') for j in jobs)
 
-    def listing(self):
+    def listing(self, *, include_state=False):
         with self.condition:
             result = []
             latest = self._latest_export_jobs()
@@ -781,6 +810,8 @@ class JobManager:
                     if not item['superseded_export'] and names[0] in item['files']:
                         item['review_source'] = report_source(directory / names[0])
                 result.append(item)
+            if include_state:
+                return dict(jobs=result, persistence_error=self.persistence_error)
             return result
 
     def file(self, job_id, name):
@@ -825,10 +856,16 @@ class JobManager:
                     os.close(fd)
                 return dict(pbf_files=pbf_inventory(directory))
 
+    def flush_pending(self):
+        with self.condition:
+            if self.persistence_error:
+                self._save()
+
     def prepare_shutdown(self):
         with self.condition:
             if any(j['status'] in {'queued', 'running'} for j in self.jobs.values()):
                 raise ValueError('Konsole nicht beendet: Zuerst laufende und wartende Aufträge abschließen oder abbrechen.')
+            self.flush_pending()
             self.stopping = True
             self.condition.notify_all()
 
@@ -842,4 +879,9 @@ class JobManager:
         # Post-processing can outlive the child process. The worker still
         # writes jobs.json in its finally block and needs the directory lock.
         self.thread.join()
-        self.file_lock.close()
+        with self.condition:
+            if self.file_lock.closed:
+                return
+            if self.persistence_error and not self._save_progress():
+                print(self.persistence_error, file=sys.stderr)
+            self.file_lock.close()

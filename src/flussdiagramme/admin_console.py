@@ -80,6 +80,7 @@ class AdminServer(ThreadingHTTPServer):
             with self.jobs.condition:
                 if self.jobs.stopping or any(j['status'] in {'running', 'queued'} for j in self.jobs.jobs.values()):
                     raise ValueError('Vor dem Ordnerwechsel laufende und wartende Aufträge abschließen oder abbrechen.')
+                self.jobs.flush_pending()
             replacement = self.open_build(root)
 
         try:
@@ -247,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/quickstatements':
                 self.send(200, self.server.jobs.collected_statements())
             elif path == '/api/jobs':
-                self.send(200, self.server.jobs.listing())
+                self.send(200, self.server.jobs.listing(include_state=query.get('state') == '1'))
             elif path == '/api/settings':
                 self.send(200, self.server.jobs.settings())
             elif path.startswith('/artifact/'):
