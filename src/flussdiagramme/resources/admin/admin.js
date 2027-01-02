@@ -805,11 +805,15 @@ function focusExport(job) {
 function activeJob(job) {
   return ["queued", "running"].includes(job.status);
 }
+function jobWaterLabel(job) {
+  const id = (job.identity || "").replace(/^waterbody:/, "");
+  return job.water_name && id ? `${job.water_name} (${id})` : id;
+}
 function jobTitle(job) {
   const action = job.action === "build"
     ? (job.options.mode === "full" ? "Vollständiger Build" : "Inkrementeller Build")
     : job.action === "upload" && job.options.dry_run ? "Upload prüfen (Testlauf)" : actionLabels[job.action] || job.action;
-  return `${action}${job.identity ? ` · ${job.identity}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`;
+  return `${action}${job.identity ? ` · ${jobWaterLabel(job)}` : ""}${job.regions ? ` · ${job.regions.join(", ")}` : ""}`;
 }
 function taskMonitor() {
   if (state.stopped) return;
@@ -998,7 +1002,7 @@ async function jobs() {
           const frame = make("div", undefined, "preview"),
             img = make("img");
           img.src = `/job/${job.id}/preview.svg`;
-          img.alt = `Neugerenderte Vorschau ${job.identity}`;
+          img.alt = `Neugerenderte Vorschau ${jobWaterLabel(job)}`;
           frame.append(img);
           box.append(frame);
         }

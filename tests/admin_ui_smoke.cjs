@@ -780,8 +780,12 @@ async function until(predicate) {
   assert.ok(focus.scrolled && !focus.hidden);
   assert.match(focus.textContent, /Wikidata-Export · Q1/);
   const exported = jobs[0];
-  Object.assign(exported, {status:"running",files:[]});
+  Object.assign(exported, {status:"running",files:[],water_name:"Testfluss"});
   await pollJobs();
+  assert.ok(focus.textContent.includes("Wikidata-Export · Testfluss (Q1)"));
+  assert.ok(ids.get("active-tasks").textContent.includes("Testfluss (Q1)"));
+  assert.ok(ids.get("log-title").textContent.includes("Testfluss (Q1)"));
+  assert.equal(context.jobWaterLabel({identity:"waterbody:Q1",water_name:"Testsee"}), "Testsee (Q1)");
   focus.scrolled = false;
   await ids.get("active-tasks").children.find(e => e.textContent.includes("Wikidata-Export")).onclick();
   assert.ok(focus.scrolled);
@@ -794,6 +798,7 @@ async function until(predicate) {
   assert.match(focus.textContent, /1 Befehl/);
   await flatten(focus).find(e => e.textContent === "+ Zur Sammlung").onclick();
   assert.match(ids.get("qs-heading").textContent, /1 Export/);
+  assert.ok(ids.get("qs-items").textContent.includes("Testfluss (Q1)"));
   await ids.get("qs-combine").onclick();
   assert.equal(ids.get("qs-text").value, "Q1|P403|Q2\n");
   await flatten(ids.get("qs-items")).find(e => e.textContent === "Entfernen").onclick();

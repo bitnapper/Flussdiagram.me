@@ -165,6 +165,7 @@ def test_real_job_persistence_and_build_unchanged(manager, monkeypatch):
         return [sys.executable, '-c', f'from pathlib import Path; Path({str(path)!r}).write_text("<svg/>"); print("done")']
     monkeypatch.setattr(manager, 'command', command)
     job = manager.submit('svg', 'Q1'); wait_for(lambda: manager.jobs[job['id']]['status'] == 'completed')
+    assert job['water_name'] == 'Testfluss <script>'
     assert manager.file(job['id'], 'preview.svg').read_text() == '<svg/>'
     assert 'done' in manager.file(job['id'], 'output.log').read_text()
     assert before == {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in manager.project.root.rglob('*') if p.is_file()}
@@ -177,7 +178,9 @@ def test_interrupted_job_not_restarted(project, tmp_path):
     directory = tmp_path / 'old-jobs'; directory.mkdir()
     job = dict(id=uuid.uuid4().hex, status='running', action='svg', identity='Q1', options={}); (directory / job['id']).mkdir()
     write(directory / 'jobs.json', {'schema_version': 1, 'build': str(project.root), 'jobs': [job]}); result = JobManager(project, directory)
-    try: assert result.listing()[0]['status'] == 'interrupted'
+    try:
+        assert result.listing()[0]['status'] == 'interrupted'
+        assert result.listing()[0]['water_name'] == 'Testfluss <script>'
     finally: result.close()
 
 

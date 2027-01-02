@@ -139,6 +139,7 @@ class JobManager:
             for job in self.jobs.values():
                 if job['action'] == 'publish_svg':
                     self._svg_receipt(job)
+            self._add_job_names(self.jobs.values())
             project.set_qa_state(self.directory / 'qa-done.json')
             self._save()
             self.cleanup(force=True)
@@ -147,6 +148,21 @@ class JobManager:
             raise
         self.thread = threading.Thread(target=self._worker, name='flussdiagramme-admin-jobs', daemon=True)
         self.thread.start()
+
+    def _add_job_names(self, jobs):
+        # Resolve older jobs once, not on every poll. Failed builds may only
+        # have a report record and no published manifest entry.
+        missing = [j for j in jobs if j.get('identity') and not j.get('water_name')]
+        names = {j['identity']: self.project.entries.get(j['identity'], {}).get('name') for j in missing}
+        if any(not name for name in names.values()):
+            for row in self.project.rows:
+                key = row['entry_id']
+                if key in names and not names[key] and row['key'] == 'object:' + key:
+                    names[key] = row['name']
+        for job in missing:
+            name = names[job['identity']]
+            if name and name != job['identity'].removeprefix('waterbody:'):
+                job['water_name'] = name
 
     @staticmethod
     def valid_id(value):
@@ -423,6 +439,7 @@ class JobManager:
                 raise ValueError('Die Auftragswarteschlange ist voll oder wird beendet')
             job = dict(id=self.new_id(), action=action, identity=ident, options=options,
                        status='queued', created=now(), error=None, returncode=None)
+            self._add_job_names([job])
             if regions is not None:
                 job['regions'] = regions
             if settings is not None:
