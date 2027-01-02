@@ -100,9 +100,12 @@ Hardlinks. Jeder Pfad fließt weiterhin in die Prüfsumme ein. Der Worker
 merkt sich die Dateiinhalte nur als Prüfsummen für die Dauer eines Durchlaufs.
 
 Beim Einlesen des Build-Berichts verarbeitet Rust die QA-Befunde und
-Gebietseinträge einzeln. Bei vollständiger Wiederverwendung gilt das auch
-für die Flussauswahl und die Dateilisten der Website und der stehenden
-Gewässer. Bereits als wiederverwendet markierte, erfolgreiche Flüsse mit
+Gebietseinträge einzeln. Die Dateilisten der Website und der stehenden
+Gewässer übernimmt Rust ebenfalls eintragsweise, sowohl aus dem Ergebnis
+der Finalisierung als auch bei vollständiger Wiederverwendung. Die Prüfsumme
+in der Übergabedatei muss zum Modellbericht passen, bevor Rust die Listen
+übernimmt. Bei vollständiger Wiederverwendung wird auch die Flussauswahl
+eintragsweise gelesen. Bereits als wiederverwendet markierte, erfolgreiche Flüsse mit
 zurückgesetzten Zeiten können unverändert übernommen werden.
 
 Rust legt die Listen vorübergehend im Ausgabeverzeichnis ab. Dafür muss
