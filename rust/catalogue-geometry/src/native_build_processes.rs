@@ -586,6 +586,9 @@ fn read_catalogue_ids(path: &Path, digest: &str) -> Result<Vec<String>, String> 
     let mut ids = Vec::new();
     CatalogueHandoff { path, digest }
         .visit(|id, _: serde::de::IgnoredAny| {
+            if ids.last().is_some_and(|last| last >= &id) {
+                return Err("catalogue IDs are not strictly sorted".into());
+            }
             ids.push(id);
             Ok(())
         })
@@ -593,8 +596,24 @@ fn read_catalogue_ids(path: &Path, digest: &str) -> Result<Vec<String>, String> 
     Ok(ids)
 }
 
-fn read_catalogue_rows(path: &Path, digest: &str) -> Result<CatalogueFiles, String> {
-    read_checkpoint(path, digest).map_err(|e| format!("reading catalogue rows: {e}"))
+#[derive(serde::Serialize)]
+#[serde(transparent)]
+struct CatalogueSelection<'a> {
+    handoff: CatalogueHandoff<'a>,
+    #[serde(skip)]
+    ids: Vec<String>,
+}
+
+impl publication::RiverSelection for CatalogueSelection<'_> {
+    fn ids(&self) -> impl ExactSizeIterator<Item = &String> {
+        self.ids.iter()
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.ids
+            .binary_search_by(|key| key.as_str().cmp(id))
+            .is_ok()
+    }
 }
 
 #[test]
@@ -605,10 +624,6 @@ fn catalogue_rows_reject_replaced_or_truncated_handoff() {
     let digest = write_catalogue_rows(&path, &cache::successful_files(&rows)).unwrap();
     assert_eq!(digest, cache::digest(&path).unwrap());
     assert_eq!(read_catalogue_ids(&path, &digest).unwrap(), ["Q9"]);
-    assert_eq!(
-        read_catalogue_rows(&path, &digest).unwrap()["Q9"].get(),
-        r#"[{"path":"Ö/9"}]"#
-    );
     for changed in [r#"{"Q9":[]}"#, "{"] {
         fs::write(&path, changed).unwrap();
         assert!(serde_json::to_vec(&CatalogueHandoff {
@@ -619,9 +634,6 @@ fn catalogue_rows_reject_replaced_or_truncated_handoff() {
         .to_string()
         .contains("checkpoint changed"));
         assert!(read_catalogue_ids(&path, &digest)
-            .unwrap_err()
-            .contains("checkpoint changed"));
-        assert!(read_catalogue_rows(&path, &digest)
             .unwrap_err()
             .contains("checkpoint changed"));
     }
@@ -655,7 +667,7 @@ fn catalogue_handoff_preserves_signature_bytes() {
             digest: &digest,
         };
         assert_eq!(serde_json::to_vec(&stream).unwrap(), expected);
-        let rows = read_catalogue_rows(&path, &digest).unwrap();
+        let rows: CatalogueFiles = read_checkpoint(&path, &digest).unwrap();
         assert_eq!(
             read_catalogue_ids(&path, &digest).unwrap(),
             rows.into_keys().collect::<Vec<_>>()
@@ -669,6 +681,46 @@ fn catalogue_handoff_preserves_signature_bytes() {
     })
     .is_err());
     assert!(read_catalogue_ids(&path, &digest).is_err());
+}
+
+#[test]
+fn compact_selection_matches_sorted_map_and_rejects_bad_order() {
+    use publication::RiverSelection;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rows.json");
+    for keys in [vec![], vec!["Q1", "Q10", "Q2", "R-7", "W99"]] {
+        let rows: BTreeMap<_, _> = keys
+            .iter()
+            .map(|id| (id.to_string(), json!([{"path":id}])))
+            .collect();
+        let digest = write_catalogue_rows(&path, &rows).unwrap();
+        let selection = CatalogueSelection {
+            handoff: CatalogueHandoff {
+                path: &path,
+                digest: &digest,
+            },
+            ids: read_catalogue_ids(&path, &digest).unwrap(),
+        };
+        assert_eq!(selection.ids().len(), rows.len());
+        assert!(selection.ids().eq(rows.keys()));
+        for id in ["Q0", "Q1", "Q10", "Q11", "Q2", "R-7", "W99", "Z"] {
+            assert_eq!(selection.contains(id), rows.contains_key(id));
+        }
+        assert_eq!(
+            serde_json::to_vec(&selection).unwrap(),
+            serde_json::to_vec(&rows).unwrap()
+        );
+        fs::write(&path, b"{} ").unwrap();
+        assert!(serde_json::to_vec(&selection).is_err());
+        fs::remove_file(&path).unwrap();
+    }
+    for bad in [r#"{"Q2":[],"Q10":[]}"#, r#"{"Q1":[],"Q1":[]}"#] {
+        fs::write(&path, bad).unwrap();
+        let digest = cache::digest(&path).unwrap();
+        assert!(read_catalogue_ids(&path, &digest)
+            .unwrap_err()
+            .contains("strictly sorted"));
+    }
 }
 
 fn catalogue_stage(mut value: Value) -> Result<(), String> {
@@ -687,9 +739,8 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
         .as_str()
         .ok_or("missing catalogue rows digest")?;
     let rows_path = staging.join("rows.json");
-    // Verify the entire handoff before processing any data. Discard file
-    // descriptions until the regional dataset has been released.
-    let ids = if r.waterbodies {
+    // Verify before importing. Both publishers share this sorted ID list.
+    let ids = if r.waterbodies || r.publication {
         read_catalogue_ids(&rows_path, digest)?
     } else {
         CatalogueHandoff {
@@ -765,7 +816,7 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
         let result = waterbodies::publish(
             &mut store,
             &r,
-            ids,
+            &ids,
             signature.to_owned(),
             &staging,
             true,
@@ -778,7 +829,13 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
     };
     let publication = if r.publication {
         let phase = memory::Phase::start("publication");
-        let rows = read_catalogue_rows(&rows_path, digest)?;
+        let rows = CatalogueSelection {
+            handoff: CatalogueHandoff {
+                path: &rows_path,
+                digest,
+            },
+            ids,
+        };
         let result = publication::build(
             &mut store,
             &r,

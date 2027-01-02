@@ -1014,7 +1014,7 @@ pub(super) fn run_stage(
         let result = waterbodies::publish(
             &mut store,
             &r,
-            files.into_keys().collect(),
+            &files.into_keys().collect::<Vec<_>>(),
             water_signature,
             staging.path(),
             false,

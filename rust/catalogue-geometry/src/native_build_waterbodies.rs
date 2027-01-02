@@ -281,7 +281,7 @@ pub(super) fn signature(base: &str, rivers: &BTreeMap<String, impl serde::Serial
 pub(super) fn publish(
     store: &mut Store,
     r: &Request,
-    ids: Vec<String>,
+    ids: &[String],
     signature: String,
     staging: &Path,
     release_region: bool,
@@ -397,7 +397,7 @@ pub(super) fn publish(
     if !snapshot.exists() {
         fs::create_dir(&snapshot).map_err(|e| e.to_string())?;
     }
-    index.finish(&mut water_features, &findings, &ids)?;
+    index.finish(&mut water_features, &findings, ids)?;
     drop(water_features);
     fs::rename(index_path, snapshot.join("index.json")).map_err(|e| e.to_string())?;
     let mut result = json!({"enabled":true,"cache_status":"published","count":count,
