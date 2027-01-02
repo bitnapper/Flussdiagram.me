@@ -201,9 +201,15 @@ keine PBF-Dateien benötigt oder Regionalbuilds gestartet.
 
 Ein Auftrag kopiert sein Eingabemodell in sein eigenes Arbeitsverzeichnis und
 schreibt dort `preview.svg`. Nach Prüfung kann **SVG in Build übernehmen**
-gestartet werden. Dieser eigene Auftrag ersetzt atomar genau das im Manifest
-zugeordnete Diagramm; das bisherige SVG liegt anschließend als `previous.svg`
-im Übernahmeauftrag. Modell, Geometrie und Manifest werden nicht verändert.
+gestartet werden. Ist die Vorschau bytegleich mit dem vorhandenen Diagramm,
+protokolliert der Auftrag den Vergleich als erfolgreich. Datei und Änderungszeit
+bleiben erhalten und es entsteht keine zusätzliche Sicherung.
+
+Bei Änderungen sichert der Auftrag das bisherige SVG als `previous.svg` im
+Auftragsordner. Erst nach vollständiger Sicherung ersetzt er das im Manifest
+zugeordnete Diagramm atomar. Scheitert die Sicherung, bleibt das Ziel unverändert
+und die Übernahme kann erneut gestartet werden. Modell, Geometrie und Manifest
+werden nicht verändert.
 Das gilt auch für Fließgewässer und Wasserflächen mit derselben Kennung.
 
 Die Übernahme ist nur bei einem vorhandenen, eindeutig zugeordneten Ziel-SVG

@@ -98,6 +98,17 @@ def _replace(path, data, mode):
             temporary.unlink(missing_ok=True)
 
 
+def _backup(directory, original):
+    # Publish only a complete backup and never overwrite an existing one.
+    with tempfile.TemporaryDirectory(dir=directory) as staging:
+        path = Path(staging) / 'previous.svg'
+        with path.open('xb') as backup:
+            backup.write(original)
+            backup.flush()
+            os.fsync(backup.fileno())
+        os.link(path, directory / 'previous.svg')
+
+
 def publish(root, source_dir, directory, ident):
     root, source_dir, directory = Path(root).resolve(), Path(source_dir).resolve(), Path(directory).resolve()
     with build_lock(root, exclusive=True):
@@ -106,27 +117,31 @@ def publish(root, source_dir, directory, ident):
         if state(project, ident) != review['source']:
             raise ValueError('Build, Modell, Geometrie oder Ziel-SVG seit der Vorschau geändert; neu rendern')
         target = project.artifact(ident, 'svg')
+        original = target.read_bytes()
+        if sha256(original).hexdigest() != review['source']['files']['svg']['sha256']:
+            raise ValueError('Ziel-SVG während der Übernahme geändert')
+        receipt_path = directory / 'svg-published.json'
+        receipt = dict(schema_version=1, preview_job=source_dir.name, published=datetime.now(timezone.utc).isoformat(),
+                       source=review['source'], svg_sha256=review['svg_sha256'])
+        if original == preview:
+            write_json(receipt_path, dict(receipt, phase='unchanged'))
+            return False
         try:
-            original_attrs = svg(target.read_bytes()).attrib
+            original_attrs = svg(original).attrib
         except ValueError:
             original_attrs = {}
         preview_attrs = svg(preview).attrib
         if any(preview_attrs.get(key) != original_attrs[key] for key in
                ('data-embedded', 'data-waterway-link-mode') if key in original_attrs):
             raise ValueError('SVG-Vorschau passt nicht zum Einbettungs- oder Linkmodus des Ziels')
-        write_json(directory / 'svg-published.json', dict(schema_version=1, phase='prepared',
-            preview_job=source_dir.name, published=datetime.now(timezone.utc).isoformat(),
-            source=review['source'], svg_sha256=review['svg_sha256']))
-        # A failed/cancelled write leaves either the old or the complete reviewed SVG.
-        with (directory / 'previous.svg').open('xb') as backup:
-            backup.write(target.read_bytes()); backup.flush(); os.fsync(backup.fileno())
+        _backup(directory, original)
+        write_json(receipt_path, dict(receipt, phase='prepared'))
         # Recheck after staging the receipt/backup to catch ordinary external edits too.
         if state(project, ident) != review['source']:
             raise ValueError('Build während der SVG-Übernahme geändert')
         _replace(target, preview, target.stat().st_mode & 0o777)
-        receipt = read_json(directory / 'svg-published.json')
-        receipt['phase'] = 'applied'
-        write_json(directory / 'svg-published.json', receipt)
+        write_json(receipt_path, dict(receipt, phase='applied'))
+        return True
 
 
 def applied(root, source_dir, directory, ident):
@@ -141,14 +156,21 @@ def applied(root, source_dir, directory, ident):
         if (receipt.get('schema_version') != 1 or receipt.get('source') != review['source']
                 or receipt.get('svg_sha256') != review['svg_sha256'] or receipt.get('preview_job') != Path(source_dir).name):
             raise ValueError('Ungültiger SVG-Übernahmebeleg')
+        original_hash = review['source']['files']['svg']['sha256']
+        if receipt.get('phase') == 'unchanged':
+            return receipt['published'] if original_hash == review['svg_sha256'] else None
         if receipt.get('phase') == 'prepared':
+            # Older versions prepared a receipt even for identical previews.
+            # Matching bytes cannot prove that the exchange took place.
+            if original_hash == review['svg_sha256']:
+                return None
             try:
                 current = state(AdminProject(root), ident)
             except (OSError, ValueError, KeyError):
                 return None
             if current['files']['svg']['sha256'] != review['svg_sha256']:
                 return None
-            current['files']['svg']['sha256'] = review['source']['files']['svg']['sha256']
+            current['files']['svg']['sha256'] = original_hash
             if current != review['source']:
                 return None
             receipt['phase'] = 'applied'
@@ -164,8 +186,8 @@ def main(argv=None):
     parser.add_argument('--identity', required=True)
     args = parser.parse_args(argv)
     try:
-        publish(args.output, args.source_dir, args.job_dir, args.identity)
-        print('Geprüftes SVG übernommen.', flush=True)
+        changed = publish(args.output, args.source_dir, args.job_dir, args.identity)
+        print('Geprüftes SVG übernommen.' if changed else 'SVG bereits identisch. Datei unverändert.', flush=True)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f'Fehler: {exc}\n')
 
