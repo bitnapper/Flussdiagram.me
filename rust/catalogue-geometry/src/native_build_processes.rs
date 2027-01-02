@@ -482,6 +482,7 @@ pub(super) fn isolated_catalogue(
     let mut input = json!({"snapshot":snapshot,"staging":staging,"base":base,"counts":counts,"bbox":r.publication_bbox});
     input["plan"] = plan;
     let path = staging.join("rows.json");
+    let river_count = rows.len();
     let digest = write_catalogue_rows(&path, &rows)?;
     // Hash the canonical rows here while they are already available.
     // The geometry phase needs only the successful IDs and this signature.
@@ -502,7 +503,11 @@ pub(super) fn isolated_catalogue(
         serde_json::from_reader(BufReader::new(file)).map_err(|e| e.to_string())?;
     let publication = publication::resume(
         r,
-        || read_catalogue_rows(&path, &digest),
+        &CatalogueHandoff {
+            path: &path,
+            digest: &digest,
+        },
+        river_count,
         base,
         &water,
         staging,
@@ -513,7 +518,7 @@ pub(super) fn isolated_catalogue(
 
 type CatalogueFiles = BTreeMap<String, Box<serde_json::value::RawValue>>;
 
-// Hash the exact bytes being written. Both readers check the same digest
+// Hash the exact bytes being written. All readers check the same digest
 // before using the file, even if the staged path has been replaced.
 fn write_catalogue_rows(
     path: &Path,
@@ -526,10 +531,66 @@ fn write_catalogue_rows(
     Ok(format!("{:x}", digest.finalize()))
 }
 
+// The writer serializes a BTreeMap. Visit it in that same order, retaining
+// at most one raw file list when replaying the publication signature.
+struct CatalogueHandoff<'a> {
+    path: &'a Path,
+    digest: &'a str,
+}
+
+impl CatalogueHandoff<'_> {
+    fn visit<T: serde::de::DeserializeOwned>(
+        &self,
+        emit: impl FnMut(String, T) -> Result<(), String>,
+    ) -> Result<(), String> {
+        use serde::de::{Error, MapAccess, Visitor};
+        use serde::Deserializer;
+        struct Rows<F, T>(F, std::marker::PhantomData<T>);
+        impl<'de, F, T> Visitor<'de> for Rows<F, T>
+        where
+            F: FnMut(String, T) -> Result<(), String>,
+            T: Deserialize<'de>,
+        {
+            type Value = ();
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a map of river IDs to file lists")
+            }
+            fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<(), A::Error> {
+                while let Some((id, files)) = map.next_entry()? {
+                    (self.0)(id, files).map_err(A::Error::custom)?;
+                }
+                Ok(())
+            }
+        }
+        verified_read(self.path, self.digest, |reader| {
+            let mut de = serde_json::Deserializer::from_reader(reader);
+            de.deserialize_map(Rows(emit, std::marker::PhantomData::<T>))?;
+            de.end()
+        })
+    }
+}
+
+impl serde::Serialize for CatalogueHandoff<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{Error, SerializeMap};
+        let mut map = serializer.serialize_map(None)?;
+        self.visit(|id, files: Box<serde_json::value::RawValue>| {
+            map.serialize_entry(&id, &files).map_err(|e| e.to_string())
+        })
+        .map_err(S::Error::custom)?;
+        map.end()
+    }
+}
+
 fn read_catalogue_ids(path: &Path, digest: &str) -> Result<Vec<String>, String> {
-    let ids: BTreeMap<String, serde::de::IgnoredAny> =
-        read_checkpoint(path, digest).map_err(|e| format!("reading catalogue IDs: {e}"))?;
-    Ok(ids.into_keys().collect())
+    let mut ids = Vec::new();
+    CatalogueHandoff { path, digest }
+        .visit(|id, _: serde::de::IgnoredAny| {
+            ids.push(id);
+            Ok(())
+        })
+        .map_err(|e| format!("reading catalogue IDs: {e}"))?;
+    Ok(ids)
 }
 
 fn read_catalogue_rows(path: &Path, digest: &str) -> Result<CatalogueFiles, String> {
@@ -550,6 +611,13 @@ fn catalogue_rows_reject_replaced_or_truncated_handoff() {
     );
     for changed in [r#"{"Q9":[]}"#, "{"] {
         fs::write(&path, changed).unwrap();
+        assert!(serde_json::to_vec(&CatalogueHandoff {
+            path: &path,
+            digest: &digest
+        })
+        .unwrap_err()
+        .to_string()
+        .contains("checkpoint changed"));
         assert!(read_catalogue_ids(&path, &digest)
             .unwrap_err()
             .contains("checkpoint changed"));
@@ -573,6 +641,34 @@ fn catalogue_handoff_preserves_signature_bytes() {
         ["Q1", "Q9"]
     );
     assert_eq!(serde_json::to_vec(&files).unwrap(), bytes);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rows.json");
+    for expected in [
+        bytes,
+        b"{}".to_vec(),
+        format!(r#"{{"Q1":[{{"path":"{}"}}]}}"#, "x".repeat(100_000)).into_bytes(),
+    ] {
+        fs::write(&path, &expected).unwrap();
+        let digest = cache::digest(&path).unwrap();
+        let stream = CatalogueHandoff {
+            path: &path,
+            digest: &digest,
+        };
+        assert_eq!(serde_json::to_vec(&stream).unwrap(), expected);
+        let rows = read_catalogue_rows(&path, &digest).unwrap();
+        assert_eq!(
+            read_catalogue_ids(&path, &digest).unwrap(),
+            rows.into_keys().collect::<Vec<_>>()
+        );
+    }
+    fs::write(&path, b"{}{}").unwrap();
+    let digest = cache::digest(&path).unwrap();
+    assert!(serde_json::to_vec(&CatalogueHandoff {
+        path: &path,
+        digest: &digest
+    })
+    .is_err());
+    assert!(read_catalogue_ids(&path, &digest).is_err());
 }
 
 fn catalogue_stage(mut value: Value) -> Result<(), String> {
@@ -593,7 +689,16 @@ fn catalogue_stage(mut value: Value) -> Result<(), String> {
     let rows_path = staging.join("rows.json");
     // Verify the entire handoff before processing any data. Discard file
     // descriptions until the regional dataset has been released.
-    let ids = read_catalogue_ids(&rows_path, digest)?;
+    let ids = if r.waterbodies {
+        read_catalogue_ids(&rows_path, digest)?
+    } else {
+        CatalogueHandoff {
+            path: &rows_path,
+            digest,
+        }
+        .visit(|_, _: serde::de::IgnoredAny| Ok(()))?;
+        Vec::new()
+    };
     let phase = memory::Phase::start("finalization_import");
     let import_started = Instant::now();
     let mut store = Store::empty(r.retained_limit_bytes);

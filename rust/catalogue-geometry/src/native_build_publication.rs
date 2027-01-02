@@ -556,14 +556,13 @@ fn reused(root: &Path, signature: &str, limit: Limits) -> Option<Publication> {
 }
 
 struct Preparation {
-    river_count: usize,
     web: Option<website::Prepared>,
     signature: String,
 }
 
 fn prepare(
     r: &Request,
-    selected: &BTreeMap<String, impl serde::Serialize>,
+    selected: &impl serde::Serialize,
     base: &str,
     water: &Publication,
 ) -> Result<Preparation, String> {
@@ -579,7 +578,7 @@ fn prepare(
         #[serde(skip_serializing_if = "Option::is_none")]
         publication_limit_bytes: Option<u64>,
         region_bbox: Value,
-        rivers: &'a BTreeMap<String, T>,
+        rivers: &'a T,
         schema_version: u32,
         waterbodies_enabled: bool,
         waterbody_files: Option<&'a FileList>,
@@ -603,11 +602,7 @@ fn prepare(
     )
     .map_err(|e| e.to_string())?;
     let signature = format!("{:x}", digest.finalize());
-    Ok(Preparation {
-        river_count: selected.len(),
-        web,
-        signature,
-    })
+    Ok(Preparation { web, signature })
 }
 
 pub(super) fn cached(
@@ -693,7 +688,7 @@ pub(super) fn build(
     staging: &Path,
     mode: SiteMode,
 ) -> Result<Publication, String> {
-    let Preparation { web, signature, .. } = prepare(r, rows, base, water)?;
+    let Preparation { web, signature } = prepare(r, rows, base, water)?;
     if r.incremental {
         if let Some(result) = reused(&r.output_path, &signature, r.into()) {
             return Ok(result);
@@ -883,41 +878,26 @@ pub(super) fn build(
         Ok(pending.into())
     } else {
         drop(web);
-        finish_pending(r, staging, pending.into(), || prepare(r, rows, base, water))
+        resume(r, rows, rows.len(), base, water, staging, pending.into())
     }
 }
 
-pub(super) fn resume<T: serde::Serialize>(
+pub(super) fn resume(
     r: &Request,
-    read_rows: impl FnOnce() -> Result<BTreeMap<String, T>, String>,
+    rows: &impl serde::Serialize,
+    river_count: usize,
     base: &str,
     water: &Publication,
     staging: &Path,
     pending: Publication,
 ) -> Result<Publication, String> {
-    // Cached and disabled publications never reopen the handoff. Keep the
-    // raw file lists only until the publication signature has been checked.
-    finish_pending(r, staging, pending, || {
-        prepare(r, &read_rows()?, base, water)
-    })
-}
-
-fn finish_pending(
-    r: &Request,
-    staging: &Path,
-    pending: Publication,
-    prepare_site: impl FnOnce() -> Result<Preparation, String>,
-) -> Result<Publication, String> {
+    // Only a pending site needs the verified rows streamed into its signature.
     if pending.fields["pending_site"] != true {
         return Ok(pending);
     }
     let pending = pending.fields;
     let started = Instant::now();
-    let Preparation {
-        river_count,
-        web,
-        signature,
-    } = prepare_site()?;
+    let Preparation { web, signature } = prepare(r, rows, base, water)?;
     if pending["signature"] != signature {
         return Err("publication inputs changed during catalogue handoff".into());
     }
