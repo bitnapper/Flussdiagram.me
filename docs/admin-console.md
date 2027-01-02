@@ -372,6 +372,11 @@ Schreibrechte, gehen die ausstehenden Änderungen verloren. Bei einem abrupten
 Prozessabbruch ohne reguläres Beenden ist keine Notfallsicherung gewährleistet.
 
 Beim Start weisen Terminal und Oberfläche auf die neueste Notfallsicherung hin.
+Die Oberfläche prüft den Status mit der Auftragsabfrage alle vier Sekunden.
+Nach dem Verschieben der letzten Sicherung verschwindet der Hinweis bei der
+nächsten erfolgreichen Abfrage. Eine noch ungespeicherte Eingabe zur
+Aufbewahrungszeit bleibt erhalten. Die Abfrage selbst löscht keine Aufträge.
+
 Die Konsole liest weiterhin ausschließlich `jobs.json` als Auftragsbestand.
 Sie übernimmt keine Sicherung automatisch und startet daraus keine Aufträge.
 Solange mindestens eine Notfallsicherung im Auftragsordner liegt, pausiert

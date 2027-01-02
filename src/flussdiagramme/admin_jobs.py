@@ -1013,7 +1013,8 @@ class JobManager:
                         item['review_source'] = report_source(directory / names[0])
                 result.append(item)
             if include_state:
-                return dict(jobs=result, persistence_error=self.persistence_error, history_warning=self._history_warning())
+                return dict(jobs=result, persistence_error=self.persistence_error, history_warning=self._history_warning(),
+                            recovery_warning=self.recovery_warning, cleanup_error=self.cleanup_error)
             return result
 
     def file(self, job_id, name):
